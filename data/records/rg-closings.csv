@@ -1,0 +1,9 @@
+address,city,zip,type,rehab_level,agreement_price,dispo_price,beds,baths,units,sqft,rented,note
+3875 Slayton Ave,Jackson,39213,SFH,Moderate,14000,29000,3,1,1,1000,N,
+3534 Mosley Ave,Jackson,39213,SFH,light cosmetic,31000,35000,3,2,1,1045,Y,
+220-22 Eastview St,Jackson,39209,Duplex,turnkey,36000,45000,4,2,2,1798,Y,Deal sheet lists 2/1 each unit. Assignment fee agreement on file: $9000 (matches dispo minus agreement).
+103 Hemlock Rd,Brandon,39042,SFH,light cosmetic,92000,98000,3,1,1,936,Y,
+3612 N Wabash St,Jackson,39213,SFH,light cosmetic,17000,24000,3,1,1,1009,N,
+5611 Queen Mary Lane,Jackson,39209,SFH,light cosmetic,40000,44000,4,2,1,1234,N,
+1731 Maria Dr,Jackson,39212,SFH,Heavy Rehab,12000,17500,3,2,1,1407,N,Purchase contract shows ZIP 39204 and $12500; deal sheet shows 39212 and $12000. Verify.
+1080 Maria Dr,Jackson,39212,SFH,Moderate,17000,30000,3,2,1,1080,N,

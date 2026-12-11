@@ -7,15 +7,16 @@
   },
   "formula": { "arvPct": 0.70, "conservativePct": 0.65, "cushion": 10000, "closing": 8000, "assignment": 10000,
                "conservativeZips": ["39209", "39212", "39213", "39204"] },
+  "_bandStatus": "Every offer band is Draft until an approver sets bandStatus to \"approved\" (and approvedBy / approvedOn) on that ZIP.",
   "approved": {
-    "39209": { "name": "West Jackson",        "arvMin": 30000,  "arvMax": 65000,  "wholesale": "Older rentals, assume heavy repairs. Conservative offers only.", "hold": "Only works if bought $15K–$30K." },
-    "39212": { "name": "South / SW Jackson",  "arvMin": 60000,  "arvMax": 80000,  "wholesale": "Stable 3/2 rental market; medium repairs common.", "hold": "Stable holds; aim under $60K purchase." },
-    "39204": { "name": "South Jackson",       "arvMin": 25000,  "arvMax": 55000,  "wholesale": "Distressed, strong rental demand; medium-heavy repairs.", "hold": "Keep offers under $35K." },
-    "39206": { "name": "North Jackson",       "arvMin": 80000,  "arvMax": 110000, "wholesale": "Brick homes, better areas; light–medium repairs.", "hold": "Target $45K–$70K." },
-    "39202": { "name": "Belhaven / Fondren",  "arvMin": 150000, "arvMax": 350000, "wholesale": "High retail/STR potential; wholesale only if resale is clear.", "hold": "Only hold if under $120K." },
-    "39211": { "name": "Northeast Jackson",   "arvMin": 150000, "arvMax": 300000, "wholesale": "Owner-occupied flips; wholesale spreads tighter.", "hold": "Rentals tough; duplex/unique only." },
-    "39213": { "name": "North / NW Jackson",  "arvMin": 40000,  "arvMax": 70000,  "wholesale": "Lower-income rentals, heavy repairs + extra cushion.", "hold": "Ultra-low buys under $25K only." },
-    "39203": { "name": "Downtown / Southwest","arvMin": 30000,  "arvMax": 45000,  "wholesale": "Transitional, small homes; very conservative offers.", "hold": "Viable only if under $20K." }
+    "39209": { "name": "West Jackson",        "arvMin": 30000,  "arvMax": 65000,  "wholesale": "Older rentals, assume heavy repairs. Conservative offers only.", "hold": "Only works if bought $15K–$30K.", "bandStatus": "draft" },
+    "39212": { "name": "South / SW Jackson",  "arvMin": 60000,  "arvMax": 80000,  "wholesale": "Stable 3/2 rental market; medium repairs common.", "hold": "Stable holds; aim under $60K purchase.", "bandStatus": "draft" },
+    "39204": { "name": "South Jackson",       "arvMin": 25000,  "arvMax": 55000,  "wholesale": "Distressed, strong rental demand; medium-heavy repairs.", "hold": "Keep offers under $35K.", "bandStatus": "draft" },
+    "39206": { "name": "North Jackson",       "arvMin": 80000,  "arvMax": 110000, "wholesale": "Brick homes, better areas; light–medium repairs.", "hold": "Target $45K–$70K.", "bandStatus": "draft" },
+    "39202": { "name": "Belhaven / Fondren",  "arvMin": 150000, "arvMax": 350000, "wholesale": "High retail/STR potential; wholesale only if resale is clear.", "hold": "Only hold if under $120K.", "bandStatus": "draft" },
+    "39211": { "name": "Northeast Jackson",   "arvMin": 150000, "arvMax": 300000, "wholesale": "Owner-occupied flips; wholesale spreads tighter.", "hold": "Rentals tough; duplex/unique only.", "bandStatus": "draft" },
+    "39213": { "name": "North / NW Jackson",  "arvMin": 40000,  "arvMax": 70000,  "wholesale": "Lower-income rentals, heavy repairs + extra cushion.", "hold": "Ultra-low buys under $25K only.", "bandStatus": "draft" },
+    "39203": { "name": "Downtown / Southwest","arvMin": 30000,  "arvMax": 45000,  "wholesale": "Transitional, small homes; very conservative offers.", "hold": "Viable only if under $20K.", "bandStatus": "draft" }
   },
   "review": {
     "39201": { "name": "Downtown Jackson" },

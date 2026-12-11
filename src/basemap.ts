@@ -17,6 +17,11 @@ export async function charcoalStyle(): Promise<StyleSpecification> {
   paint('landcover_wood', 'fill-color', '#1d2321');
   paint('landuse_park', 'fill-color', '#1d2421');
   paint('building', 'fill-color', '#25272c');
+  // Airports: the source style draws runways pure black, which reads as a rendering glitch on charcoal.
+  paint('aeroway-area', 'fill-color', '#1f2125');
+  paint('aeroway-runway-casing', 'line-color', 'rgba(70,74,82,0.5)');
+  paint('aeroway-runway', 'line-color', '#2a2d33');
+  paint('aeroway-taxiway', 'line-color', '#26292e');
   for (const id of ['highway_minor', 'highway_path']) paint(id, 'line-color', '#33363d');
   for (const id of ['highway_major_inner', 'highway_major_subtle']) paint(id, 'line-color', '#40444c');
   for (const id of ['highway_motorway_inner', 'highway_motorway_subtle']) paint(id, 'line-color', '#4a4f59');

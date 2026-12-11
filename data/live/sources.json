@@ -1,0 +1,27 @@
+{
+ "sources": [
+  {
+   "id": "rg",
+   "label": "RG closings",
+   "loaded": true,
+   "count": 8,
+   "mapped": 8
+  },
+  {
+   "id": "atlas",
+   "label": "Atlas",
+   "loaded": false,
+   "count": 0,
+   "mapped": 0
+  },
+  {
+   "id": "usaph",
+   "label": "USA Property Hunters",
+   "loaded": false,
+   "count": 0,
+   "mapped": 0
+  }
+ ],
+ "skipped": [],
+ "builtAt": "2026-12-11"
+}

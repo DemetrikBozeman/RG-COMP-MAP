@@ -1,5 +1,5 @@
 import type { Dataset } from './data';
-import { esc, k, STATUS } from './data';
+import { esc, k, STATUS, SOURCE_LABEL } from './data';
 
 export type SearchHit =
   | { kind: 'zone'; zip: string; label: string; sub: string }
@@ -14,11 +14,12 @@ export function createSearch(input: HTMLInputElement, list: HTMLElement, data: D
   for (const z of Object.values(data.zones)) index.push({ hit: { kind: 'zone', zip: z.zip, label: z.name, sub: `Offer zone · ZIP ${z.zip}${z.approved ? '' : ' · review needed'}` }, text: norm(`${z.name} ${z.zip}`), rank: 0 });
   const streets = new Map<string, { deals: number; comps: number }>();
   for (const d of data.deals) {
-    index.push({ hit: { kind: 'deal', id: d.id, label: d.address, sub: `RG deal · ${STATUS[d.status].label} · ${d.zone}` }, text: norm(`${d.address} ${d.zip} ${d.id}`), rank: 2 });
+    index.push({ hit: { kind: 'deal', id: d.id, label: d.address, sub: `${d.source === 'sample' ? 'RG deal (sample)' : SOURCE_LABEL[d.source]} · ${STATUS[d.status].label} · ${d.zone}` }, text: norm(`${d.address} ${d.zip} ${d.id}`), rank: 2 });
     const s = streets.get(d.street) ?? { deals: 0, comps: 0 }; s.deals++; streets.set(d.street, s);
   }
   for (const c of data.comps) {
-    index.push({ hit: { kind: 'comp', id: c.id, label: c.address, sub: `Comp · sold ${k(c.soldPrice)} · ZIP ${c.zip}` }, text: norm(`${c.address} ${c.zip}`), rank: 3 });
+    if (c.dealId) continue; // live evidence rows are the deals themselves
+    index.push({ hit: { kind: 'comp', id: c.id, label: c.address, sub: `Comp · sold ${c.soldPrice == null ? '—' : k(c.soldPrice)} · ZIP ${c.zip}` }, text: norm(`${c.address} ${c.zip}`), rank: 3 });
     const s = streets.get(c.street) ?? { deals: 0, comps: 0 }; s.comps++; streets.set(c.street, s);
   }
   for (const [street, n] of streets) index.push({ hit: { kind: 'street', street, label: street, sub: `Street · ${n.deals} deals · ${n.comps} comps` }, text: norm(street), rank: 1 });

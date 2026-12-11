@@ -12,31 +12,56 @@ export const STATUS: Record<DealStatus, { label: string; color: string }> = {
 };
 export const STATUS_ORDER: DealStatus[] = ['offer_made', 'under_contract', 'marketing', 'assigned', 'closed'];
 
+export type SourceId = 'rg' | 'atlas' | 'usaph' | 'sample';
+export const SOURCE_LABEL: Record<SourceId, string> = { rg: 'RG closing', atlas: 'Atlas', usaph: 'USA Property Hunters', sample: 'Sample' };
+
+/** Real records leave fields they don't have as null; the UI shows "—" / "Not recorded". */
 export interface Deal {
-  id: string; zip: string; zone: string; address: string; street: string; city: string; lon: number; lat: number;
-  status: DealStatus; tier: Tier; contractPrice: number; askingPrice: number; assignmentFee: number; arv: number;
-  repairEstimate: number; sqft: number; beds: number; baths: number; yearBuilt: number; contractDate: string;
-  daysToClose: number | null; photoSeed: number; photoCount: number; public: boolean;
+  id: string; source: SourceId; zip: string; zone: string; address: string; street: string; city: string; lon: number; lat: number;
+  status: DealStatus; tier: Tier; rehabLevel?: string; propertyType: string; units: number;
+  contractPrice: number | null; askingPrice: number | null; assignmentFee: number | null; arv: number | null;
+  repairEstimate: number | null; sqft: number | null; beds: number | null; baths: number | null; yearBuilt: number | null;
+  contractDate: string | null; closeDate?: string | null; daysToClose: number | null; rented: boolean | null;
+  photoSeed: number; photoCount: number; public: boolean; notes: string[];
 }
 export interface Comp {
-  id: string; zip: string; address: string; street: string; city: string; lon: number; lat: number; tier: Tier;
-  soldPrice: number; arv: number; soldDate: string; sqft: number; beds: number; baths: number; yearBuilt: number; source: string;
+  id: string; dealId?: string; zip: string; address: string; street: string; city: string; lon: number; lat: number; tier: Tier;
+  soldPrice: number | null; dispoPrice?: number | null; arv: number | null; soldDate: string | null; sqft: number | null; beds: number | null;
+  baths: number | null; yearBuilt: number | null; source: string;
 }
+export interface SourceStatus { id: SourceId; label: string; loaded: boolean; count: number; mapped: number }
 export interface TierGuidance { low?: number; high?: number; asIsLow?: number; asIsHigh?: number; fee?: number; evidence: number; maoLow?: number; maoHigh?: number; buyPct?: number }
 export interface Zone {
-  zip: string; name: string; approved: boolean; arvMin: number | null; arvMax: number | null; wholesale: string | null; hold: string | null;
+  /** approved = the ZIP has RG pricing inputs (cheat sheet). bandStatus = whether its offer band is signed off. */
+  zip: string; name: string; approved: boolean; bandStatus: 'draft' | 'approved'; bandBasis: 'comps' | 'formula'; arvMin: number | null; arvMax: number | null; wholesale: string | null; hold: string | null;
   anchor: string | null; draftOfferMin: number | null; draftOfferMax: number | null; bbox: [number, number, number, number];
   label: [number, number]; guidance: Record<Tier, TierGuidance>;
 }
 
 export interface Dataset {
-  zones: Record<string, Zone>; zonesGeo: GeoJSON.FeatureCollection; zoneLabels: GeoJSON.FeatureCollection; comps: Comp[]; deals: Deal[];
+  live: boolean; zones: Record<string, Zone>; zonesGeo: GeoJSON.FeatureCollection; zoneLabels: GeoJSON.FeatureCollection; comps: Comp[]; deals: Deal[];
+  sources: SourceStatus[];
 }
 
+const fetchJson = (url: string) => fetch(url, { credentials: 'same-origin' }).then((r) => {
+  if (r.status === 401) throw Object.assign(new Error('Sign-in required'), { status: 401 });
+  if (!r.ok) throw new Error(`Failed to load ${url}`); return r.json();
+});
+
+/** Demo (sample) dataset: static files under data/. Used by demo mode and the seller embed. */
 export async function loadData(base = import.meta.env.BASE_URL): Promise<Dataset> {
-  const get = (p: string) => fetch(`${base}data/${p}`).then((r) => { if (!r.ok) throw new Error(`Failed to load ${p}`); return r.json(); });
+  const get = (p: string) => fetchJson(`${base}data/${p}`);
   const [zones, zonesGeo, zoneLabels, comps, deals] = await Promise.all([get('zones.json'), get('zones.geojson'), get('zone-labels.geojson'), get('comps.json'), get('deals.json')]);
-  return { zones, zonesGeo, zoneLabels, comps, deals };
+  return { live: false, zones, zonesGeo, zoneLabels, comps, deals, sources: [{ id: 'sample', label: 'Sample', loaded: true, count: deals.length, mapped: deals.length }] };
+}
+
+/** Live dataset: real records + Draft bands, served only to signed-in users by /api/data. */
+export async function loadLiveData(base = import.meta.env.BASE_URL): Promise<Dataset> {
+  const [zones, zonesGeo, zoneLabels, comps, deals, src] = await Promise.all([
+    fetchJson('/api/data/zones.json'), fetchJson(`${base}data/zones.geojson`), fetchJson(`${base}data/zone-labels.geojson`),
+    fetchJson('/api/data/comps.json'), fetchJson('/api/data/deals.json'), fetchJson('/api/data/sources.json'),
+  ]);
+  return { live: true, zones, zonesGeo, zoneLabels, comps, deals, sources: src.sources };
 }
 
 export const money = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;
@@ -48,10 +73,22 @@ export const range = (a?: number | null, b?: number | null) => (a == null || b =
 export const shortDate = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+/** Offer band as shown on the map. Formula bands that go negative read as "no spread" / "up to". */
+export function bandText(z: Zone, tier: Tier) {
+  const g = z.guidance[tier];
+  if (g.low == null || g.high == null) return '—';
+  if (g.high <= 0) return 'No formula spread';
+  if (g.low < 0) return `Up to ${k(g.high)}`;
+  return range(g.low, g.high);
+}
 export function zoneRangeText(z: Zone, tier: Tier) {
   if (!z.approved) return 'Review needed';
-  const g = z.guidance[tier]; return range(g.low, g.high);
+  return bandText(z, tier);
 }
+export const bandLabel = (z: Zone) => (z.bandStatus === 'approved' ? 'Approved' : 'Draft');
+/** Headline price: the dispo price once a deal is out to buyers or sold, otherwise RG's contract price. */
+export const dealPrice = (d: Deal) => (d.status === 'offer_made' || d.status === 'under_contract' ? d.contractPrice : d.askingPrice ?? d.contractPrice);
+export const opt = (v: number | null | undefined, f: (n: number) => string = String) => (v == null ? '—' : f(v));
 
 /** Distance in miles between two lon/lat points. */
 export function miles(a: [number, number], b: [number, number]) {

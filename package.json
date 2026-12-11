@@ -1,14 +1,17 @@
 {
-  "name": "rg-comp-map",
+  "name": "rg-maps",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
+    "start": "node server/index.mjs",
+    "serve": "npm run build && node server/index.mjs",
+    "add-user": "node server/add-user.mjs",
+    "geocode": "node scripts/geocode-records.mjs",
     "data": "node scripts/build-data.mjs",
-    "demo": "node scripts/demo-walkthrough.cjs"
+    "walkthrough": "node scripts/rg-maps-walkthrough.cjs"
   },
   "dependencies": {
     "maplibre-gl": "^5.6.0"

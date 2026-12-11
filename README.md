@@ -1,81 +1,119 @@
-# RG Comp Map: Jackson, MS
+# RG Maps: Jackson, MS
 
-A map-first analytics app for RG Buys Homes. It has three surfaces that share one live MapLibre map stack:
+RG Maps is a standalone internal webpage for RG's map views. It requires sign-in. It has two views on one live MapLibre map:
 
-| Surface | File | What it does |
+| View | Who | What it does |
 |---|---|---|
-| **Deal Map** | `index.html#deals` | RG deals clustered at metro zoom, splitting into status-coloured pins as you zoom in. Hover a pin for a photo card. Click or tap one to open the deal drawer (gallery, prices, condition, beds/baths, nearby deals). The map stays in place while the drawer is open. |
-| **Offer Map** | `index.html#offers` | Real ZIP (ZCTA) boundaries with offer ranges for the chosen rehab tier. Hover or focus a zone for a preview. Click or tap to lock it and see the comps behind the range. Switching the tier (Light / Medium / Heavy, or keys `1` `2` `3`) updates the guidance, the labels, the evidence list and the comps on the map together. |
-| **Seller embed** | `embed.html` (preview: `embed-demo.html`) | A compact widget that shows only public deals (Closed / Assigned), at locations offset by roughly 250–450 m, with no prices. It has a "Request my cash offer" button and fits both a 390 px phone funnel and a full desktop page. |
+| **Deal Map** | Dispositions | Deals cluster at metro zoom and split into status-coloured pins as you zoom in. Hover a pin for a photo card. Click a pin to open the property drawer: prices, rehab tier, beds/baths, data flags and nearby deals. The map stays in view while the drawer is open. |
+| **Offer Map** | Acquisitions | Real ZIP (ZCTA) boundaries labelled with the offer band for the chosen rehab tier. Hover or focus a zone for a preview. Click to lock it and see the evidence. Light / Medium / Heavy (or keys `1` `2` `3`) updates the band, the labels, the evidence list and the map dots together. |
 
-## Milestone walkthrough (real interactions, recorded)
+Under 760 px the side panel becomes a bottom drawer with peek, half and full heights. You can drag or tap the handle.
 
-`docs/demo/walkthrough-desktop.webm` records `scripts/demo-walkthrough.cjs` driving real mouse input in Chromium. The numbered screenshots next to it show each step:
+## Deep links for the Acq and Dispo apps
 
-1. Whole metro → click the largest cluster repeatedly until individual pins appear (`01`–`05`)
-2. Hover a pin for the photo card, then click it to open the deal drawer and browse the gallery (`06`–`08`)
-3. Switch to **Offer Map** (`09`)
-4. Hover West Jackson (ZIP 39209) for its range, tier and evidence count, then click to lock it. The boundary pulses and the map frames it (`10`–`11`)
-5. Change the tier Medium → Light → Heavy. The range, the evidence list and the comps on the map all update (`12`–`13`)
-6. Hovering a list row highlights its comp on the map. Clicking a comp on the map highlights and scrolls to its row (`14`–`15`)
-7. Search "Riverside" → the map flies to the street and lists matching deals and comps (`16`–`17`)
+```
+https://<rg-maps-host>/map?view=offers                    Acquisitions: Offer Map
+https://<rg-maps-host>/map?view=deals&status=closed       Dispositions: Deal Map, Closed only
+```
 
-Mobile (bottom drawer) and embed captures are also in `docs/demo/`.
+Optional parameters, which the page keeps in sync as you click:
 
-## Run
+| Param | Values | Example |
+|---|---|---|
+| `view` | `offers`, `deals` | `view=offers` |
+| `zip` | a mapped ZIP (offers) | `view=offers&zip=39209` opens West Jackson |
+| `tier` | `light`, `medium`, `heavy` (offers) | `view=offers&zip=39213&tier=light` |
+| `status` | comma list of `offer_made`, `under_contract`, `marketing`, `assigned`, `closed` | `view=deals&status=closed,assigned` |
+| `deal` | a record id (deals) | `view=deals&deal=RG-003` |
+| `demo` | `1` = sample data instead of live records | `view=deals&demo=1` |
+
+A link opened without a session goes to `/login?next=…` and comes back to the same view after sign-in.
+
+## Sign-in
+
+`server/index.mjs` is a dependency-free Node server, and the only way the page is meant to be served:
+
+- `/map` and `/api/data/*` require a session. A session is an HMAC-signed, HttpOnly, SameSite=Lax cookie that lasts 12 hours by default.
+- `/login` is the email + password form. Passwords are stored as scrypt hashes, made with `npm run add-user -- you@company.com`. Failed attempts are rate-limited per IP and per account. Post-login redirects only go to `/map…`.
+- **SSO (optional):** put RG Maps behind an auth proxy such as Cloudflare Access, oauth2-proxy or Google IAP. Then set `RG_MAPS_TRUSTED_HEADER` (e.g. `cf-access-authenticated-user-email`) and `RG_MAPS_ALLOWED_DOMAINS`. Only do this if the proxy strips that header from client requests.
+- `/map` gets a strict CSP and `X-Frame-Options: DENY`. Live records are never written to `dist/`.
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173  (embed: /embed.html, embed preview: /embed-demo.html)
-npm run build        # static site in dist/ (relative base, deployable anywhere)
-npm run data         # rebuild public/data/* from data/
+npm run data                                  # rebuild demo + live datasets
+npm run add-user -- dispo@rgbuyshomes.com     # prompts for a password (12+ chars)
+RG_MAPS_SECRET=$(openssl rand -hex 32) npm run serve   # build + serve on :8080
 ```
 
-To re-record the walkthrough: `npm run build && npx vite preview --port 4173 &`, then `npm run demo`. It uses a globally available Playwright, and `MOBILE=1` emulates a phone viewport.
-
-## Data: what's real and what's sample
-
-| Data | Source | Status |
+| Env | Default | |
 |---|---|---|
-| Basemap | OpenFreeMap vector tiles (OpenMapTiles schema), restyled to charcoal in `src/basemap.ts` | Real |
-| Zone boundaries | 2020 US Census ZCTA polygons for 24 Jackson-metro ZIPs (TIGERweb) → `data/raw/zcta.geojson` | Real |
-| Approved pricing | `data/pricing.json`, transcribed from RG's *Jackson MS Wholesale Cheatsheet* and *jackson_offer_knowledge_base.xlsx*: ARV by ZIP, Light/Medium/Heavy repair bands, MAO formula, the 65% conservative-ZIP rule, map anchors | Real (RG docs) |
-| Review Needed zones | Every ZIP not in the cheat sheet. Where the knowledge base has a map anchor (Pearl, Flowood, Clinton, Richland), it is shown as a *draft anchor (not approved)* | Real (RG docs) |
-| Street locations | 191 points on real streets, sampled with Photon reverse geocoding (OSM) → `data/raw/streets.json` | Real |
-| Comps and deals | Seeded, deterministic **sample** records generated on those streets by `scripts/build-data.mjs` (house numbers, prices, dates, statuses) | **Sample** |
-| Property photos | Procedural illustrations (`src/photos.ts`), labelled "illustration" in the UI | **Placeholder** |
+| `RG_MAPS_SECRET` | random per start | **Required in production.** 32+ chars, signs cookies |
+| `RG_MAPS_USERS_FILE` | `server/users.json` (git-ignored) | from `add-user` |
+| `RG_MAPS_USERS` | | inline `email:scrypt$…` list instead of a file |
+| `RG_MAPS_TRUSTED_HEADER`, `RG_MAPS_ALLOWED_DOMAINS` | | SSO through a proxy |
+| `RG_MAPS_SESSION_HOURS` | `12` | |
+| `RG_MAPS_SECURE_COOKIE`, `RG_MAPS_TRUST_PROXY` | | set `1` behind a TLS-terminating proxy |
+| `PORT`, `HOST` | `8080`, `0.0.0.0` | |
 
-**How a zone's offer range is computed:** take the middle 50% (P25–P75) of as-is investor sales in that zone at the selected rehab tier, then subtract RG's assignment target. The knowledge base gives that target as about $6.5K for small deals, $10K typical and $15K for higher-value deals. The cheat-sheet formula (MAO = ARV × 70% (65% in 39209/12/13/04) − (repairs + $10K) − $8K − $10K) appears alongside as a *formula check*. When it comes out negative, which it does for most low-ARV Jackson ZIPs, the panel flags the zone for manual review.
+`npm run dev` (Vite) serves `/map` and the live data with **no sign-in**, for local development only.
 
-To connect real data, replace `public/data/comps.json` and `deals.json` (types in `src/data.ts`) with exports from the Acquisitions and Dispositions apps, and swap `dealPhotos()` for media URLs. Zones become "approved" by adding them to `data/pricing.json → approved`.
+## Data: live vs demo
 
-## Seller embed
+**Live (default).** Records come from `data/records/*.csv`. These hold property-level columns only, with no seller names or contact details. `npm run geocode` geocodes them with the US Census geocoder into `geocode-cache.json`, and `npm run data` writes `data/live/`. The server returns those files only to signed-in users.
 
-```html
-<iframe src="https://<host>/embed.html" style="width:100%;height:560px;border:0" title="Homes RG has bought"></iframe>
+| Source | File | Status |
+|---|---|---|
+| RG closings (Deal sheet) | `data/records/rg-closings.csv` | **8 loaded** |
+| Atlas | `data/records/atlas.csv` | awaiting export (columns in `data/records/README.md`) |
+| USA Property Hunters | `data/records/usa-property-hunters.csv` | awaiting export |
+
+Each record is mapped in the ZIP polygon its geocoded point falls in. If that ZIP differs from the source ZIP, a **data flag** appears in the drawer. Notes in the CSV also show as flags:
+
+- **1731 Maria Dr** and **1080 Maria Dr**: the deal sheet says 39212, but the Census geocoder places both in **39204**. The 1731 purchase contract also says 39204, and $12,500 against $12,000 on the sheet.
+- **220-22 Eastview St**: the $9,000 assignment-fee agreement matches dispo minus agreement.
+
+Close dates aren't in the deal sheet or the GHL export, so they show as "Not recorded". Photos are still procedural illustrations, labelled as such.
+
+**Demo (`&demo=1`).** These are the seeded sample comps and deals on real streets from the previous milestone, in `public/data/`. Use it for training and demos. A "Demo · sample data" chip and an amber topbar line mark the mode. Sample data never appears in live mode.
+
+## Offer bands are Draft until approved
+
+Every band carries `bandStatus` in `data/pricing.json`, and all are `"draft"` today. Draft bands show a Draft badge in the tooltip, panel, list and legend, plus a "not approved for quoting sellers" note. To approve a ZIP, set `"bandStatus": "approved"` (ideally with `approvedBy` / `approvedOn`) and run `npm run data`.
+
+- **Live band** = RG's cheat-sheet MAO over the zone's ARV range and the tier's repair band: `ARV × 70% (65% in 39209/12/13/04) − (repairs + $10K) − $8K − $10K`. No sample data is used. Where the formula is negative across the whole band, the label reads **No formula spread**. Where only the low end is negative, it reads **Up to $X**. The panel puts RG's own buys in that zone and tier next to it. For example, in 39213 Light the formula allows "Up to $2.5K", but RG bought two houses there for $17K–$31K. That gap is what an approver needs to resolve.
+- **Demo band** = the middle 50% of sample as-is sales at the tier, less RG's assignment target (as before).
+- **Review Needed** zones (no cheat-sheet pricing) are unchanged.
+
+## Preview
+
+`docs/preview/` was recorded by `scripts/rg-maps-walkthrough.cjs` against the real server, sign-in included. It used real mouse input in Chromium at 1440×900 and 390×844. The last run passed 24/24 checks with no console or CSP errors.
+
+- `dispo-deals-closed.webm`: `/map?view=deals&status=closed`. Sign in, metro, cluster zoom, hover card, property drawer, flagged Maria Dr record, "Open in Offer Map".
+- `acq-offers.webm`: `/map?view=offers`. Sign in, zone hover (Draft band and evidence), lock 39213, Light / Heavy / Medium, evidence row ↔ map, then the `zip`+`tier` deep link and demo mode.
+- `mobile-*.jpg`: the same flows in the bottom drawer.
+
+```bash
+npm run build && RG_MAPS_USERS_FILE=… npm start &
+RG_USER=… RG_PASS=… npm run walkthrough      # OUT_DIR=docs/preview by default
 ```
 
-- `?cta=https://your-funnel/page` sends the button to an existing funnel. Without it, an inline form posts `{ type: 'rg:offer-request', address, name, phone }` to the host page via `postMessage`. Nothing is sent to a server.
-- `?zip=39209` opens the map on one ZIP.
-- Only deals with `public: true` are loaded. Pin positions are offset deterministically, the map is capped at zoom 15, and prices are never rendered.
+## Not in this release
 
-## Interaction notes
-
-- **Motion:** camera moves use `flyTo`/`fitBounds`/`easeTo` with a selection pulse. Animation turns off under `prefers-reduced-motion` or with the "Motion" toggle at the bottom left: cameras jump and CSS transitions are removed.
-- **Panel / drawer:** on desktop the side panel is a persistent map inset, so fly-to and fit never hide the target behind it. Under 760 px it becomes a bottom drawer (peek / half / full, drag or tap the handle) and the map inset follows the drawer height.
-- **Keyboard:** `/` focuses search. Arrow keys and Enter work in the suggestions. `Esc` goes back. Zone and comp rows highlight their map feature on focus as well as on hover.
-- **Search:** suggestions cover zones, ZIPs, streets, deal addresses and comp addresses. Picking a street frames every record on it. Pressing Enter on free text geocodes through Photon (bounded to the metro) and lists RG records within ¾ mile.
+The seller-facing widget (`embed.html`, `src/embed.ts`, `embed-demo.html`) and the funnel integration are unchanged. They still read only the demo sample data and come in the next release.
 
 ## Structure
 
 ```
-src/app.ts         app controller: modes, Offer Map zones/comps, Deal Map, panel views, search wiring
-src/deal-layer.ts  shared clustering + pins + hover photo card (used by app and embed)
-src/embed.ts       seller widget
-src/search.ts      local search index + combobox
-src/sheet.ts       mobile bottom drawer
-src/basemap.ts     charcoal restyle of the OpenFreeMap dark style
-src/photos.ts      placeholder property imagery
-scripts/build-data.mjs        builds public/data/* from data/
-scripts/demo-walkthrough.cjs  records the milestone walkthrough
+map.html, src/app.ts   RG Maps page: views, deep links, live/demo, panels, search
+src/data.ts            types, loaders (demo: /data, live: /api/data), band formatting
+src/deal-layer.ts      clustering, pins and hover photo card (shared with the embed)
+src/search.ts, src/sheet.ts, src/basemap.ts, src/photos.ts, src/motion.ts
+server/index.mjs       sign-in, sessions, /map, /api/data, static files
+server/auth.mjs        scrypt hashes, signed sessions, rate limiter
+server/add-user.mjs    create/update a user
+scripts/records.mjs, scripts/geocode-records.mjs, scripts/build-data.mjs   data pipeline
+scripts/rg-maps-walkthrough.cjs                                            recorded preview
+data/records/          source CSVs + geocode cache (property-level only)
+data/live/             generated live dataset (served behind sign-in)
+data/pricing.json      ARV ranges, repair tiers, formula, bandStatus per ZIP
 ```

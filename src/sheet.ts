@@ -17,14 +17,17 @@ export function createSheet(panel: HTMLElement, onChange: () => void) {
   };
   apply('peek');
 
-  handle.addEventListener('click', () => { if (mq.matches) apply(current === 'peek' ? 'half' : current === 'half' ? 'full' : 'peek'); });
+  const cycle = () => apply(current === 'peek' ? 'half' : current === 'half' ? 'full' : 'peek');
+  // Pointer taps are handled in onUp (pointer capture retargets their click to the panel);
+  // this listener only covers keyboard activation (Enter / Space → click with detail 0).
+  handle.addEventListener('click', (e) => { if (mq.matches && e.detail === 0) cycle(); });
 
-  let startY = 0, startH = 0, dragging = false, moved = false;
+  let startY = 0, startH = 0, dragging = false, moved = false, onHandle = false;
   const onDown = (e: PointerEvent) => {
     if (!mq.matches) return;
     const t = e.target as HTMLElement;
     if (!t.closest('.sheet-handle, .panel-head') || t.closest('button:not(.sheet-handle)')) return;
-    dragging = true; moved = false; startY = e.clientY; startH = heights()[current];
+    dragging = true; moved = false; onHandle = !!t.closest('.sheet-handle'); startY = e.clientY; startH = heights()[current];
     panel.setPointerCapture(e.pointerId); panel.classList.add('dragging');
   };
   const onMove = (e: PointerEvent) => {
@@ -35,7 +38,7 @@ export function createSheet(panel: HTMLElement, onChange: () => void) {
   };
   const onUp = (e: PointerEvent) => {
     if (!dragging) return; dragging = false; panel.classList.remove('dragging');
-    if (!moved) { apply(current); return; }
+    if (!moved) { if (onHandle) cycle(); else apply(current); return; }
     const h = startH + (startY - e.clientY); const hs = heights();
     const snap = (Object.keys(hs) as SheetState[]).reduce((a, b) => (Math.abs(hs[b] - h) < Math.abs(hs[a] - h) ? b : a));
     apply(snap);

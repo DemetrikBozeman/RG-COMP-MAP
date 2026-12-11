@@ -1,0 +1,180 @@
+// RG Maps server: serves the built app at /map behind sign-in, and live records at /api/data.
+// Node built-ins only. Run after `npm run build`:  node server/index.mjs
+//
+// Environment
+//   RG_MAPS_SECRET           required: 32+ random chars used to sign session cookies
+//   RG_MAPS_USERS_FILE       users JSON from server/add-user.mjs (default server/users.json)
+//   RG_MAPS_USERS            optional inline "email:scrypt$...,email:scrypt$..."
+//   RG_MAPS_TRUSTED_HEADER   optional SSO: header set by an auth proxy in front of this server
+//                            (e.g. cf-access-authenticated-user-email, x-auth-request-email).
+//                            Only set this when the proxy strips that header from client requests.
+//   RG_MAPS_ALLOWED_DOMAINS  with TRUSTED_HEADER: comma list of email domains allowed in
+//   RG_MAPS_SESSION_HOURS    default 12
+//   PORT / HOST              default 8080 / 0.0.0.0
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { createSessions, createLimiter, loadUsers, verifyPassword } from './auth.mjs';
+
+const root = path.resolve(new URL('..', import.meta.url).pathname);
+const DIST = path.resolve(process.env.RG_MAPS_DIST ?? path.join(root, 'dist'));
+const LIVE = path.resolve(process.env.RG_MAPS_LIVE ?? path.join(root, 'data/live'));
+const PORT = Number(process.env.PORT ?? 8080);
+const HOST = process.env.HOST ?? '0.0.0.0';
+
+let SECRET = process.env.RG_MAPS_SECRET ?? '';
+if (SECRET.length < 32) {
+  if (process.env.NODE_ENV === 'production') { console.error('RG_MAPS_SECRET must be at least 32 characters.'); process.exit(1); }
+  SECRET = crypto.randomBytes(32).toString('hex');
+  console.warn('RG_MAPS_SECRET not set: using a random secret (sessions end when the server restarts).');
+}
+const users = loadUsers({ file: process.env.RG_MAPS_USERS_FILE ?? path.join(root, 'server/users.json'), inline: process.env.RG_MAPS_USERS });
+const TRUSTED = (process.env.RG_MAPS_TRUSTED_HEADER ?? '').toLowerCase();
+const DOMAINS = (process.env.RG_MAPS_ALLOWED_DOMAINS ?? '').split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);
+if (!users.size && !TRUSTED) console.warn('No users configured: add one with `node server/add-user.mjs you@company.com`.');
+const sessions = createSessions(SECRET, Number(process.env.RG_MAPS_SESSION_HOURS ?? 12));
+const limiter = createLimiter();
+const COOKIE = 'rgm_session';
+const DUMMY_HASH = 'scrypt$16384$c2FsdHNhbHRzYWx0$' + Buffer.alloc(32).toString('base64url');
+const LIVE_FILES = new Set(['zones.json', 'deals.json', 'comps.json', 'sources.json']);
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.geojson': 'application/geo+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://tiles.openfreemap.org", "font-src 'self'",
+  "connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io", "worker-src blob:", "child-src blob:",
+  "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'",
+].join('; ');
+
+const cookies = (req) => Object.fromEntries((req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).filter((p) => p.length === 2));
+const isHttps = (req) => req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https' || process.env.RG_MAPS_SECURE_COOKIE === '1';
+const clientIp = (req) => (process.env.RG_MAPS_TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '') || req.socket.remoteAddress || '?';
+
+function who(req) {
+  const s = sessions.read(cookies(req)[COOKIE]);
+  if (s) return s;
+  if (TRUSTED) {
+    const email = String(req.headers[TRUSTED] ?? '').trim().toLowerCase();
+    if (email && (!DOMAINS.length || DOMAINS.includes(email.split('@')[1]))) return { email, via: 'sso' };
+  }
+  return null;
+}
+function setSession(req, res, email, via) {
+  res.setHeader('Set-Cookie', `${COOKIE}=${sessions.issue(email, via)}; Path=/; HttpOnly; SameSite=Lax${isHttps(req) ? '; Secure' : ''}; Max-Age=${Number(process.env.RG_MAPS_SESSION_HOURS ?? 12) * 3600}`);
+}
+/** Only same-site /map links are valid post-login targets. */
+function safeNext(v) { return typeof v === 'string' && /^\/map(\?[^\s\\]*)?$/.test(v) ? v : '/map'; }
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...headers });
+  res.end(body);
+}
+function redirect(res, to, status = 302) { send(res, status, '', { Location: to, 'Cache-Control': 'no-store' }); }
+function serveFile(res, file, headers = {}) {
+  fs.readFile(file, (err, buf) => {
+    if (err) return send(res, 404, 'Not found', { 'Content-Type': 'text/plain' });
+    const immutable = file.includes(`${path.sep}assets${path.sep}`);
+    send(res, 200, buf, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache', ...headers });
+  });
+}
+function inside(base, rel) {
+  const p = path.resolve(base, '.' + path.posix.normalize('/' + rel));
+  return p.startsWith(base + path.sep) ? p : null;
+}
+async function body(req, limit = 4096) {
+  let s = '';
+  for await (const chunk of req) { s += chunk; if (s.length > limit) throw new Error('body too large'); }
+  return new URLSearchParams(s);
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function loginPage(next, error = '') {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · RG Maps</title><meta name="robots" content="noindex"><meta name="theme-color" content="#16181c">
+<style>
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#16181c;color:#eef1f5}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(1200px 600px at 70% -10%,rgba(76,141,255,.18),transparent),#16181c}
+main{width:min(380px,calc(100vw - 32px));background:#1e2126;border:1px solid #343a44;border-radius:16px;padding:28px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}.logo{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#4c8dff;font-weight:800;font-size:13px}
+h1{font-size:18px;margin:0}p{color:#868e9b;font-size:13px;margin:4px 0 0}
+label{display:block;font-size:12px;color:#b4bbc6;margin:16px 0 6px}input{width:100%;box-sizing:border-box;height:40px;border-radius:10px;border:1px solid #343a44;background:#16181c;color:#eef1f5;padding:0 12px;font:inherit}
+input:focus{outline:2px solid #4c8dff;outline-offset:1px}button{margin-top:20px;width:100%;height:42px;border:0;border-radius:10px;background:#4c8dff;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.err{margin-top:14px;padding:9px 12px;border-radius:9px;background:rgba(255,122,122,.1);border:1px solid rgba(255,122,122,.4);color:#ffb4b4;font-size:13px}
+</style></head><body><main>
+<div class="brand"><span class="logo">RG</span><div><h1>RG Maps</h1><p>Jackson, MS · internal</p></div></div>
+<form method="post" action="/login"><input type="hidden" name="next" value="${esc(next)}">
+<label for="email">Work email</label><input id="email" name="email" type="email" autocomplete="username" required autofocus>
+<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+${error ? `<div class="err" role="alert">${esc(error)}</div>` : ''}<button type="submit">Sign in</button></form>
+</main></body></html>`;
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url ?? '/', 'http://local');
+    const p = url.pathname;
+    const user = who(req);
+
+    if (p === '/' || p === '/index.html' || p === '/map.html' || p === '/map/') return redirect(res, `/map${url.search}`);
+
+    if (p === '/map' && req.method === 'GET') {
+      if (!user) return redirect(res, `/login?next=${encodeURIComponent(p + url.search)}`);
+      return serveFile(res, path.join(DIST, 'map.html'), { 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP, 'X-Frame-Options': 'DENY' });
+    }
+
+    if (p === '/login' && req.method === 'GET') {
+      const next = safeNext(url.searchParams.get('next'));
+      if (user) return redirect(res, next);
+      return send(res, 200, loginPage(next), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'", 'X-Frame-Options': 'DENY' });
+    }
+
+    if (p === '/login' && req.method === 'POST') {
+      const origin = req.headers.origin;
+      if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, 'Bad origin');
+      const form = await body(req);
+      const email = String(form.get('email') ?? '').trim().toLowerCase();
+      const next = safeNext(form.get('next'));
+      const ip = clientIp(req);
+      const page = (msg, code) => send(res, code, loginPage(next, msg), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      if (limiter.blocked(`ip:${ip}`) || limiter.blocked(`u:${email}`)) return page('Too many attempts. Try again in 15 minutes.', 429);
+      const hash = users.get(email);
+      const ok = verifyPassword(String(form.get('password') ?? ''), hash ?? DUMMY_HASH) && !!hash;
+      if (!ok) { limiter.fail(`ip:${ip}`); limiter.fail(`u:${email}`); return page('Email or password is incorrect.', 401); }
+      limiter.clear(`u:${email}`);
+      setSession(req, res, email, 'password');
+      return redirect(res, next, 303);
+    }
+
+    if (p === '/logout' && req.method === 'POST') {
+      res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+      return redirect(res, '/login', 303);
+    }
+
+    if (p === '/api/session') {
+      if (!user) return send(res, 401, '{"error":"sign-in required"}', { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return send(res, 200, JSON.stringify(user), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    }
+
+    if (p.startsWith('/api/data/')) {
+      if (!user) return send(res, 401, '{"error":"sign-in required"}', { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      const name = p.slice('/api/data/'.length);
+      if (!LIVE_FILES.has(name)) return send(res, 404, 'Not found');
+      return serveFile(res, path.join(LIVE, name), { 'Cache-Control': 'private, no-store' });
+    }
+
+    if (p === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });
+
+    // Public static files: built assets, map geometry + demo sample data, and the seller embed (next release).
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const file = inside(DIST, decodeURIComponent(p));
+      if (file && fs.existsSync(file) && fs.statSync(file).isFile()) return serveFile(res, file);
+    }
+    send(res, 404, 'Not found', { 'Content-Type': 'text/plain' });
+  } catch (err) {
+    console.error(err);
+    if (!res.headersSent) send(res, 400, 'Bad request', { 'Content-Type': 'text/plain' });
+  }
+});
+
+server.listen(PORT, HOST, () => console.log(`RG Maps on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/map  (users: ${users.size}${TRUSTED ? `, SSO header: ${TRUSTED}` : ''})`));

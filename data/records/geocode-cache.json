@@ -1,0 +1,58 @@
+{
+  "3875 Slayton Ave, Jackson, MS 39213": {
+    "lon": -90.214858,
+    "lat": 32.347086,
+    "matched": "3875 SLAYTON AVE, JACKSON, MS, 39213",
+    "zip": "39213",
+    "precision": "address-range"
+  },
+  "3534 Mosley Ave, Jackson, MS 39213": {
+    "lon": -90.188429,
+    "lat": 32.349201,
+    "matched": "3534 MOSLEY AVE, JACKSON, MS, 39213",
+    "zip": "39213",
+    "precision": "address-range"
+  },
+  "220-22 Eastview St, Jackson, MS 39209": {
+    "lon": -90.214799,
+    "lat": 32.311896,
+    "matched": "220 EASTVIEW ST, JACKSON, MS, 39209",
+    "zip": "39209",
+    "precision": "address-range"
+  },
+  "103 Hemlock Rd, Brandon, MS 39042": {
+    "lon": -89.974254,
+    "lat": 32.274715,
+    "matched": "103 HEMLOCK RD, BRANDON, MS, 39042",
+    "zip": "39042",
+    "precision": "address-range"
+  },
+  "3612 N Wabash St, Jackson, MS 39213": {
+    "lon": -90.20874,
+    "lat": 32.341658,
+    "matched": "3612 N WABASH ST, JACKSON, MS, 39213",
+    "zip": "39213",
+    "precision": "address-range"
+  },
+  "5611 Queen Mary Lane, Jackson, MS 39209": {
+    "lon": -90.273355,
+    "lat": 32.34186,
+    "matched": "5611 QUEEN MARY LN, JACKSON, MS, 39209",
+    "zip": "39209",
+    "precision": "address-range"
+  },
+  "1731 Maria Dr, Jackson, MS 39212": {
+    "lon": -90.251495,
+    "lat": 32.272637,
+    "matched": "1731 MARIA DR, JACKSON, MS, 39204",
+    "zip": "39204",
+    "precision": "address-range"
+  },
+  "1080 Maria Dr, Jackson, MS 39212": {
+    "lon": -90.241845,
+    "lat": 32.271727,
+    "matched": "1080 MARIA DR, JACKSON, MS, 39204",
+    "zip": "39204",
+    "precision": "address-range"
+  }
+}

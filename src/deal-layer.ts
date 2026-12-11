@@ -1,5 +1,5 @@
 import maplibregl, { type Map as MLMap, type GeoJSONSource, type MapLayerMouseEvent, type ExpressionSpecification } from 'maplibre-gl';
-import { STATUS, type Deal, k, esc } from './data';
+import { STATUS, type Deal, k, esc, dealPrice, opt } from './data';
 import { dealPhotos } from './photos';
 import { ease } from './motion';
 import { FONT_BOLD } from './basemap';
@@ -20,10 +20,10 @@ export function defaultCard(d: Deal, approximate = false) {
   const photo = dealPhotos(d.photoSeed, 1)[0];
   const title = approximate ? `${esc(d.zone)} area` : esc(d.address);
   const sub = approximate ? `${esc(d.city)}, MS` : `${esc(d.zone)} · ${d.zip}`;
-  const price = approximate ? '' : `<strong>${k(d.status === 'marketing' || d.status === 'assigned' ? d.askingPrice : d.contractPrice)}</strong> · `;
+  const p = dealPrice(d); const price = approximate || p == null ? '' : `<strong>${k(p)}</strong> · `;
   return `<div class="card"><div class="card-photo" style="background-image:url('${photo}')"><span class="pill" style="--c:${st.color}">${approximate ? (d.status === 'closed' ? 'Bought by RG' : 'Under agreement') : st.label}</span></div>
   <div class="card-body"><div class="card-title">${title}</div><div class="card-sub">${sub}</div>
-  <div class="card-stats">${price}${d.beds} bd · ${d.baths} ba · ${d.sqft.toLocaleString()} sqft</div>
+  <div class="card-stats">${price}${opt(d.beds)} bd · ${opt(d.baths)} ba · ${opt(d.sqft, (n) => n.toLocaleString())} sqft</div>
   ${approximate && d.daysToClose ? `<div class="card-note">Closed in ${d.daysToClose} days</div>` : ''}</div></div>`;
 }
 
@@ -44,7 +44,7 @@ export function createDealLayer(map: MLMap, initial: Deal[], opts: DealLayerOpti
     type: 'FeatureCollection',
     features: list.map((d) => {
       byId.set(d.id, d);
-      return { type: 'Feature', properties: { id: d.id, status: d.status, color: STATUS[d.status].color, price: k(d.status === 'marketing' || d.status === 'assigned' ? d.askingPrice : d.contractPrice) }, geometry: { type: 'Point', coordinates: opts.approximate ? approximate(d) : [d.lon, d.lat] } };
+      return { type: 'Feature', properties: { id: d.id, status: d.status, color: STATUS[d.status].color, price: dealPrice(d) == null ? '' : k(dealPrice(d)!) }, geometry: { type: 'Point', coordinates: opts.approximate ? approximate(d) : [d.lon, d.lat] } };
     }),
   });
 

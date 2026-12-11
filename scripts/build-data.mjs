@@ -2,9 +2,14 @@
 //   data/raw/zcta.geojson  – 2020 Census ZCTA boundaries (TIGERweb), real geometry
 //   data/raw/streets.json  – real street locations sampled via Photon reverse geocoding (OSM)
 //   data/pricing.json      – RG-approved ARV ranges, rehab tiers and map anchors
-// Comps and deals are SAMPLE records (seeded, deterministic) placed on real streets.
-// Replace them with exports from the Acquisitions / Dispositions apps when available.
+//   data/records/*.csv     – real property records (RG closings, Atlas, USA Property Hunters)
+//
+// Two datasets come out:
+//   public/data/   DEMO: seeded sample comps and deals on real streets. Shipped as static files.
+//   data/live/     LIVE: the real records plus formula-based Draft offer bands. Served only to
+//                  signed-in users by server/index.mjs. Never copied into dist/.
 import fs from 'node:fs';
+import { readRecords, sourceStatus, SOURCES } from './records.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const read = (p) => JSON.parse(fs.readFileSync(root + p, 'utf8'));
@@ -124,7 +129,7 @@ for (const f of zcta.features) {
       buyPct: pct,
     };
   }
-  const props = { zip: z.zip, name: z.name, approved: z.approved, arvMin: z.arvMin ?? null, arvMax: z.arvMax ?? null, wholesale: z.wholesale ?? null, hold: z.hold ?? null, anchor: z.anchor ?? null, draftOfferMin: z.draftOfferMin ?? null, draftOfferMax: z.draftOfferMax ?? null, bbox: bbox(f.geometry), label: labelPoint(f.geometry), guidance };
+  const props = { zip: z.zip, name: z.name, approved: z.approved, bandStatus: z.bandStatus ?? 'draft', bandBasis: 'comps', arvMin: z.arvMin ?? null, arvMax: z.arvMax ?? null, wholesale: z.wholesale ?? null, hold: z.hold ?? null, anchor: z.anchor ?? null, draftOfferMin: z.draftOfferMin ?? null, draftOfferMax: z.draftOfferMax ?? null, bbox: bbox(f.geometry), label: labelPoint(f.geometry), guidance };
   zoneIndex[z.zip] = props;
   zonesOut.features.push({ type: 'Feature', id: +z.zip, properties: { zip: z.zip, name: z.name, approved: z.approved }, geometry: f.geometry });
   labelsOut.features.push({ type: 'Feature', id: +z.zip, properties: { zip: z.zip, name: z.name, approved: z.approved }, geometry: { type: 'Point', coordinates: props.label } });
@@ -153,10 +158,66 @@ for (let i = 1; deals.length < 84 && i < 400; i++) {
     contractDate: isoDate(rint(3, 220)), daysToClose: status === 'closed' ? rint(9, 34) : null,
     photoSeed: rint(1, 1e6), photoCount: rint(4, 6),
     public: status === 'closed' || status === 'assigned',
+    source: 'sample', propertyType: 'SFH', units: 1, rented: null, notes: [],
   });
 }
 
 fs.mkdirSync(root + 'public/data', { recursive: true });
 const w = (p, d) => fs.writeFileSync(root + 'public/data/' + p, JSON.stringify(d));
 w('zones.geojson', zonesOut); w('zone-labels.geojson', labelsOut); w('zones.json', zoneIndex); w('comps.json', comps); w('deals.json', deals);
-console.log(`zones ${zonesOut.features.length} (approved ${Object.values(zoneIndex).filter((z) => z.approved).length}), comps ${comps.length}, deals ${deals.length}`);
+console.log(`demo: zones ${zonesOut.features.length} (priced ${Object.values(zoneIndex).filter((z) => z.approved).length}), comps ${comps.length}, deals ${deals.length}`);
+
+// ================================================================ LIVE dataset
+const geocode = JSON.parse(fs.readFileSync(root + 'data/records/geocode-cache.json', 'utf8'));
+const TIER_OF = (s) => { s = s.toLowerCase(); return /heavy/.test(s) ? 'heavy' : /moderate|medium/.test(s) ? 'medium' : 'light'; };
+const STATUS_OK = new Set(['offer_made', 'under_contract', 'marketing', 'assigned', 'closed']);
+const num = (v) => (v === '' || v == null ? null : Number(String(v).replace(/[$,]/g, '')));
+const hash = (s) => [...s].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 5381);
+const zipAt = (p) => zcta.features.find((f) => polysOf(f.geometry).some((poly) => inPoly(p, poly)))?.properties.ZCTA5 ?? null;
+const prefix = { rg: 'RG', atlas: 'AT', usaph: 'UP' };
+const counters = {};
+const liveDeals = [], skipped = [];
+for (const r of readRecords(root)) {
+  const g = geocode[`${r.address}, ${r.city}, MS ${r.zip}`];
+  if (!g) { skipped.push(`${r.source}: ${r.address} (not geocoded, run npm run geocode)`); continue; }
+  const zip = zipAt([g.lon, g.lat]) ?? g.zip;
+  const z = zoneMeta[zip];
+  if (!z) { skipped.push(`${r.source}: ${r.address} (outside the mapped metro ZIPs)`); continue; }
+  const notes = [];
+  if (zip !== r.zip) notes.push(`ZIP check: the source lists ${r.zip}, but the Census geocoder places ${g.matched.split(',')[0]} in ZIP ${zip}. Mapped in ${zip}.`);
+  if (r.note) notes.push(r.note);
+  const agreement = num(r.agreement_price), dispo = num(r.dispo_price);
+  const status = STATUS_OK.has(r.status) ? r.status : 'closed';
+  counters[r.source] = (counters[r.source] ?? 0) + 1;
+  liveDeals.push({
+    id: `${prefix[r.source]}-${String(counters[r.source]).padStart(3, '0')}`, source: r.source,
+    zip, zone: z.name, address: r.address, street: r.address.replace(/^[\d-]+\s+/, ''), city: r.city, lon: g.lon, lat: g.lat,
+    status, tier: TIER_OF(r.rehab_level), rehabLevel: r.rehab_level, propertyType: r.type || 'SFH', units: num(r.units) ?? 1,
+    contractPrice: agreement, askingPrice: dispo, assignmentFee: agreement != null && dispo != null ? dispo - agreement : null,
+    arv: null, repairEstimate: null, sqft: num(r.sqft), beds: num(r.beds), baths: num(r.baths), yearBuilt: null,
+    contractDate: null, closeDate: r.close_date || null, daysToClose: null, rented: r.rented ? /^y/i.test(r.rented) : null,
+    photoSeed: hash(r.address), photoCount: 4, public: false, notes,
+  });
+}
+// Evidence on the Offer Map = the real records, by zone and rehab tier.
+const liveComps = liveDeals.map((d) => ({ id: d.id, dealId: d.id, zip: d.zip, address: d.address, street: d.street, city: d.city, lon: d.lon, lat: d.lat, tier: d.tier,
+  soldPrice: d.contractPrice, dispoPrice: d.askingPrice, arv: null, soldDate: d.closeDate, sqft: d.sqft, beds: d.beds, baths: d.baths, yearBuilt: null, source: { rg: 'RG closing', atlas: 'Atlas', usaph: 'USA Property Hunters' }[d.source] }));
+// Draft offer band (live) = RG's cheat-sheet MAO formula over the zone's ARV range and the tier's
+// repair band. No sample data feeds it. It stays Draft until bandStatus is set to "approved".
+const liveZones = {};
+for (const [zip, zs] of Object.entries(zoneIndex)) {
+  const z = zoneMeta[zip]; const guidance = {};
+  for (const t of TIERS) {
+    const ev = liveComps.filter((c) => c.zip === zip && c.tier === t).length;
+    if (!z.approved) { guidance[t] = { evidence: liveComps.filter((c) => c.zip === zip).length }; continue; }
+    const tier = pricing.tiers[t]; const pct = F.conservativeZips.includes(zip) ? F.conservativePct : F.arvPct;
+    const mao = (arv, rep) => round(arv * pct - (rep + F.cushion) - F.closing - F.assignment, 500);
+    guidance[t] = { low: mao(z.arvMin, tier.repairMax), high: mao(z.arvMax, tier.repairMin), maoLow: mao(z.arvMin, tier.repairMax), maoHigh: mao(z.arvMax, tier.repairMin), fee: F.assignment, evidence: ev, buyPct: pct };
+  }
+  liveZones[zip] = { ...zs, bandBasis: 'formula', guidance };
+}
+const sources = sourceStatus(root).map((s) => ({ ...s, mapped: liveDeals.filter((d) => d.source === s.id).length }));
+fs.mkdirSync(root + 'data/live', { recursive: true });
+const wl = (p, d) => fs.writeFileSync(root + 'data/live/' + p, JSON.stringify(d, null, 1));
+wl('zones.json', liveZones); wl('deals.json', liveDeals); wl('comps.json', liveComps); wl('sources.json', { sources, skipped, builtAt: new Date().toISOString().slice(0, 10) });
+console.log(`live: ${liveDeals.length} records (${sources.map((s) => `${s.label} ${s.loaded ? s.mapped : 'not loaded'}`).join(', ')})${skipped.length ? `; skipped ${skipped.length}: ${skipped.join('; ')}` : ''}`);
