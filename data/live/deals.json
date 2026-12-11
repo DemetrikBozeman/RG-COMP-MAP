@@ -32,14 +32,28 @@
   "photoCount": 4,
   "public": false,
   "notes": [
-   "Comp packet p.12 lists seller agreement $16,000; deal sheet $14,000."
+   "Comp packet + Workbook RG tab (p.12) lists seller agreement $16,000; deal sheet $14,000. Deal sheet value kept."
+  ],
+  "conflicts": [
+   {
+    "field": "Seller agreement",
+    "dealSheet": "$14,000",
+    "source": "Comp packet + Workbook RG tab (p.12)",
+    "sourceValue": "$16,000"
+   }
   ],
   "observations": 1,
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1Laq_EyDRtLoYRIQFh5P5zPHGHNe9oetD",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ]
  },
@@ -76,12 +90,19 @@
   "photoCount": 4,
   "public": false,
   "notes": [],
+  "conflicts": [],
   "observations": 1,
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1fFu4g2lpHvE7FFncuhMoBNUZUa49O6MF",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ]
  },
@@ -119,14 +140,28 @@
   "public": false,
   "notes": [
    "Deal sheet lists 2/1 each unit. Assignment fee agreement on file: $9000 (matches dispo minus agreement).",
-   "Comp packet p.12 lists 2/1 each bed/bath; deal sheet 4/2."
+   "Comp packet + Workbook RG tab (p.12) lists beds / baths 2/1 each; deal sheet 4/2. Deal sheet value kept."
+  ],
+  "conflicts": [
+   {
+    "field": "Beds / baths",
+    "dealSheet": "4/2",
+    "source": "Comp packet + Workbook RG tab (p.12)",
+    "sourceValue": "2/1 each"
+   }
   ],
   "observations": 1,
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/11__2Keb026DllnM213QxYQgEPR-6mUqN",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ]
  },
@@ -163,12 +198,19 @@
   "photoCount": 4,
   "public": false,
   "notes": [],
+  "conflicts": [],
   "observations": 1,
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1K7vKpc7FeDerHLRoA57fr6k8BCStAZfc",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ]
  },
@@ -205,12 +247,19 @@
   "photoCount": 4,
   "public": false,
   "notes": [],
+  "conflicts": [],
   "observations": 1,
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1FVF2EzahO4Cj-7hJOFdxxwcVTMgFyKJD",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ]
  },
@@ -247,12 +296,19 @@
   "photoCount": 4,
   "public": false,
   "notes": [],
+  "conflicts": [],
   "observations": 1,
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1wlWAaZoonqUG7HVDkJtnfzGuztU4o_2M",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ]
  },
@@ -289,17 +345,31 @@
   "photoCount": 4,
   "public": false,
   "notes": [
-   "ZIP check: the source lists 39212, but the Census geocoder places 1731 MARIA DR in ZIP 39204. Mapped in 39204.",
+   "Location needs review: the source lists ZIP 39212, but 1731 MARIA DR geocodes into ZIP 39204. Mapped in 39204; the source ZIP is kept.",
    "Purchase contract shows ZIP 39204 and $12500; deal sheet shows 39212 and $12000. Verify.",
-   "Comp packet p.12: reported contract amount $12,500 pending reconciliation.",
-   "Comp packet p.12 review note: Deal sheet ZIP 39212. Map-agent lookup reported 39204; verify independently. Map agent reported contract amount $12,500 versus deal-sheet $12,000; verify contract and final closing statement."
+   "Source review note: Deal sheet ZIP 39212. Map-agent lookup reported 39204; verify independently. Map agent reported contract amount $12,500 versus deal-sheet $12,000; verify contract and final closing statement.",
+   "Comp packet + Workbook RG tab (p.12) lists reported contract (pending reconciliation) $12,500; deal sheet $12,000. Deal sheet value kept."
+  ],
+  "conflicts": [
+   {
+    "field": "Reported contract (pending reconciliation)",
+    "dealSheet": "$12,000",
+    "source": "Comp packet + Workbook RG tab (p.12)",
+    "sourceValue": "$12,500"
+   }
   ],
   "observations": 1,
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1ivrL_ywj70J3zyIJBdA-QpvkLI5vjP-H",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ]
  },
@@ -336,15 +406,22 @@
   "photoCount": 4,
   "public": false,
   "notes": [
-   "ZIP check: the source lists 39212, but the Census geocoder places 1080 MARIA DR in ZIP 39204. Mapped in 39204.",
-   "Comp packet p.12 review note: Deal sheet ZIP 39212. Map-agent lookup reported 39204; verify independently."
+   "Location needs review: the source lists ZIP 39212, but 1080 MARIA DR geocodes into ZIP 39204. Mapped in 39204; the source ZIP is kept.",
+   "Source review note: Deal sheet ZIP 39212. Map-agent lookup reported 39204; verify independently."
   ],
+  "conflicts": [],
   "observations": 1,
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1lQlgUVVEHWLtmRIzfF-5yCw19sYaiFX2",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ]
  }

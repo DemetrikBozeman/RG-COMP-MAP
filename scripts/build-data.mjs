@@ -10,7 +10,7 @@
 //   data/live/     LIVE: the real records plus formula-based Draft offer bands. Served only to
 //                  signed-in users by server/index.mjs. Never copied into dist/.
 import fs from 'node:fs';
-import { readRecords, readPackets, rgQuery, packetQuery, SOURCES } from './records.mjs';
+import { readRecords, readPackets, readWorkbookExtras, rgQuery, packetQuery, SOURCES } from './records.mjs';
 import { propertyKey, parseStreet, normZip } from './normalize.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -182,53 +182,85 @@ const hash = (s) => [...s].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 53
 const usd = (v) => `$${Number(v).toLocaleString('en-US')}`;
 const zipAt = (p) => zcta.features.find((f) => polysOf(f.geometry).some((poly) => inPoly(p, poly)))?.properties.ZCTA5 ?? null;
 
-/** Only verified links reach the app; packet candidates and unverified IDs stay in data/records. */
-function driveFor(linkId, source) {
-  const l = driveLinks.links[linkId];
-  if (!l) return { source, label: LABEL[source], status: 'missing' };
-  if (l.status !== 'verified') return { source, label: LABEL[source], status: l.status };
-  return { source, label: LABEL[source], status: 'verified', url: l.picturesUrl, empty: !!l.empty, fileCount: l.fileCount ?? null };
+const verification = fs.existsSync(root + 'data/records/drive-verification.json') ? JSON.parse(fs.readFileSync(root + 'data/records/drive-verification.json', 'utf8')) : { folders: {} };
+const recon = []; // reconciliation log (private: data/records/reconciliation-log.json)
+
+/**
+ * Pictures folder for one source record. The link is the workbook's exact "Private Drive pictures
+ * folder" URL. Its status says how far it was checked:
+ *   verified  the folder was opened with Drive access (drive-verification.json or a Drive crawl)
+ *   linked    linked from the workbook; access could not be verified in the import session
+ * Links are private: they go only to data/live (signed-in API), never to public/ or dist/.
+ */
+function driveFor(cand, source, linkId, photos) {
+  const base = { source, label: LABEL[source] };
+  if (!cand?.picturesUrl || !cand.picturesFolderId) return { ...base, status: 'missing' };
+  const v = verification.folders?.[cand.picturesFolderId];
+  const crawl = driveLinks.links?.[linkId];
+  const crawlOk = crawl?.status === 'verified' && crawl.picturesFolderId === cand.picturesFolderId;
+  if (crawl?.status === 'verified' && crawl.picturesFolderId !== cand.picturesFolderId) recon.push({ type: 'drive-crawl-differs', id: linkId, detail: `Drive crawl matched folder ${crawl.picturesFolderId}; workbook links ${cand.picturesFolderId}. Workbook link kept.` });
+  const verified = (v?.verified === true) || crawlOk;
+  const fileCount = v?.fileCount ?? (crawlOk ? crawl.fileCount : null) ?? null;
+  return {
+    ...base, status: verified ? 'verified' : 'linked', origin: 'workbook', url: cand.picturesUrl,
+    verifiedAt: verified ? (verification.checkedAt ?? driveLinks.indexGeneratedAt ?? null) : null,
+    fileCount, empty: fileCount === 0, photosSaved: photos?.saved ?? null,
+  };
 }
-/** Geocode → pin + review flags. Ambiguous / unresolved addresses get no pin. */
+
+/** Geocode → pin + review flags. Ambiguous / unresolved / street-only addresses get no pin. */
 function place(query, sourceStreet, sourceZip, zipRaw) {
-  const g = geocode[query]; const flags = [];
-  if (zipRaw && !normZip(zipRaw)) flags.push(`Source ZIP "${zipRaw.trim()}" is not a valid ZIP.`);
-  if (!g || g.status === 'unresolved') { flags.push(`Address not found by the Census geocoder (${query}). No pin until it is resolved.`); return { lon: null, lat: null, zip: sourceZip, geo: { status: 'unresolved' }, flags }; }
-  if (g.status === 'ambiguous') { flags.push(`Ambiguous address: Census returned ${g.candidates.map((c) => c.matched).join(' | ')}. No pin until it is resolved.`); return { lon: null, lat: null, zip: sourceZip, geo: { status: 'ambiguous' }, flags }; }
+  const g = geocode[query]; const flags = []; const review = [];
+  if (zipRaw && !/^\d{5}$/.test(zipRaw.trim())) flags.push(`Source ZIP "${zipRaw.trim()}" is malformed${sourceZip ? `; using ${sourceZip} from the map address (see reconciliation log)` : ''}.`);
+  const tried = g?.tried?.length ? ` Tried: ${g.tried.join('; ')}.` : '';
+  if (!g || g.status === 'unresolved') { review.push('Address not found'); flags.push(`Location needs review: address not found by the Census geocoder or Photon.${tried} No pin.`); return { lon: null, lat: null, zip: sourceZip, geo: { status: 'unresolved' }, flags, review }; }
+  if (g.status === 'needs-review') { const c = g.candidates?.[0]; review.push('Street found, house number not found'); flags.push(`Location needs review: ${g.reason ?? 'no exact match'}${c ? ` (Photon: ${c.street}, ${c.city ?? ''} ${c.zip ?? ''})` : ''}.${tried} No pin.`); return { lon: null, lat: null, zip: sourceZip, geo: { status: 'needs-review', candidates: g.candidates }, flags, review }; }
+  if (g.status === 'ambiguous') { review.push('Ambiguous address'); flags.push(`Location needs review: ambiguous address (${g.candidates.map((c) => c.matched ?? c.street).join(' | ')}). No pin.`); return { lon: null, lat: null, zip: sourceZip, geo: { status: 'ambiguous', candidates: g.candidates }, flags, review }; }
   const zip = zipAt([g.lon, g.lat]) ?? g.zip;
-  const src = parseStreet(sourceStreet), hit = parseStreet(g.matched.split(',')[0]);
-  if (src.name.replace(/\s/g, '') !== hit.name.replace(/\s/g, '') && src.name !== hit.name) flags.push(`Census matched a different spelling: "${g.matched.split(',')[0]}". Verify the address.`);
-  else if (src.name !== hit.name) flags.push(`Census spells the street "${g.matched.split(',')[0]}".`);
-  if (!src.suffix && hit.suffix) flags.push(`Source address has no street type; Census matched "${g.matched.split(',')[0]}". Verify.`);
-  if (src.unit) flags.push(`Multi-unit address ("${sourceStreet}"): pin is on ${g.matched.split(',')[0]}.`);
-  if (sourceZip && zip !== sourceZip) flags.push(`ZIP check: the source lists ${sourceZip}, but the Census geocoder places ${g.matched.split(',')[0]} in ZIP ${zip}. Mapped in ${zip}.`);
+  const matched = g.matched.split(',')[0];
+  const src = parseStreet(sourceStreet), hit = parseStreet(matched);
+  if (src.name.replace(/\s/g, '') !== hit.name.replace(/\s/g, '') && src.name !== hit.name) { review.push('Street name differs'); flags.push(`Location needs review: the geocoder matched a different spelling, "${matched}".`); }
+  else if (src.name !== hit.name) flags.push(`The geocoder spells the street "${matched}".`);
+  if (!src.suffix && hit.suffix) { review.push('Street type missing'); flags.push(`Location needs review: source address has no street type; the geocoder matched "${matched}".`); }
+  if (src.unit) flags.push(`Multi-unit address ("${sourceStreet}"): pin is on ${matched}.`);
+  if (sourceZip && zip !== sourceZip) { review.push('ZIP conflict'); flags.push(`Location needs review: the source lists ZIP ${sourceZip}, but ${matched} geocodes into ZIP ${zip}. Mapped in ${zip}; the source ZIP is kept.`); }
   if (!sourceZip && !zipRaw) flags.push(`Source has no ZIP; mapped by geocode to ${zip}.`);
-  return { lon: g.lon, lat: g.lat, zip, geo: { status: 'matched', matched: g.matched }, flags };
+  if (g.provider === 'photon') flags.push(`Pinned by Photon (OpenStreetMap) after the Census geocoder found no match.`);
+  return { lon: g.lon, lat: g.lat, zip, geo: { status: 'matched', matched: g.matched, provider: g.provider ?? 'census', via: g.via ?? null }, flags, review };
 }
 
 const packets = readPackets(root);
+const extras = readWorkbookExtras(root);
+recon.push(...packets.log);
 
-// ---------- RG closings (Deal Map), with comp-packet observations attached
+// ---------- RG closings (Deal Map). The deal sheet stays the record; workbook/packet values that
+// disagree are kept side by side as conflicts for review, never substituted.
 const liveDeals = [], skipped = [];
 let rgN = 0;
 for (const r of readRecords(root)) {
   const pl = place(rgQuery(r), r.address, r.zip, r.zip);
   const z = zoneMeta[pl.zip];
   if (pl.lon == null || !z) { skipped.push(`rg: ${r.address} (${pl.lon == null ? 'not geocoded' : 'outside the mapped metro ZIPs'})`); continue; }
-  const notes = pl.flags.filter((f) => f.startsWith('ZIP check'));
+  const notes = pl.flags.filter((f) => /ZIP/.test(f));
   if (r.note) notes.push(r.note);
   const agreement = num(r.agreement_price), dispo = num(r.dispo_price);
-  // Observations of this property in comp packets: keep them and flag every disagreement.
   const obs = [...(packets.rgObservations.get(propertyKey(r.address, r.city))?.values() ?? [])];
+  const conflicts = [];
+  const conflict = (field, sheet, o, value, fmt = (v) => v) => {
+    const tag = `${o.origins.map((f) => (f.startsWith('workbook/') ? 'Workbook RG tab' : 'Comp packet')).join(' + ')}${o.pdfPage ? ` (p.${o.pdfPage})` : ''}`;
+    if (!conflicts.some((c) => c.field === field && c.sourceValue === fmt(value))) conflicts.push({ field, dealSheet: sheet, source: tag, sourceValue: fmt(value) });
+  };
   for (const o of obs) {
-    const tag = `Comp packet${o.pdfPage ? ` p.${o.pdfPage}` : ''}`;
-    if (o.prices.sellerAgreement != null && o.prices.sellerAgreement !== agreement) notes.push(`${tag} lists seller agreement ${usd(o.prices.sellerAgreement)}; deal sheet ${agreement == null ? 'blank' : usd(agreement)}.`);
-    if (o.prices.buyerDispo != null && o.prices.buyerDispo !== dispo) notes.push(`${tag} lists buyer dispo ${usd(o.prices.buyerDispo)}; deal sheet ${dispo == null ? 'blank' : usd(dispo)}.`);
-    if (o.prices.reportedContract != null) notes.push(`${tag}: reported contract amount ${usd(o.prices.reportedContract)} pending reconciliation.`);
-    if (o.bedsBathsText && o.beds != null && num(r.beds) !== o.beds) notes.push(`${tag} lists ${o.bedsBathsText} bed/bath; deal sheet ${r.beds}/${r.baths}.`);
-    if (o.sqft != null && num(r.sqft) !== o.sqft) notes.push(`${tag} lists ${o.sqft} sq ft; deal sheet ${r.sqft}.`);
-    if (o.dataReview) notes.push(`${tag} review note: ${o.dataReview}`);
+    if (o.prices.sellerAgreement != null && o.prices.sellerAgreement !== agreement) conflict('Seller agreement', agreement == null ? 'blank' : usd(agreement), o, o.prices.sellerAgreement, usd);
+    if (o.prices.buyerDispo != null && o.prices.buyerDispo !== dispo) conflict('Buyer dispo', dispo == null ? 'blank' : usd(dispo), o, o.prices.buyerDispo, usd);
+    if (o.prices.reportedContract != null) conflict('Reported contract (pending reconciliation)', agreement == null ? 'blank' : usd(agreement), o, o.prices.reportedContract, usd);
+    if (o.bedsBathsText && o.beds != null && num(r.beds) !== o.beds) conflict('Beds / baths', `${r.beds}/${r.baths}`, o, o.bedsBathsText);
+    if (o.sqft != null && num(r.sqft) !== o.sqft) conflict('Sq ft', r.sqft, o, o.sqft);
+    if (o.dataReview) notes.push(`Source review note: ${o.dataReview}`);
   }
+  for (const c of conflicts) notes.push(`${c.source} lists ${c.field.toLowerCase()} ${c.sourceValue}; deal sheet ${c.dealSheet}. Deal sheet value kept.`);
+  for (const c of conflicts) recon.push({ type: 'rg-conflict', id: r.address, detail: `${c.field}: deal sheet ${c.dealSheet} vs ${c.source} ${c.sourceValue}. Deal sheet kept.` });
+  const cur = obs.find((o) => o.kind === 'workbook') ?? obs.at(-1);
   rgN++;
   liveDeals.push({
     id: `RG-${String(rgN).padStart(3, '0')}`, source: 'rg', sourceKey: propertyKey(r.address, r.city),
@@ -237,8 +269,8 @@ for (const r of readRecords(root)) {
     contractPrice: agreement, askingPrice: dispo, assignmentFee: agreement != null && dispo != null ? dispo - agreement : null,
     arv: null, repairEstimate: null, sqft: num(r.sqft), beds: num(r.beds), baths: num(r.baths), yearBuilt: null,
     contractDate: null, closeDate: r.close_date || null, daysToClose: null, rented: r.rented ? /^y/i.test(r.rented) : null,
-    photoSeed: hash(r.address), photoCount: 4, public: false, notes, observations: obs.length,
-    drive: [driveFor(`rg:${r.address}`, 'rg')],
+    photoSeed: hash(r.address), photoCount: 4, public: false, notes, conflicts, observations: obs.length,
+    drive: [driveFor(cur?.driveCandidate, 'rg', `rg:${r.address}`, cur?.photos)],
   });
 }
 
@@ -246,43 +278,70 @@ for (const r of readRecords(root)) {
 const liveComps = liveDeals.map((d) => ({
   id: d.id, dealId: d.id, source: 'rg', sourceKey: d.sourceKey, zip: d.zip, address: d.address, street: d.street, city: d.city, lon: d.lon, lat: d.lat, tier: d.tier,
   soldPrice: d.contractPrice, dispoPrice: d.askingPrice, arv: null, soldDate: d.closeDate, sqft: d.sqft, beds: d.beds, baths: d.baths, yearBuilt: null,
-  sourceLabel: 'RG closing', status: 'Closed', price: d.askingPrice, priceLabel: 'Dispo price', drive: d.drive, flags: d.notes,
+  sourceLabel: 'RG closing', status: 'Closed', price: d.askingPrice, priceLabel: 'RG dispo price (deal sheet)', propertyType: d.propertyType, rehab: d.rehabLevel,
+  occupancy: d.rented == null ? null : d.rented ? 'Rented' : 'Not rented', drive: d.drive, flags: d.notes, conflicts: d.conflicts,
 }));
 for (const rec of packets.records.values()) {
-  const all = [...rec.observations.values()].sort((a, b) => String(a.observedDate).localeCompare(String(b.observedDate)));
-  const o = all.at(-1); // latest observation is primary; all are kept below
+  const all = [...rec.observations.values()];
+  const o = rec.current; // the latest input (workbook tab) is current; every observation is kept below
   const pl = place(packetQuery(rec), rec.street, rec.zip, rec.zipRaw);
   const flags = [...pl.flags];
   const p = o.prices;
-  if (p.packetPosted != null && p.livePosted != null && p.packetPosted !== p.livePosted) flags.push(`Price disagreement: packet ${usd(p.packetPosted)} vs live listing ${usd(p.livePosted)}.`);
-  if (o.statusPacket && o.statusSite && o.statusPacket.toLowerCase() !== o.statusSite.toLowerCase()) flags.push(`Status disagreement: packet "${o.statusPacket}" vs live site "${o.statusSite}".`);
+  if (p.packetPosted != null && p.livePosted != null && p.packetPosted !== p.livePosted) { flags.push(`Price disagreement: packet ${usd(p.packetPosted)} vs live listing ${usd(p.livePosted)}. Both kept.`); recon.push({ type: 'price-disagreement', id: rec.id, detail: `packet ${usd(p.packetPosted)} vs live ${usd(p.livePosted)}` }); }
+  if (o.statusPacket && o.statusSite && o.statusPacket.toLowerCase() !== o.statusSite.toLowerCase()) { flags.push(`Status disagreement: packet "${o.statusPacket}" vs live site "${o.statusSite}". Showing the site status.`); recon.push({ type: 'status-disagreement', id: rec.id, detail: `packet "${o.statusPacket}" vs site "${o.statusSite}"` }); }
+  if (rec.siteOnly) flags.push('Listed on the source website only (not in the comp packet). Status and price are from the site.');
   const sold = /sold|closed/i.test(`${o.statusPacket} ${o.statusSite}`);
-  if (o.beds != null && o.baths != null && (!Number.isInteger(o.beds) || o.baths > o.beds + 1)) flags.push(`Beds/baths may be transposed in the source (beds ${o.beds}, baths ${o.baths}). Kept as given.`);
+  if (o.beds != null && o.baths != null && (!Number.isInteger(o.beds) || o.baths > o.beds + 1)) { flags.push(`Beds/baths may be transposed in the source (beds ${o.beds}, baths ${o.baths}). Kept as given.`); recon.push({ type: 'beds-baths-flag', id: rec.id, detail: `beds ${o.beds}, baths ${o.baths}` }); }
   if (o.dataReview) flags.push(o.dataReview);
   if (/conflict/i.test(o.rent.stated ?? '')) flags.push(`Rent: ${o.rent.stated}`);
+  for (const rv of pl.review) recon.push({ type: 'location-review', id: rec.id, detail: rv });
   const price = p.livePosted ?? p.packetPosted;
   liveComps.push({
     id: rec.id, source: rec.source, sourceKey: rec.key, sourceLabel: LABEL[rec.source],
-    address: rec.street, street: rec.street.replace(/^[\d-]+\s+/, ''), city: rec.city, zip: pl.zip, sourceZip: rec.zip, lon: pl.lon, lat: pl.lat, geocode: pl.geo,
-    tier: TIER_OF(o.rehab), rehab: o.rehab,
+    address: rec.street, street: rec.street.replace(/^[\d-]+\s+/, ''), city: rec.city, zip: pl.zip, sourceZip: rec.zip, sourceZipRaw: rec.zipRaw, lon: pl.lon, lat: pl.lat, geocode: pl.geo,
+    locationReview: pl.review.length ? pl.review : null,
+    tier: TIER_OF(o.rehab), rehab: o.rehab, siteOnly: !!rec.siteOnly,
     status: o.statusSite ?? o.statusPacket, statusPacket: o.statusPacket, statusSite: o.statusSite, listingSection: o.listingSection,
-    price, priceLabel: p.basis ?? 'Posted price', prices: p, soldPrice: p.verifiedClosing, rent: o.rent,
+    price, priceLabel: p.basis ?? (p.livePosted != null ? 'Live posted price' : 'Posted price'), prices: p, soldPrice: p.verifiedClosing, rent: o.rent,
     // A Sold/Closed badge is not a verified closing price: closingVerified stays false until one is recorded.
     soldBySource: sold, closingVerified: p.verifiedClosing != null,
     beds: o.beds, baths: o.baths, bedsBathsText: o.bedsBathsText, sqft: o.sqft, floors: o.floors, yearBuilt: o.yearBuilt, occupancy: o.occupancy, propertyType: o.type,
     summary: o.summary, conditionNotes: o.conditionNotes, listingUrl: o.listingUrl, soldDate: null, observedDate: o.observedDate, pdfPage: o.pdfPage, notes: o.notes,
     photos: o.photos, arv: null,
-    observations: all.map((x) => ({ observedDate: x.observedDate, pdfPage: x.pdfPage, statusPacket: x.statusPacket, statusSite: x.statusSite, packetPosted: x.prices.packetPosted, livePosted: x.prices.livePosted, file: x.file })),
-    drive: [driveFor(rec.id, rec.source)], flags,
+    observations: all.map((x) => ({ observedDate: x.observedDate, pdfPage: x.pdfPage, statusPacket: x.statusPacket, statusSite: x.statusSite, packetPosted: x.prices.packetPosted, livePosted: x.prices.livePosted, file: x.file, origins: x.origins, siteOnly: x.siteOnly,
+      drive: x.driveCandidate?.picturesUrl ? { url: x.driveCandidate.picturesUrl, status: driveFor(x.driveCandidate, rec.source, rec.id, x.photos).status } : null })),
+    drive: [driveFor(o.driveCandidate, rec.source, rec.id, o.photos)], flags,
   });
 }
-// Same property from more than one source: cross-link and show every source's pictures folder.
+// Same property from more than one source: cross-link and show every source's pictures folder,
+// each labelled by source.
 const byKey = new Map();
 for (const c of liveComps) byKey.set(c.sourceKey, [...(byKey.get(c.sourceKey) ?? []), c]);
 for (const group of byKey.values()) if (group.length > 1) for (const c of group) {
   c.alsoListedBy = group.filter((x) => x !== c).map((x) => ({ id: x.id, source: x.source }));
   c.drive = group.flatMap((x) => x.drive);
   const d = liveDeals.find((x) => x.id === c.dealId); if (d) d.drive = c.drive;
+}
+
+// ---------- Index tab: lookup only. Cross-check that every tab row is in Index with the same values.
+if (extras.index.length) {
+  const tabRows = new Map();
+  for (const rec of packets.records.values()) tabRows.set(`${rec.source}|${rec.key}`, rec);
+  let checked = 0;
+  for (const ir of extras.index) {
+    const src = { 'atlas': 'atlas', 'usa property hunters': 'usaph', 'rg': 'rg' }[String(ir.source).toLowerCase()];
+    if (!src || src === 'rg') continue;
+    const rec = tabRows.get(`${src}|${propertyKey(ir.property, ir.city)}`);
+    if (!rec) { recon.push({ type: 'index-only', id: `${src}:${ir.property}`, detail: 'In Index but not in its source tab: not imported (Index is lookup only).' }); continue; }
+    checked++;
+    const o = rec.current; const n = (v) => (v === '' || v == null ? null : Number(String(v).replace(/[$,]/g, '')));
+    const diffs = [];
+    if (n(ir['live posted price']) !== o.prices.livePosted) diffs.push(`live price ${ir['live posted price']} vs ${o.prices.livePosted}`);
+    if ((ir['status on site'] || null) !== o.statusSite) diffs.push(`site status ${ir['status on site']} vs ${o.statusSite}`);
+    if (!String(ir['private drive pictures folder'] ?? '').includes(o.driveCandidate.picturesFolderId ?? '#')) diffs.push('pictures folder differs');
+    if (diffs.length) recon.push({ type: 'index-differs', id: rec.id, detail: `Index vs tab: ${diffs.join('; ')}. Tab value used.` });
+  }
+  recon.push({ type: 'index-checked', detail: `${checked} Atlas/USA Property Hunters rows found in Index (lookup only).` });
 }
 
 // ---------- Draft offer bands (formula only; unchanged rules)
@@ -302,15 +361,17 @@ for (const [zip, zs] of Object.entries(zoneIndex)) {
 
 const count = (src) => liveComps.filter((c) => c.source === src);
 const sources = SOURCES.map((s) => ({ id: s.id, label: s.label, loaded: true, count: count(s.id).length, mapped: count(s.id).filter((c) => c.lon != null).length,
+  driveLinked: count(s.id).filter((c) => c.drive.some((d) => d.source === s.id && d.url)).length,
   driveVerified: count(s.id).filter((c) => c.drive.some((d) => d.source === s.id && d.status === 'verified')).length }));
 const review = {
-  driveIndexAvailable: driveLinks.indexAvailable, driveIndexGeneratedAt: driveLinks.indexGeneratedAt ?? null,
-  notImported: packets.notImported.map(({ driveCandidate, ...x }) => x),
-  extraDriveFolders: Object.fromEntries(Object.entries(driveLinks.extras ?? {}).map(([k, v]) => [k, v.map((f) => f.name)])),
+  driveVerification: { checkedAt: verification.checkedAt ?? null, method: verification.method ?? null, crawlIndex: driveLinks.indexAvailable },
   unmapped: liveComps.filter((c) => c.lon == null).map((c) => ({ id: c.id, address: c.address, status: c.geocode?.status })),
-  driveAmbiguous: Object.entries(driveLinks.links).filter(([, l]) => l.status === 'ambiguous').map(([id, l]) => ({ id, candidates: l.candidates?.map((c) => c.name) })),
+  locationReview: liveComps.filter((c) => c.locationReview).map((c) => ({ id: c.id, address: c.address, reasons: c.locationReview })),
+  reconciliation: recon.reduce((a, x) => ({ ...a, [x.type]: (a[x.type] ?? 0) + 1 }), {}),
 };
+fs.writeFileSync(root + 'data/records/reconciliation-log.json', JSON.stringify({ workbook: extras.meta, inputs: packets.files, entries: recon }, null, 1) + '\n');
 fs.mkdirSync(root + 'data/live', { recursive: true });
 const wl = (p, d) => fs.writeFileSync(root + 'data/live/' + p, JSON.stringify(d, null, 1));
-wl('zones.json', liveZones); wl('deals.json', liveDeals); wl('comps.json', liveComps); wl('sources.json', { sources, skipped, review, packets: packets.files, builtAt: new Date().toISOString().slice(0, 10) });
-console.log(`live: deals ${liveDeals.length}; comps ${sources.map((s) => `${s.label} ${s.count} (${s.mapped} pinned, ${s.driveVerified} Drive-verified)`).join(', ')}; not imported ${packets.notImported.length}${skipped.length ? `; skipped: ${skipped.join('; ')}` : ''}`);
+wl('zones.json', liveZones); wl('deals.json', liveDeals); wl('comps.json', liveComps); wl('sources.json', { sources, skipped, review, inputs: packets.files, workbook: extras.meta ? { title: extras.meta.title, modifiedTime: extras.meta.modifiedTime } : null, offerZoneReferences: extras.offerZones, dataAsOf: extras.meta?.exportedAt ?? null });
+console.log(`live: deals ${liveDeals.length}; comps ${sources.map((s) => `${s.label} ${s.count} (${s.mapped} pinned, ${s.driveLinked} folder links, ${s.driveVerified} Drive-verified)`).join(', ')}${skipped.length ? `; skipped: ${skipped.join('; ')}` : ''}`);
+console.log('reconciliation:', review.reconciliation);

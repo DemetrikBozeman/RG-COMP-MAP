@@ -1,0 +1,400 @@
+{
+ "checkedAt": "2026-12-11",
+ "method": "Listed every folder named \"pictures\" under each source folder with the signed-in Drive connector (read-only). A link is verified when the workbook pictures-folder ID exists, is named \"pictures\", and its parent is the workbook address folder.",
+ "account": "RG Buys Drive connector (read-only)",
+ "folders": {
+  "1uYz-QbehIqNr8uIBFW9IBpOo_amh2mi6": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1rBQbH0mS-BBK3OM85KXvwGFyigaSuXhK": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1KptUdIRqBVDobBg0F5eJPz-GQctWu310": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1Gg_DSNoCXOB2htBiCtVKzwuKpM6Ryaif": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1h6oa6oje6rLVEbcIfOufE5FpvdkoRdLk": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "171V2gbG3ozmLpUEqnNfOmzQDVMYVmge8": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1Oxov_l5F9R8M9OhV3zU_Y71yrbyq-rEV": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1qlkCWidy_ruaUdy8QfszouvWKyqSn8xG": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1nwcmRglWUDjDMZXypu0qxz4HycT1rYrv": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "18ETdtG8ig9F4sC204hBtddpwV1rBwD4t": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1-P9g6CuTpJi4RxAnlT0a3b7VxjOQ-8cr": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1EG1_bw75yLqPYAVIkZiPhbDJu1rDspEE": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1uLY3WyejBJ1qqMVBDuGpJQW_yOiprw3t": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1ZJAAU2rBweUI4N_jiFNfj8JbD1yYfzVF": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1vVuI6uxZNLPDT3qFBjbx6PE3Q4Eb3deL": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1-hFrkOq1WY0gSJY1s24K7-2QF5BLNAdn": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1x5Ivw2PSM74Aw-yNxTk-5LTFCkd1xiln": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1IxDc_DVPso1s75kxPJSDirLmQV8jqjjp": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1woPiJ3_7KlSnkTrn8Jy4v5yoCDDLZUyB": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1Y5AAXOvnumpPAC9JKNFjO8eki6oD70o-": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1OF6Ctjc3rPk0jd7bpXLY51sSMXlmB_pr": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1M3QnioKTw7c_5uR4lOGOpXbh0Jv1Ooc7": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1bdfFgGlXvaJuhO1SC43a9U8zRXxpxmlx": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1-tVcWZTzEwrrZvR1_4OGZKpKhr_3Rd51": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1l9XcAwUKzx3qGIOR3ZZCyZ7Dg8d5_N18": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1tuRaJ3qh7HIPRXy4D23_k_bdX9ud_4V1": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1G-n-fzOQxR2GgRfpvTUrz4UlEZYJeRN5": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "15aWYKW8z1pmrKIefxgbnse1zBHUl8Eec": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "11sbvDNNWp9lb1t8lnRocZ0yWus4tHzA8": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "14-yFhuvW8etL0h6R2ah6PhA_DhDgcwSV": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1vZlOCT9O6cbnKblQmQfHVsOuwPVe5zzs": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1yAErw6vHe-kKf4KHBnzUJQSo4Yl0erT1": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1Z5FqHd1iJeEYYlkJ8JN29DEwIHCI-n1Q": {
+   "source": "atlas",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1auoH_wmOap1vORr02Ixw90k61ev7uj1s": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1oqcFjqR_RaHRoev0kJMhm9i1KmdAQMuH": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1_dkQWiewECrzFeJ576fpmcOURoO3cerS": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1jK2RJzrKRu7Bvj2tYqWsfUAPBCJbbbN1": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1EMPvHjYtCmZlAnnkIlVrwoTi-7veH7dk": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1aevITwETws2DJ2KZ_UAZBJQGXuw7Z4fY": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "10qwW5tyU5m0jcEdnCbXRDtDJ3eTjwBfc": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1FPikZNKUfHL0spelTVdnkaNWXSTlISeZ": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1OH24fbYVWILPnZD85d5mbySQRFg81iM6": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1WjyiOBR6IpP2dHUSRUdEj39oOXWBCQZJ": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1MQ22lHo3M72AeceB1A_2H48Ph3R3-rIv": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1kj5qVA1LHbMqqU8dDp94mAKesYq1D8yo": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1qjpspH0sTHYyvoipO_hdqz7QBcqa9CEZ": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1Pg19jGny25f8AEcS2XzvY-P-Nfuh0ypO": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1ZFhzW1I4L4FjCq-RiuFGrM-OUzckkGce": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1y-V4BiQMcMflqy_RwXh-nhAJsap60nbV": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1HviT5HA3aUEaTEUI6YWgftAHV0ZCYje8": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1l2XDMYGYCCNRxmGj39RMIf0PdG3QFsuV": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1-wJTk5nqVVf5Y-LQhQoB0ZRSEoLeILtw": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1eoOz5bmW5_xtxMry2pyqHfenBmACaP3_": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1OoOplzZ0sJDEscqCxi4fwxwuE0mpyplM": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1Xiu32YAhYLV7TUSQ2S5BFjOfrVAz6BfN": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1CFCM83_lOmRZtKXyU5N5Cn6U4CL2TLsy": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1zEcnxIBK3MNKQJMviKRKbiDJAmNXnoOB": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1tlN8zgtE2ahxC4K7qyLAxdXkqL87eDQN": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "17BzXW0CcMoqwVy0wmjXPzaMmMdupkWrB": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1ohyz1jDHXgl1eMs-1l8Yx0q_vnWhTXmz": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1SRJudhWEfV6AlOvVf8wVUSuA65G0RMwx": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "16gYm6D4_W4knbuzuYZjXwcw1y3qtcdnL": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1sYWnyq8yEzn2qoU8IYiz9GT1KeI5GSWR": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1W3gieppTIL_6yTbSgW--8JlmodYPxYUl": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1W94qxlYlfqZ9FAJVz_W4_McoRik6O3yC": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "12ZVDy7KKTTLn-vI7RQXAFTbpDvZbCmRh": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1-WpHZxnZWsk4W8tlkhHPYJZWqQrTA4a1": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1Z0V3OoN3lnm2tDNLUtHPYG7kcCFGZ0G3": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "151KHDL2y-zrE8sqdMAIictjwjNWx7YrT": {
+   "source": "usaph",
+   "verified": true,
+   "parentMatches": true
+  },
+  "1Laq_EyDRtLoYRIQFh5P5zPHGHNe9oetD": {
+   "source": "rg",
+   "verified": true,
+   "parentMatches": true,
+   "fileCount": 0
+  },
+  "1fFu4g2lpHvE7FFncuhMoBNUZUa49O6MF": {
+   "source": "rg",
+   "verified": true,
+   "parentMatches": true,
+   "fileCount": 0
+  },
+  "11__2Keb026DllnM213QxYQgEPR-6mUqN": {
+   "source": "rg",
+   "verified": true,
+   "parentMatches": true,
+   "fileCount": 0
+  },
+  "1K7vKpc7FeDerHLRoA57fr6k8BCStAZfc": {
+   "source": "rg",
+   "verified": true,
+   "parentMatches": true,
+   "fileCount": 0
+  },
+  "1FVF2EzahO4Cj-7hJOFdxxwcVTMgFyKJD": {
+   "source": "rg",
+   "verified": true,
+   "parentMatches": true,
+   "fileCount": 0
+  },
+  "1wlWAaZoonqUG7HVDkJtnfzGuztU4o_2M": {
+   "source": "rg",
+   "verified": true,
+   "parentMatches": true,
+   "fileCount": 0
+  },
+  "1ivrL_ywj70J3zyIJBdA-QpvkLI5vjP-H": {
+   "source": "rg",
+   "verified": true,
+   "parentMatches": true,
+   "fileCount": 0
+  },
+  "1lQlgUVVEHWLtmRIzfF-5yCw19sYaiFX2": {
+   "source": "rg",
+   "verified": true,
+   "parentMatches": true,
+   "fileCount": 0
+  }
+ }
+}

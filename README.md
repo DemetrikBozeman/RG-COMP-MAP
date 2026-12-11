@@ -63,11 +63,15 @@ RG_MAPS_SECRET=$(openssl rand -hex 32) npm run serve   # build + serve on :8080
 
 **Live (default).** Records come from `data/records/`. These hold property-level columns only, with no seller names or contact details. `npm run geocode` geocodes them with the US Census geocoder into `geocode-cache.json`. `npm run data` matches Drive pictures folders and writes `data/live/`. The server returns those files only to signed-in users. The header mapping, matching key and Drive workflow are in `data/records/README.md`.
 
-| Source | File | Status |
-|---|---|---|
-| RG closings (Deal sheet) | `data/records/rg-closings.csv` | **8 loaded**. The comp-packet rows for them are attached as observations; disagreements are shown as flags. |
-| Atlas | `data/records/packets/rg-comp-and-offer-map-index.csv` | **33 loaded** (33 pinned) |
-| USA Property Hunters | same file | **33 loaded** (32 pinned, 1 unresolved). 3 site-only rows are not imported. |
+The current records come from the workbook **RG Comp and Offer Map — Updated**. Its Atlas, USA Property Hunters and RG tabs are exported to `data/records/workbook/`. Index is used for lookup only, and Offer Zones is used as a pricing reference. The comp-packet CSVs are kept as historical observations. Re-importing never duplicates a record. See `data/records/README.md`.
+
+| Source | Imported | Pinned | Folder links (workbook) | Drive access verified |
+|---|---|---|---|---|
+| RG closings (deal sheet + RG tab) | **8** | 8 | 8 | 8 (all empty: "No photos uploaded") |
+| Atlas | **33** | 33 | 33 | 33 |
+| USA Property Hunters | **36** (incl. 171 Bellegrove Cir, 440 W Lane Dr, 2327 Coronet Pl) | 35 | 36 | 36 |
+
+1933 Alta Vista Blvd has no pin: the geocoders find the street but not the house number. It stays searchable, marked "Location needs review".
 
 In the Offer Map, every comp is a pin coloured by source: Atlas blue, USA Property Hunters amber, RG closings pink. The legend toggles each source. Clicking a pin opens its drawer with the following:
 
@@ -76,7 +80,9 @@ In the Offer Map, every comp is a pin coloured by source: Atlas blue, USA Proper
 - in-place and projected rent
 - facts, condition notes and the listing link
 - review flags
-- the **Open pictures in Drive** button, shown only for a verified Drive match
+- **Open pictures in Drive**: the exact "Private Drive pictures folder" URL from the workbook, one per source observation. It is labelled **Drive access verified** when the read-only import session could open the folder, and **Folder linked from workbook** otherwise. Sharing is never changed.
+- **Location needs review** for addresses that could not be pinned or whose spelling, street type or ZIP conflicts
+- RG deal-sheet conflicts in a "Source values for review" table. The deal-sheet value is kept and nothing is silently replaced.
 
 Records without a pin stay searchable. Atlas and USA Property Hunters comps have no rehab tier, so they are listed as market comps in each zone and are not counted in the offer band.
 
@@ -99,7 +105,7 @@ Every band carries `bandStatus` in `data/pricing.json`, and all are `"draft"` to
 
 ## Preview
 
-`docs/preview/` was recorded by `scripts/rg-maps-walkthrough.cjs` against the real server, sign-in included. It used real mouse input in Chromium at 1440×900 and 390×844. The last full run, with this release's comp-layer and Drive-button checks, passed 38/38 checks with no console or CSP errors.
+`docs/preview/` was recorded by `scripts/rg-maps-walkthrough.cjs` against the real server, sign-in included. It used real mouse input in Chromium at 1440×900 and 390×844. It was re-run for the workbook release with updated expectations: 36 USA Property Hunters records and workbook Drive links. It passed 41/41 checks with no console or CSP errors.
 
 - `dispo-deals-closed.webm`: `/map?view=deals&status=closed`. Sign in, metro, cluster zoom, hover card, property drawer, flagged Maria Dr record, "Open in Offer Map".
 - `acq-offers.webm`: `/map?view=offers`. Sign in, zone hover (Draft band and evidence), lock 39213, Light / Heavy / Medium, evidence row ↔ map, then the `zip`+`tier` deep link and demo mode.
@@ -108,20 +114,40 @@ Every band carries `bandStatus` in `data/pricing.json`, and all are `"draft"` to
 ```bash
 npm run build && RG_MAPS_USERS_FILE=… npm start &
 RG_USER=… RG_PASS=… npm run walkthrough      # OUT_DIR=docs/preview by default
+RG_USER=… RG_PASS=… npm run walkthrough:report   # subject search, comp set, report, print, signed-out checks
 ```
+
+`docs/preview/comp-report/` holds screenshots and `checks.json` from `scripts/comp-report-walkthrough.cjs` (48/48 passed). The report PDFs it writes contain private Drive links, so they are not committed.
+
+## Subject search, comp sets and the comp report
+
+- **Subject address.** In the search bar, switch to *Subject address* and type any address. Records on file are listed first. Enter looks the address up server-side (`/api/geocode`, sign-in required): US Census first, then OpenStreetMap Photon. A single exact match is confirmed directly. Otherwise staff choose from the possible matches. The map flies to a yellow **S** pin, and the panel shows the ZIP, the offer zone and its Draft band (or **Outside the mapped offer zones**) and nearby comps with distances. The subject is a working selection only: it never creates a comp. If the geocoder is unavailable, an error says so and the current subject and comp set are unchanged.
+- **Select Comp** appears on every comp row, in the comp drawer and in the map popup when a pin is clicked. These stay in sync. Picked comps get a numbered yellow ring on the map, and stay drawn even when their source is filtered off. Picks survive pan, zoom, filters and reload (sessionStorage, this browser tab only). Changing the subject asks whether to keep or clear the comp set.
+- **Comp set tray** (bottom left; top right on mobile): count, numbered list, remove ×, an optional comparison note per comp, Clear, and **Print Comp Report**.
+- **Comp report.** The preview snapshots the subject and exactly the selected comps when it opens. Nearby or visible comps are never added, and later selection changes don't alter an open preview. It contains:
+  - report date, preparer, data as-of, subject and zone;
+  - a print-friendly map with S and numbered pins;
+  - side-by-side tables;
+  - one detail section per comp (source, status, date, distance, beds/baths, sqft, type, rehab tier, condition notes, rent and basis, price and basis, packet vs live price, flags, RG conflicts, listing link, photos, staff note, Drive link and its status).
+
+  Photos that fail to load are replaced by a note and the private folder link. **Print** and **Save as PDF** use the browser print dialog; print CSS shows only the report. The report is built in the browser from signed-in data and is not stored or sent anywhere.
 
 ## Not in this release
 
-The seller-facing widget (`embed.html`, `src/embed.ts`, `embed-demo.html`) and the funnel integration are unchanged. They still read only the demo sample data and come in the next release.
+The seller-facing widget (`embed.html`, `src/embed.ts`, `embed-demo.html`) and the funnel integration are unchanged. They still read only the demo sample data and come in a later release.
 
 ## Structure
 
 ```
-map.html, src/app.ts   RG Maps page: views, deep links, live/demo, panels, search
+map.html, src/app.ts   RG Maps page: views, deep links, live/demo, panels, search, subject, comp set
+src/subject.ts         subject-address search (records first, then /api/geocode)
+src/compset.ts         subject + selected comps (sessionStorage)
+src/report.ts, src/workset.css   comp report preview / print, and styles for this release
 src/data.ts            types, loaders (demo: /data, live: /api/data), band formatting
 src/deal-layer.ts      clustering, pins and hover photo card (shared with the embed)
 src/search.ts, src/sheet.ts, src/basemap.ts, src/photos.ts, src/motion.ts
-server/index.mjs       sign-in, sessions, /map, /api/data, static files
+server/index.mjs       sign-in, sessions, /map, /api/data, /api/geocode, static files
+server/geocode.mjs     subject geocoding: US Census, then Photon (metro-biased)
 server/auth.mjs        scrypt hashes, signed sessions, rate limiter
 server/add-user.mjs    create/update a user
 scripts/records.mjs, scripts/normalize.mjs, scripts/geocode-records.mjs   readers, address keys, geocoding

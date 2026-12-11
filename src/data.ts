@@ -22,16 +22,22 @@ export interface Deal {
   contractPrice: number | null; askingPrice: number | null; assignmentFee: number | null; arv: number | null;
   repairEstimate: number | null; sqft: number | null; beds: number | null; baths: number | null; yearBuilt: number | null;
   contractDate: string | null; closeDate?: string | null; daysToClose: number | null; rented: boolean | null;
-  photoSeed: number; photoCount: number; public: boolean; notes: string[]; drive?: DriveLink[]; observations?: number;
+  photoSeed: number; photoCount: number; public: boolean; notes: string[]; drive?: DriveLink[]; observations?: number; conflicts?: Conflict[];
 }
 /** Pictures folder for one source. url is present only for a verified match; links are private (signed-in only). */
-export interface DriveLink { source: SourceId; label: string; status: 'verified' | 'unverified' | 'ambiguous' | 'unmatched' | 'no-pictures-folder' | 'missing'; url?: string; empty?: boolean; fileCount?: number | null }
+/** Pictures folder for one source record: the workbook's exact folder URL. status "verified" = opened with
+ *  Drive access during import; "linked" = linked from the workbook, access not verified in that session. */
+export interface DriveLink {
+  source: SourceId; label: string; status: 'verified' | 'linked' | 'missing' | 'unverified' | 'ambiguous' | 'unmatched' | 'no-pictures-folder';
+  url?: string; origin?: string; verifiedAt?: string | null; empty?: boolean; fileCount?: number | null; photosSaved?: number | null;
+}
+export interface Conflict { field: string; dealSheet: string; source: string; sourceValue: string }
 export interface CompPrices {
   packetPosted: number | null; livePosted: number | null; basis: string | null; verifiedClosing: number | null;
   sellerAgreement: number | null; buyerDispo: number | null; reportedContract: number | null; newClosingDate: string | null;
 }
 export interface CompRent { inPlace: number | null; projected: number | null; unspecifiedBasis: number | null; stated: string | null }
-export interface CompObservation { observedDate: string | null; pdfPage: string | null; statusPacket: string | null; statusSite: string | null; packetPosted: number | null; livePosted: number | null; file: string }
+export interface CompObservation { observedDate: string | null; pdfPage: string | null; statusPacket: string | null; statusSite: string | null; packetPosted: number | null; livePosted: number | null; file: string; origins?: string[]; siteOnly?: boolean; drive?: { url: string; status: string } | null }
 /** Demo comps use the base fields; live comps add the source record fields. lon/lat are null when the address is unresolved. */
 export interface Comp {
   id: string; dealId?: string; zip: string | null; address: string; street: string; city: string; lon: number | null; lat: number | null; tier: Tier | null;
@@ -44,12 +50,14 @@ export interface Comp {
   summary?: string | null; conditionNotes?: string | null; listingUrl?: string | null; observedDate?: string | null; pdfPage?: string | null; notes?: string | null;
   photos?: { found: number | null; saved: number | null; coverage: string | null; gallery: string[] };
   observations?: CompObservation[]; drive?: DriveLink[]; flags?: string[]; alsoListedBy?: { id: string; source: SourceId }[];
+  locationReview?: string[] | null; siteOnly?: boolean; sourceZipRaw?: string | null; conflicts?: Conflict[];
 }
 export const COMP_SOURCES: SourceId[] = ['atlas', 'usaph', 'rg'];
 export const COMP_COLOR: Record<SourceId, string> = { atlas: '#38bdf8', usaph: '#f59e0b', rg: '#f472b6', sample: '#dbe6ff' };
 export const COMP_SOURCE_LABEL: Record<SourceId, string> = { atlas: 'Atlas', usaph: 'USA Property Hunters', rg: 'RG closings', sample: 'Sample comps' };
 export const compSource = (c: Comp): SourceId => (c.dealId ? 'rg' : (['atlas', 'usaph', 'rg'] as string[]).includes(c.source) ? (c.source as SourceId) : 'sample');
-export interface SourceStatus { id: SourceId; label: string; loaded: boolean; count: number; mapped: number; driveVerified?: number }
+export interface SourceStatus { id: SourceId; label: string; loaded: boolean; count: number; mapped: number; driveVerified?: number; driveLinked?: number }
+export interface OfferZoneReference { zone: string; cap: string | null; status: string | null; basis: string | null }
 export interface TierGuidance { market?: number; low?: number; high?: number; asIsLow?: number; asIsHigh?: number; fee?: number; evidence: number; maoLow?: number; maoHigh?: number; buyPct?: number }
 export interface Zone {
   /** approved = the ZIP has RG pricing inputs (cheat sheet). bandStatus = whether its offer band is signed off. */
@@ -60,7 +68,7 @@ export interface Zone {
 
 export interface Dataset {
   live: boolean; zones: Record<string, Zone>; zonesGeo: GeoJSON.FeatureCollection; zoneLabels: GeoJSON.FeatureCollection; comps: Comp[]; deals: Deal[];
-  sources: SourceStatus[];
+  sources: SourceStatus[]; offerZoneReferences?: OfferZoneReference[]; dataAsOf?: string | null;
 }
 
 const fetchJson = (url: string) => fetch(url, { credentials: 'same-origin' }).then((r) => {
@@ -81,7 +89,7 @@ export async function loadLiveData(base = import.meta.env.BASE_URL): Promise<Dat
     fetchJson('/api/data/zones.json'), fetchJson(`${base}data/zones.geojson`), fetchJson(`${base}data/zone-labels.geojson`),
     fetchJson('/api/data/comps.json'), fetchJson('/api/data/deals.json'), fetchJson('/api/data/sources.json'),
   ]);
-  return { live: true, zones, zonesGeo, zoneLabels, comps, deals, sources: src.sources };
+  return { live: true, zones, zonesGeo, zoneLabels, comps, deals, sources: src.sources, offerZoneReferences: src.offerZoneReferences ?? [], dataAsOf: src.dataAsOf ?? null };
 }
 
 export const money = (v: number) => `$${Math.round(v).toLocaleString('en-US')}`;

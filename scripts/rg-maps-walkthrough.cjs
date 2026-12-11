@@ -137,14 +137,14 @@ const DESKTOP = { width: 1440, height: 900 };
     await page.goto(BASE + '/map?view=offers');
     await page.waitForFunction(() => document.body.classList.contains('ready')); await idle(1200);
     const legendCounts = await page.$$eval('.legend-item[data-comp-source]', (b) => Object.fromEntries(b.map((x) => [x.dataset.compSource, Number(x.querySelector('.count').textContent)])));
-    check('acq: legend counts Atlas 33 / USAPH 33 / RG 8', legendCounts.atlas === 33 && legendCounts.usaph === 33 && legendCounts.rg === 8, JSON.stringify(legendCounts));
+    check('acq: legend counts Atlas 33 / USAPH 36 / RG 8', legendCounts.atlas === 33 && legendCounts.usaph === 36 && legendCounts.rg === 8, JSON.stringify(legendCounts));
     const onMap = () => page.evaluate(() => window.__map.getSource('comps').serialize().data.features.reduce((m, f) => (m[f.properties.source] = (m[f.properties.source] || 0) + 1, m), {}));
     const all = await onMap();
-    check('acq: comp pins Atlas 33 / USAPH 32 (+1 unmapped) / RG 8', all.atlas === 33 && all.usaph === 32 && all.rg === 8, JSON.stringify(all));
+    check('acq: comp pins Atlas 33 / USAPH 35 (+1 location needs review) / RG 8', all.atlas === 33 && all.usaph === 35 && all.rg === 8, JSON.stringify(all));
     await shot('comps-all-sources');
     await page.click('.legend-item[data-comp-source="atlas"]'); await page.waitForTimeout(500);
     const noAtlas = await onMap();
-    check('acq: Atlas filter hides Atlas pins only', !noAtlas.atlas && noAtlas.usaph === 32 && noAtlas.rg === 8 && new URL(page.url()).searchParams.get('sources') === 'usaph,rg', JSON.stringify(noAtlas) + ' ' + page.url());
+    check('acq: Atlas filter hides Atlas pins only', !noAtlas.atlas && noAtlas.usaph === 35 && noAtlas.rg === 8 && new URL(page.url()).searchParams.get('sources') === 'usaph,rg', JSON.stringify(noAtlas) + ' ' + page.url());
     await shot('comps-atlas-hidden');
     await page.click('.legend-item[data-comp-source="usaph"]'); await page.waitForTimeout(400);
     const rgOnly = await onMap();
@@ -153,17 +153,22 @@ const DESKTOP = { width: 1440, height: 900 };
     check('acq: source filter survives reload (URL)', JSON.stringify(await onMap()) === JSON.stringify(rgOnly));
     await page.click('.legend-item[data-comp-source="atlas"]'); await page.click('.legend-item[data-comp-source="usaph"]'); await page.waitForTimeout(400);
     check('acq: filters back on', JSON.stringify(await onMap()) === JSON.stringify(all));
-    // Drive links: the private links file says what each drawer should open.
-    const links = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'records', 'drive-links.json'), 'utf8'));
+    // Drive links: each drawer opens the exact workbook "Private Drive pictures folder" URL from the live data.
+    const live = [...JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'live', 'comps.json'), 'utf8')), ...JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'live', 'deals.json'), 'utf8'))];
+    const sourceFolders = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'records', 'drive-sources.json'), 'utf8'));
+    const rootIds = JSON.stringify(sourceFolders).match(/[A-Za-z0-9_-]{25,}/g) ?? [];
     await page.context().route('https://drive.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>drive stub</title>' }));
-    const openDrive = async (src, linkId) => {
-      const want = links.links[linkId];
+    const openDrive = async (src, recId) => {
+      const rec = live.find((x) => x.id === recId);
+      const want = rec?.drive?.find((d) => d.source === src);
       const btn = await page.$(`a[data-drive-source="${src}"]`);
-      if (!links.indexAvailable) { check(`acq: ${src} shows no Drive button until verified`, !btn && (await page.textContent('.drive')).includes('awaiting Drive verification')); return; }
-      if (want.status !== 'verified') { check(`acq: ${src} ${linkId} unverified → no button`, !btn, want.status); return; }
+      if (!want?.url) { check(`acq: ${src} ${recId} has no workbook link → no button`, !btn); return; }
+      const status = await btn.getAttribute('data-drive-status');
+      const label = await page.textContent('.drive');
+      check(`acq: ${src} link labelled ${status === 'verified' ? 'Drive access verified' : 'Folder linked from workbook'}`, status === want.status && label.includes(status === 'verified' ? 'Drive access verified' : 'Folder linked from workbook'), status);
       const [popup] = await Promise.all([page.context().waitForEvent('page'), btn.click()]);
       await popup.waitForLoadState().catch(() => {});
-      check(`acq: ${src} button opens its pictures folder`, popup.url() === want.picturesUrl && !/^https:\/\/drive\.google\.com\/drive\/folders\/(${Object.values(links.sourceFolders).map((x) => x.folderId).join('|')})$/.test(popup.url()), `${linkId} → ${popup.url()}`);
+      check(`acq: ${src} button opens the workbook pictures folder`, popup.url() === want.url && !rootIds.some((id) => popup.url().endsWith(id)), `${recId} → ${popup.url()}`);
       await popup.close();
     };
     // Atlas: click a pin on the map.
@@ -183,15 +188,14 @@ const DESKTOP = { width: 1440, height: 900 };
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
     await page.waitForSelector('.drive'); await idle(400);
     await shot('usaph-unmapped-drawer');
-    check('acq: unmapped drawer explains no pin', (await page.textContent('#panel')).includes('Not on the map'));
+    check('acq: unmapped drawer explains no pin', /Location needs review/.test(await page.textContent('#panel')));
     await openDrive('usaph', 'usaph:1933-alta-vista-blvd-jackson');
     // RG closing: deal drawer with an empty pictures folder.
     await page.goto(BASE + '/map?view=deals&deal=RG-001');
     await page.waitForFunction(() => document.body.classList.contains('ready')); await idle(1000);
     await shot('rg-deal-drawer-pictures');
-    const rgLink = links.links['rg:3875 Slayton Ave'];
-    if (links.indexAvailable && rgLink?.status === 'verified' && rgLink.empty) check('acq: empty RG folder says No photos uploaded', (await page.textContent('.drive')).includes('No photos uploaded'));
-    await openDrive('rg', 'rg:3875 Slayton Ave');
+    check('acq: empty RG folder says No photos uploaded', (await page.textContent('.drive')).includes('No photos uploaded'));
+    await openDrive('rg', 'RG-001');
     // Demo mode keeps the sample data.
     await page.goto(BASE + '/map?view=deals&demo=1');
     await page.waitForFunction(() => document.body.classList.contains('ready')); await idle(1200);

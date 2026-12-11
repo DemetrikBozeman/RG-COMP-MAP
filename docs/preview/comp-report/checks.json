@@ -1,0 +1,245 @@
+{
+ "checks": [
+  {
+   "name": "legend source counts 8 / 33 / 36",
+   "ok": true,
+   "detail": "Atlas33 | USA Property Hunters36 | RG closings8"
+  },
+  {
+   "name": "absent address: subject set from geocoder, not a record",
+   "ok": true,
+   "detail": "1200 N State St, Jackson, MS 39202 via census, ZIP 39202, zone Belhaven / Fondren"
+  },
+  {
+   "name": "absent address: panel shows ZIP and zone status",
+   "ok": true,
+   "detail": "← 1200 N State St, Jackson, MS 39202Subject property · working selection only, not saved as a compS ZIP39202 Offer zoneBelhaven / Fondren"
+  },
+  {
+   "name": "absent address: nearby comps with distance",
+   "ok": true,
+   "detail": "10 comps, first:  1243 Pittsburg St ! USA Property Hunters · Closed · 1.83 mi 3 bd · 1 ba · — sqft $34KadvertisedSelect Comp"
+  },
+  {
+   "name": "list: two comps selected",
+   "ok": true,
+   "detail": "usaph:1243-pittsburg-st-jackson, RG-003"
+  },
+  {
+   "name": "list: buttons show selected state",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "map: popup Select adds comp",
+   "ok": true,
+   "detail": "usaph:3772-edwards-ab-jackson"
+  },
+  {
+   "name": "map: popup and drawer stay in sync",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "map: numbered ring layer shows all picks",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "drawer: remove updates the popup",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "map: reselect",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "filters: source toggles found",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "filters off + pan/zoom: picks unchanged",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "filters off: picked comps still drawn",
+   "ok": true,
+   "detail": "3"
+  },
+  {
+   "name": "filters off: unpicked comps hidden",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ambiguous: staff must confirm among matches",
+   "ok": true,
+   "detail": "Address200 E Main St, Clinton, MS 39056US Census geocoder / Address200 E Main St, Florence, MS 39073US Census geocoder / Address200 E Main St, Braxton, MS 39044US Census geocoder / Address200 E Main St, Forest, MS 39074US Census geocoder · outside the Jackson metro / Address200 E Main St, Carthage, MS 39051US Census geocoder · outside the Jackson metro / Address200 E Main St, Laurel, MS 39440US Census geocoder · outside the Jackson metro"
+  },
+  {
+   "name": "subject change asks keep or clear",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "keep: comp set unchanged after subject change",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "outside zone: stated clearly",
+   "ok": true,
+   "detail": "200 E Main St, Braxton, MS 39044 · zone none"
+  },
+  {
+   "name": "outside zone: still lists nearby comps",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "geocoder down: clear error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "geocoder down: subject and comps preserved",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "tray: count and numbered items",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "report: exactly the selected comps, in order",
+   "ok": true,
+   "detail": "usaph:1243-pittsburg-st-jackson, RG-003, usaph:3772-edwards-ab-jackson"
+  },
+  {
+   "name": "report: numbered map pins",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "report: map image rendered",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "report: staff note included",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "report: date, subject and zone in header",
+   "ok": true,
+   "detail": " RG RG Comp Report1200 N State St, Jackson, MS 39202 Belhaven / Fondren · ZIP 39202 · offer band $47K–$192K (Medium rehab) Draft Report dateDecember 11, 2026Prepared byacq@rgbuyshomes.testDataLive rec"
+  },
+  {
+   "name": "report: side-by-side table",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "report: Drive links with status",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "report: snapshot unaffected by later selection changes",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "print: only the report prints",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "print: PDF written",
+   "ok": true,
+   "detail": "573 KB"
+  },
+  {
+   "name": "report closes",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "photo failure: placeholder plus private folder link",
+   "ok": true,
+   "detail": "atlas:1910-deborah-st-pearl: 4 placeholders"
+  },
+  {
+   "name": "photo failure: still prints",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "clear: subject change can clear the comp set",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "subject search never creates a comp",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile: picks from list",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile: report has the 2 comps",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "signed out: /api/geocode?q=1200+N+State+St refused",
+   "ok": true,
+   "detail": "401"
+  },
+  {
+   "name": "signed out: /api/data/comps.json refused",
+   "ok": true,
+   "detail": "401"
+  },
+  {
+   "name": "signed out: /api/data/deals.json refused",
+   "ok": true,
+   "detail": "401"
+  },
+  {
+   "name": "signed out: /api/data/sources.json refused",
+   "ok": true,
+   "detail": "401"
+  },
+  {
+   "name": "signed out: /map has no Drive links",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "signed out: /login has no Drive links",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "signed out: /embed.html has no Drive links",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "no page errors",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "errors": []
+}

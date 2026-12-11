@@ -13,7 +13,8 @@
     "drive:crawl": "node scripts/crawl-drive.mjs",
     "drive:match": "node scripts/match-drive.mjs",
     "data": "node scripts/match-drive.mjs && node scripts/build-data.mjs",
-    "walkthrough": "node scripts/rg-maps-walkthrough.cjs"
+    "walkthrough": "node scripts/rg-maps-walkthrough.cjs",
+    "walkthrough:report": "node scripts/comp-report-walkthrough.cjs"
   },
   "dependencies": {
     "maplibre-gl": "^5.6.0"

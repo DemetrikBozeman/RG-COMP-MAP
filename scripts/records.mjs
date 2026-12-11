@@ -1,4 +1,5 @@
 // Reads the property-record inputs in data/records/. Property-level columns only.
+//   workbook/*.csv       tabs exported from the RG Comp and Offer Map workbook (current values)
 //
 //   rg-closings.csv      RG's own closed deals (Deal sheet), simple schema
 //   packets/*.csv        comp-packet index exports (Atlas, USA Property Hunters, RG observations)
@@ -69,41 +70,81 @@ function observation(r, file) {
     listingUrl: text(r['listing url']), notes: text(r.notes),
     photos: { found: num(r['photos found']), saved: num(r['photos saved']), coverage: text(r['photo coverage']), gallery: gallery(r['public gallery image urls (json)']) },
     // Private: kept server-side only, never written to public output.
-    driveCandidate: { addressFolderId: driveId(r['private drive address folder']), picturesFolderId: driveId(r['private drive pictures folder']) },
+    driveCandidate: { addressFolderId: driveId(r['private drive address folder']), picturesFolderId: driveId(r['private drive pictures folder']), picturesUrl: text(r['private drive pictures folder']), addressUrl: text(r['private drive address folder']) },
   };
 }
 
+const TAB_SOURCE = { 'atlas.csv': 'atlas', 'usa-property-hunters.csv': 'usaph', 'rg.csv': 'rg' };
+const zip5 = (v) => String(v ?? '').match(/\b(\d{5})\s*$/)?.[1] ?? null;
+
 /**
- * All packet CSVs → { records: Map(id → record), rgObservations, notImported }.
- * A row is a comp-packet record when it has a packet status or page; rows seen only on a
- * source's live site (no packet entry) are reported in notImported, not mapped.
+ * Source rows → { records: Map(id → record), rgObservations, log, files }.
+ *
+ * Inputs, read in this order (later wins for the record's current values):
+ *   packets/*.csv                  comp-packet index exports: historical observations
+ *   workbook/{atlas,usa-property-hunters,rg}.csv
+ *                                  tabs of the RG Comp and Offer Map workbook: current values
+ * workbook/index.csv is used for lookup only (cross-check), never imported.
+ *
+ * Record ID = source + normalized street + city, so re-imports update, never duplicate.
+ * Observation key = observed date | packet page | packet status | site status | packet price |
+ * live price. An identical observation seen in two inputs is kept once, with both origins listed.
  */
 export function readPackets(root) {
-  const dir = `${root}data/records/packets/`;
-  const records = new Map(); const rgObservations = new Map(); const notImported = [];
-  if (!fs.existsSync(dir)) return { records, rgObservations, notImported, files: [] };
-  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.csv')).sort();
-  for (const file of files) {
-    for (const r of parseCsv(fs.readFileSync(dir + file, 'utf8'))) {
-      const source = PACKET_SOURCE[String(r.source).toLowerCase()];
+  const records = new Map(); const rgObservations = new Map(); const log = []; const files = [];
+  const inputs = [];
+  const pdir = `${root}data/records/packets/`;
+  if (fs.existsSync(pdir)) for (const f of fs.readdirSync(pdir).filter((f) => f.endsWith('.csv')).sort()) inputs.push({ path: pdir + f, file: `packets/${f}`, kind: 'packet' });
+  const wdir = `${root}data/records/workbook/`;
+  for (const f of Object.keys(TAB_SOURCE)) if (fs.existsSync(wdir + f)) inputs.push({ path: wdir + f, file: `workbook/${f}`, kind: 'workbook', tabSource: TAB_SOURCE[f] });
+  for (const { path, file, kind, tabSource } of inputs) {
+    files.push(file);
+    for (const r of parseCsv(fs.readFileSync(path, 'utf8'))) {
+      const source = PACKET_SOURCE[String(r.source).toLowerCase()] ?? tabSource;
       const street = text(r.property); const city = text(r.city);
-      if (!source || !street) { notImported.push({ file, property: street, source: r.source, reason: 'unknown source or blank property' }); continue; }
+      if (!source || !street) { log.push({ type: 'skipped-row', file, property: street, detail: 'unknown source or blank property' }); continue; }
+      if (tabSource && source !== tabSource) log.push({ type: 'source-mismatch', file, property: street, detail: `Source column says ${r.source}; tab is ${tabSource}` });
       const key = propertyKey(street, city);
-      const obs = observation(r, file);
-      const obsKey = `${obs.observedDate}|${obs.pdfPage}|${obs.statusPacket}|${obs.prices.packetPosted}|${obs.prices.livePosted}`;
-      if (source === 'rg') { const list = rgObservations.get(key) ?? new Map(); list.set(obsKey, { ...obs, street, city, zip: normZip(r.zip) || null }); rgObservations.set(key, list); continue; }
-      if (!obs.statusPacket && !obs.pdfPage) {
-        notImported.push({ file, source, property: street, city, zip: normZip(r.zip) || null, reason: 'Listed on the live site only, not in the comp packet', statusSite: obs.statusSite, livePosted: obs.prices.livePosted, driveCandidate: obs.driveCandidate });
-        continue;
+      const obs = { ...observation(r, file), kind, origins: [file] };
+      const siteOnly = !obs.statusPacket && !obs.pdfPage;
+      obs.siteOnly = siteOnly;
+      const obsKey = `${obs.observedDate}|${obs.pdfPage}|${obs.statusPacket}|${obs.statusSite}|${obs.prices.packetPosted}|${obs.prices.livePosted}`;
+      // ZIP: keep the raw value; use the ZIP in the same row's map address when the ZIP cell is malformed.
+      const zipRaw = r.zip ?? ''; let zip = normZip(zipRaw) || null;
+      const mapAddress = text(r['map address']);
+      if (zipRaw.trim() && !/^\d{5}$/.test(zipRaw.trim())) {
+        const fromMap = zip5(mapAddress);
+        if (fromMap) { zip = fromMap; log.push({ type: 'zip-corrected', id: `${source}:${slug(street, city)}`, file, property: street, raw: zipRaw, used: fromMap, detail: `ZIP cell "${zipRaw.replace(/\n/g, '\\n')}" is malformed; the same row's map address gives ${fromMap}.` }); }
+        else { zip = null; log.push({ type: 'zip-invalid', file, property: street, raw: zipRaw, detail: 'Malformed ZIP and no ZIP in the map address.' }); }
+      }
+      if (source === 'rg') {
+        const list = rgObservations.get(key) ?? new Map();
+        const prev = list.get(obsKey); if (prev) obs.origins = [...new Set([...prev.origins, file])];
+        list.set(obsKey, { ...obs, street, city, zip }); rgObservations.set(key, list); continue;
       }
       const id = `${source}:${slug(street, city)}`;
-      const rec = records.get(id) ?? { id, source, key, street, city, zipRaw: text(r.zip), zip: normZip(r.zip) || null, mapAddress: text(r['map address']), observations: new Map() };
-      rec.observations.set(obsKey, obs); // same CSV re-imported → same key → replaced, not duplicated
+      const rec = records.get(id) ?? { id, source, key, street, city, observations: new Map() };
+      const prev = rec.observations.get(obsKey); if (prev) obs.origins = [...new Set([...prev.origins, file])];
+      rec.observations.delete(obsKey); rec.observations.set(obsKey, obs); // re-import → replaced (and moved last), never duplicated
+      // Current values: the latest input wins (workbook after packet export).
+      Object.assign(rec, { zipRaw: text(zipRaw), zip, mapAddress, current: obs, currentFile: file, siteOnly });
       records.set(id, rec);
     }
   }
-  // The same site-only row in two exports is reported once.
+  for (const rec of records.values()) if (rec.siteOnly) log.push({ type: 'site-only', id: rec.id, property: rec.street, detail: 'Listed on the source website only: no packet status or packet page. Imported with its site status and live price.' });
   const seen = new Set();
-  const uniq = notImported.filter((x) => { const key = `${x.source}|${propertyKey(x.property ?? '', x.city ?? '')}`; if (seen.has(key)) return false; seen.add(key); return true; });
-  return { records, rgObservations, notImported: uniq, files };
+  const uniqLog = log.filter((x) => { const k = `${x.type}|${x.id ?? x.property}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  return { records, rgObservations, log: uniqLog, files, notImported: [] };
+}
+
+/** workbook/index.csv rows (lookup only) and workbook/offer-zones.csv (pricing reference only). */
+export function readWorkbookExtras(root) {
+  const dir = `${root}data/records/workbook/`;
+  const read = (f) => (fs.existsSync(dir + f) ? parseCsv(fs.readFileSync(dir + f, 'utf8')) : []);
+  const meta = fs.existsSync(dir + 'workbook.json') ? JSON.parse(fs.readFileSync(dir + 'workbook.json', 'utf8')) : null;
+  return {
+    meta,
+    index: read('index.csv'),
+    offerZones: read('offer-zones.csv').map((r) => ({ zone: text(r['approximate zone']), cap: text(r['existing screenshot cap']), status: text(r.status), basis: text(r.basis) })).filter((z) => z.zone),
+  };
 }

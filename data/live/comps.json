@@ -22,16 +22,33 @@
   "sourceLabel": "RG closing",
   "status": "Closed",
   "price": 29000,
-  "priceLabel": "Dispo price",
+  "priceLabel": "RG dispo price (deal sheet)",
+  "propertyType": "SFH",
+  "rehab": "Moderate",
+  "occupancy": "Not rented",
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1Laq_EyDRtLoYRIQFh5P5zPHGHNe9oetD",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ],
   "flags": [
-   "Comp packet p.12 lists seller agreement $16,000; deal sheet $14,000."
+   "Comp packet + Workbook RG tab (p.12) lists seller agreement $16,000; deal sheet $14,000. Deal sheet value kept."
+  ],
+  "conflicts": [
+   {
+    "field": "Seller agreement",
+    "dealSheet": "$14,000",
+    "source": "Comp packet + Workbook RG tab (p.12)",
+    "sourceValue": "$16,000"
+   }
   ]
  },
  {
@@ -57,15 +74,25 @@
   "sourceLabel": "RG closing",
   "status": "Closed",
   "price": 35000,
-  "priceLabel": "Dispo price",
+  "priceLabel": "RG dispo price (deal sheet)",
+  "propertyType": "SFH",
+  "rehab": "light cosmetic",
+  "occupancy": "Rented",
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1fFu4g2lpHvE7FFncuhMoBNUZUa49O6MF",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ],
-  "flags": []
+  "flags": [],
+  "conflicts": []
  },
  {
   "id": "RG-003",
@@ -90,17 +117,34 @@
   "sourceLabel": "RG closing",
   "status": "Closed",
   "price": 45000,
-  "priceLabel": "Dispo price",
+  "priceLabel": "RG dispo price (deal sheet)",
+  "propertyType": "Duplex",
+  "rehab": "turnkey",
+  "occupancy": "Rented",
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/11__2Keb026DllnM213QxYQgEPR-6mUqN",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ],
   "flags": [
    "Deal sheet lists 2/1 each unit. Assignment fee agreement on file: $9000 (matches dispo minus agreement).",
-   "Comp packet p.12 lists 2/1 each bed/bath; deal sheet 4/2."
+   "Comp packet + Workbook RG tab (p.12) lists beds / baths 2/1 each; deal sheet 4/2. Deal sheet value kept."
+  ],
+  "conflicts": [
+   {
+    "field": "Beds / baths",
+    "dealSheet": "4/2",
+    "source": "Comp packet + Workbook RG tab (p.12)",
+    "sourceValue": "2/1 each"
+   }
   ]
  },
  {
@@ -126,15 +170,25 @@
   "sourceLabel": "RG closing",
   "status": "Closed",
   "price": 98000,
-  "priceLabel": "Dispo price",
+  "priceLabel": "RG dispo price (deal sheet)",
+  "propertyType": "SFH",
+  "rehab": "light cosmetic",
+  "occupancy": "Rented",
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1K7vKpc7FeDerHLRoA57fr6k8BCStAZfc",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ],
-  "flags": []
+  "flags": [],
+  "conflicts": []
  },
  {
   "id": "RG-005",
@@ -159,15 +213,25 @@
   "sourceLabel": "RG closing",
   "status": "Closed",
   "price": 24000,
-  "priceLabel": "Dispo price",
+  "priceLabel": "RG dispo price (deal sheet)",
+  "propertyType": "SFH",
+  "rehab": "light cosmetic",
+  "occupancy": "Not rented",
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1FVF2EzahO4Cj-7hJOFdxxwcVTMgFyKJD",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ],
-  "flags": []
+  "flags": [],
+  "conflicts": []
  },
  {
   "id": "RG-006",
@@ -192,15 +256,25 @@
   "sourceLabel": "RG closing",
   "status": "Closed",
   "price": 44000,
-  "priceLabel": "Dispo price",
+  "priceLabel": "RG dispo price (deal sheet)",
+  "propertyType": "SFH",
+  "rehab": "light cosmetic",
+  "occupancy": "Not rented",
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1wlWAaZoonqUG7HVDkJtnfzGuztU4o_2M",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ],
-  "flags": []
+  "flags": [],
+  "conflicts": []
  },
  {
   "id": "RG-007",
@@ -225,19 +299,36 @@
   "sourceLabel": "RG closing",
   "status": "Closed",
   "price": 17500,
-  "priceLabel": "Dispo price",
+  "priceLabel": "RG dispo price (deal sheet)",
+  "propertyType": "SFH",
+  "rehab": "Heavy Rehab",
+  "occupancy": "Not rented",
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1ivrL_ywj70J3zyIJBdA-QpvkLI5vjP-H",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ],
   "flags": [
-   "ZIP check: the source lists 39212, but the Census geocoder places 1731 MARIA DR in ZIP 39204. Mapped in 39204.",
+   "Location needs review: the source lists ZIP 39212, but 1731 MARIA DR geocodes into ZIP 39204. Mapped in 39204; the source ZIP is kept.",
    "Purchase contract shows ZIP 39204 and $12500; deal sheet shows 39212 and $12000. Verify.",
-   "Comp packet p.12: reported contract amount $12,500 pending reconciliation.",
-   "Comp packet p.12 review note: Deal sheet ZIP 39212. Map-agent lookup reported 39204; verify independently. Map agent reported contract amount $12,500 versus deal-sheet $12,000; verify contract and final closing statement."
+   "Source review note: Deal sheet ZIP 39212. Map-agent lookup reported 39204; verify independently. Map agent reported contract amount $12,500 versus deal-sheet $12,000; verify contract and final closing statement.",
+   "Comp packet + Workbook RG tab (p.12) lists reported contract (pending reconciliation) $12,500; deal sheet $12,000. Deal sheet value kept."
+  ],
+  "conflicts": [
+   {
+    "field": "Reported contract (pending reconciliation)",
+    "dealSheet": "$12,000",
+    "source": "Comp packet + Workbook RG tab (p.12)",
+    "sourceValue": "$12,500"
+   }
   ]
  },
  {
@@ -263,18 +354,28 @@
   "sourceLabel": "RG closing",
   "status": "Closed",
   "price": 30000,
-  "priceLabel": "Dispo price",
+  "priceLabel": "RG dispo price (deal sheet)",
+  "propertyType": "SFH",
+  "rehab": "Moderate",
+  "occupancy": "Not rented",
   "drive": [
    {
     "source": "rg",
     "label": "RG",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1lQlgUVVEHWLtmRIzfF-5yCw19sYaiFX2",
+    "verifiedAt": "2026-12-11",
+    "fileCount": 0,
+    "empty": true,
+    "photosSaved": 0
    }
   ],
   "flags": [
-   "ZIP check: the source lists 39212, but the Census geocoder places 1080 MARIA DR in ZIP 39204. Mapped in 39204.",
-   "Comp packet p.12 review note: Deal sheet ZIP 39212. Map-agent lookup reported 39204; verify independently."
-  ]
+   "Location needs review: the source lists ZIP 39212, but 1080 MARIA DR geocodes into ZIP 39204. Mapped in 39204; the source ZIP is kept.",
+   "Source review note: Deal sheet ZIP 39212. Map-agent lookup reported 39204; verify independently."
+  ],
+  "conflicts": []
  },
  {
   "id": "usaph:1020-1022-voorhees-ave-jackson",
@@ -286,14 +387,19 @@
   "city": "Jackson",
   "zip": "39209",
   "sourceZip": "39209",
+  "sourceZipRaw": "39209",
   "lon": -90.2256,
   "lat": 32.304551,
   "geocode": {
    "status": "matched",
-   "matched": "1020 VOORHEES AVE, JACKSON, MS, 39209"
+   "matched": "1020 VOORHEES AVE, JACKSON, MS, 39209",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Available",
   "statusPacket": "Available",
   "statusSite": null,
@@ -349,14 +455,29 @@
     "statusSite": null,
     "packetPosted": 79900,
     "livePosted": 79900,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1auoH_wmOap1vORr02Ixw90k61ev7uj1s",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1auoH_wmOap1vORr02Ixw90k61ev7uj1s",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 6
    }
   ],
   "flags": []
@@ -371,14 +492,21 @@
   "city": "Jackson",
   "zip": "39204",
   "sourceZip": "39204",
+  "sourceZipRaw": "39204",
   "lon": -90.249753,
   "lat": 32.273623,
   "geocode": {
    "status": "matched",
-   "matched": "1656 DIANNE DR, JACKSON, MS, 39204"
+   "matched": "1656 DIANNE DR, JACKSON, MS, 39204",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "Street name differs"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Available",
   "statusPacket": "Available",
   "statusSite": null,
@@ -434,18 +562,33 @@
     "statusSite": null,
     "packetPosted": 58000,
     "livePosted": 58000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1oqcFjqR_RaHRoev0kJMhm9i1KmdAQMuH",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1oqcFjqR_RaHRoev0kJMhm9i1KmdAQMuH",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 15
    }
   ],
   "flags": [
-   "Census matched a different spelling: \"1656 DIANNE DR\". Verify the address."
+   "Location needs review: the geocoder matched a different spelling, \"1656 DIANNE DR\"."
   ]
  },
  {
@@ -458,14 +601,19 @@
   "city": "Jackson",
   "zip": "39212",
   "sourceZip": "39212",
+  "sourceZipRaw": "39212",
   "lon": -90.224045,
   "lat": 32.261488,
   "geocode": {
    "status": "matched",
-   "matched": "191 TREEHAVEN DR, JACKSON, MS, 39212"
+   "matched": "191 TREEHAVEN DR, JACKSON, MS, 39212",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Available",
   "statusPacket": "Available",
   "statusSite": null,
@@ -521,14 +669,29 @@
     "statusSite": null,
     "packetPosted": 60000,
     "livePosted": 60000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1_dkQWiewECrzFeJ576fpmcOURoO3cerS",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1_dkQWiewECrzFeJ576fpmcOURoO3cerS",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": []
@@ -543,14 +706,19 @@
   "city": "Jackson",
   "zip": "39209",
   "sourceZip": "39209",
+  "sourceZipRaw": "39209",
   "lon": -90.223549,
   "lat": 32.303201,
   "geocode": {
    "status": "matched",
-   "matched": "1059 CLAIBORNE AVE, JACKSON, MS, 39209"
+   "matched": "1059 CLAIBORNE AVE, JACKSON, MS, 39209",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Available",
   "statusPacket": "Available",
   "statusSite": null,
@@ -606,14 +774,29 @@
     "statusSite": null,
     "packetPosted": 60000,
     "livePosted": 60000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1jK2RJzrKRu7Bvj2tYqWsfUAPBCJbbbN1",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1jK2RJzrKRu7Bvj2tYqWsfUAPBCJbbbN1",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 11
    }
   ],
   "flags": []
@@ -628,14 +811,19 @@
   "city": "Jackson",
   "zip": "39204",
   "sourceZip": "39204",
+  "sourceZipRaw": "39204",
   "lon": -90.241798,
   "lat": 32.274441,
   "geocode": {
    "status": "matched",
-   "matched": "1327 DORGAN ST, JACKSON, MS, 39204"
+   "matched": "1327 DORGAN ST, JACKSON, MS, 39204",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Available",
   "statusPacket": "Available",
   "statusSite": null,
@@ -691,14 +879,29 @@
     "statusSite": null,
     "packetPosted": 62000,
     "livePosted": 62000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1EMPvHjYtCmZlAnnkIlVrwoTi-7veH7dk",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1EMPvHjYtCmZlAnnkIlVrwoTi-7veH7dk",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": []
@@ -713,14 +916,19 @@
   "city": "Jackson",
   "zip": "39212",
   "sourceZip": "39212",
+  "sourceZipRaw": "39212",
   "lon": -90.238791,
   "lat": 32.258267,
   "geocode": {
    "status": "matched",
-   "matched": "3177 ADRIENNE DR, JACKSON, MS, 39212"
+   "matched": "3177 ADRIENNE DR, JACKSON, MS, 39212",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Available",
   "statusPacket": "Available",
   "statusSite": null,
@@ -776,14 +984,29 @@
     "statusSite": null,
     "packetPosted": 60000,
     "livePosted": 60000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1aevITwETws2DJ2KZ_UAZBJQGXuw7Z4fY",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1aevITwETws2DJ2KZ_UAZBJQGXuw7Z4fY",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": []
@@ -798,14 +1021,21 @@
   "city": "Jackson",
   "zip": "39209",
   "sourceZip": "39209",
+  "sourceZipRaw": "39209",
   "lon": -90.264455,
   "lat": 32.343087,
   "geocode": {
    "status": "matched",
-   "matched": "5255 QUEEN ELEANOR LN, JACKSON, MS, 39209"
+   "matched": "5255 QUEEN ELEANOR LN, JACKSON, MS, 39209",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "Street type missing"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Available",
   "statusPacket": "Available",
   "statusSite": null,
@@ -861,18 +1091,33 @@
     "statusSite": null,
     "packetPosted": 62000,
     "livePosted": 62000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/10qwW5tyU5m0jcEdnCbXRDtDJ3eTjwBfc",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/10qwW5tyU5m0jcEdnCbXRDtDJ3eTjwBfc",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": [
-   "Source address has no street type; Census matched \"5255 QUEEN ELEANOR LN\". Verify."
+   "Location needs review: source address has no street type; the geocoder matched \"5255 QUEEN ELEANOR LN\"."
   ]
  },
  {
@@ -885,14 +1130,19 @@
   "city": "Jackson",
   "zip": "39206",
   "sourceZip": "39206",
+  "sourceZipRaw": "39206",
   "lon": -90.188518,
   "lat": 32.360728,
   "geocode": {
    "status": "matched",
-   "matched": "4221 OAK HILL DR, JACKSON, MS, 39206"
+   "matched": "4221 OAK HILL DR, JACKSON, MS, 39206",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Under contract",
   "statusPacket": "Under contract",
   "statusSite": null,
@@ -948,18 +1198,33 @@
     "statusSite": null,
     "packetPosted": 55000,
     "livePosted": 55000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1FPikZNKUfHL0spelTVdnkaNWXSTlISeZ",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1FPikZNKUfHL0spelTVdnkaNWXSTlISeZ",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": [
-   "Census spells the street \"4221 OAK HILL DR\"."
+   "The geocoder spells the street \"4221 OAK HILL DR\"."
   ]
  },
  {
@@ -972,14 +1237,19 @@
   "city": "Jackson",
   "zip": "39206",
   "sourceZip": "39206",
+  "sourceZipRaw": "39206",
   "lon": -90.189053,
   "lat": 32.361244,
   "geocode": {
    "status": "matched",
-   "matched": "4247 OAK HILL DR, JACKSON, MS, 39206"
+   "matched": "4247 OAK HILL DR, JACKSON, MS, 39206",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Under contract",
   "statusPacket": "Under contract",
   "statusSite": null,
@@ -1035,18 +1305,33 @@
     "statusSite": null,
     "packetPosted": 57000,
     "livePosted": 57000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1OH24fbYVWILPnZD85d5mbySQRFg81iM6",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1OH24fbYVWILPnZD85d5mbySQRFg81iM6",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": [
-   "Census spells the street \"4247 OAK HILL DR\"."
+   "The geocoder spells the street \"4247 OAK HILL DR\"."
   ]
  },
  {
@@ -1059,14 +1344,19 @@
   "city": "Jackson",
   "zip": "39206",
   "sourceZip": "39206",
+  "sourceZipRaw": "39206",
   "lon": -90.174251,
   "lat": 32.360809,
   "geocode": {
    "status": "matched",
-   "matched": "4147 EL PASO ST, JACKSON, MS, 39206"
+   "matched": "4147 EL PASO ST, JACKSON, MS, 39206",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Under contract",
   "statusPacket": "Under contract",
   "statusSite": null,
@@ -1122,14 +1412,29 @@
     "statusSite": null,
     "packetPosted": 54500,
     "livePosted": 54500,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1WjyiOBR6IpP2dHUSRUdEj39oOXWBCQZJ",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1WjyiOBR6IpP2dHUSRUdEj39oOXWBCQZJ",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": []
@@ -1144,14 +1449,21 @@
   "city": "Jackson",
   "zip": "39213",
   "sourceZip": null,
+  "sourceZipRaw": null,
   "lon": -90.194684,
   "lat": 32.353579,
   "geocode": {
    "status": "matched",
-   "matched": "3772 EDWARDS AVE, JACKSON, MS, 39213"
+   "matched": "3772 EDWARDS AVE, JACKSON, MS, 39213",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "Street type missing"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -1207,18 +1519,33 @@
     "statusSite": null,
     "packetPosted": 60000,
     "livePosted": 60000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1MQ22lHo3M72AeceB1A_2H48Ph3R3-rIv",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1MQ22lHo3M72AeceB1A_2H48Ph3R3-rIv",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": [
-   "Source address has no street type; Census matched \"3772 EDWARDS AVE\". Verify.",
+   "Location needs review: source address has no street type; the geocoder matched \"3772 EDWARDS AVE\".",
    "Multi-unit address (\"3772 Edwards A and B\"): pin is on 3772 EDWARDS AVE.",
    "Source has no ZIP; mapped by geocode to 39213."
   ]
@@ -1233,14 +1560,19 @@
   "city": "Jackson",
   "zip": "39209",
   "sourceZip": null,
+  "sourceZipRaw": null,
   "lon": -90.277708,
   "lat": 32.309498,
   "geocode": {
    "status": "matched",
-   "matched": "1504 APPLE ST, JACKSON, MS, 39209"
+   "matched": "1504 APPLE ST, JACKSON, MS, 39209",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -1296,18 +1628,355 @@
     "statusSite": null,
     "packetPosted": 29000,
     "livePosted": 29000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1kj5qVA1LHbMqqU8dDp94mAKesYq1D8yo",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1kj5qVA1LHbMqqU8dDp94mAKesYq1D8yo",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 7
    }
   ],
   "flags": [
    "Source has no ZIP; mapped by geocode to 39209."
+  ]
+ },
+ {
+  "id": "usaph:171-bellegrove-cir-brandon",
+  "source": "usaph",
+  "sourceKey": "171 bellegrove cir|brandon",
+  "sourceLabel": "USA Property Hunters",
+  "address": "171 Bellegrove Cir",
+  "street": "Bellegrove Cir",
+  "city": "Brandon",
+  "zip": "39047",
+  "sourceZip": "39047",
+  "sourceZipRaw": "39047",
+  "lon": -90.028676,
+  "lat": 32.364709,
+  "geocode": {
+   "status": "matched",
+   "matched": "171 BELLEGROVE CIR, BRANDON, MS, 39047",
+   "provider": "census",
+   "via": null
+  },
+  "locationReview": null,
+  "tier": null,
+  "rehab": null,
+  "siteOnly": true,
+  "status": "Closed",
+  "statusPacket": null,
+  "statusSite": "Closed",
+  "listingSection": null,
+  "price": 110000,
+  "priceLabel": "Advertised wholesale price",
+  "prices": {
+   "packetPosted": null,
+   "livePosted": 110000,
+   "basis": "Advertised wholesale price",
+   "verifiedClosing": null,
+   "sellerAgreement": null,
+   "buyerDispo": null,
+   "reportedContract": null,
+   "newClosingDate": null
+  },
+  "soldPrice": null,
+  "rent": {
+   "inPlace": null,
+   "projected": null,
+   "unspecifiedBasis": 1750,
+   "stated": "$1,750 tenant rent reported. Eviction disclosed, ongoing rent uncertain."
+  },
+  "soldBySource": true,
+  "closingVerified": false,
+  "beds": 3,
+  "baths": 2,
+  "bedsBathsText": null,
+  "sqft": null,
+  "floors": null,
+  "yearBuilt": null,
+  "occupancy": null,
+  "propertyType": null,
+  "summary": "Brandon property with advertised $220k ARV.",
+  "conditionNotes": "Tenants paying $1,750 were being evicted. Slight rear slope near fireplace reported. Verify cause and active lease status.",
+  "listingUrl": "https://usapropertyhunters.com/#listings",
+  "soldDate": null,
+  "observedDate": "2026-12-11",
+  "pdfPage": null,
+  "notes": null,
+  "photos": {
+   "found": 34,
+   "saved": 7,
+   "coverage": "Sample",
+   "gallery": []
+  },
+  "arv": null,
+  "observations": [
+   {
+    "observedDate": "2026-12-11",
+    "pdfPage": null,
+    "statusPacket": null,
+    "statusSite": "Closed",
+    "packetPosted": null,
+    "livePosted": 110000,
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": true,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1qjpspH0sTHYyvoipO_hdqz7QBcqa9CEZ",
+     "status": "verified"
+    }
+   }
+  ],
+  "drive": [
+   {
+    "source": "usaph",
+    "label": "USA Property Hunters",
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1qjpspH0sTHYyvoipO_hdqz7QBcqa9CEZ",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 7
+   }
+  ],
+  "flags": [
+   "Listed on the source website only (not in the comp packet). Status and price are from the site."
+  ]
+ },
+ {
+  "id": "usaph:440-w-lane-dr-jackson",
+  "source": "usaph",
+  "sourceKey": "440 w lane dr|jackson",
+  "sourceLabel": "USA Property Hunters",
+  "address": "440 W Lane Dr",
+  "street": "W Lane Dr",
+  "city": "Jackson",
+  "zip": "39209",
+  "sourceZip": "39209",
+  "sourceZipRaw": "39209",
+  "lon": -90.270386,
+  "lat": 32.344515,
+  "geocode": {
+   "status": "matched",
+   "matched": "440 W LANE DR, JACKSON, MS, 39209",
+   "provider": "census",
+   "via": null
+  },
+  "locationReview": null,
+  "tier": null,
+  "rehab": null,
+  "siteOnly": true,
+  "status": "Closed",
+  "statusPacket": null,
+  "statusSite": "Closed",
+  "listingSection": null,
+  "price": 48000,
+  "priceLabel": "Advertised wholesale price",
+  "prices": {
+   "packetPosted": null,
+   "livePosted": 48000,
+   "basis": "Advertised wholesale price",
+   "verifiedClosing": null,
+   "sellerAgreement": null,
+   "buyerDispo": null,
+   "reportedContract": null,
+   "newClosingDate": null
+  },
+  "soldPrice": null,
+  "rent": {
+   "inPlace": 950,
+   "projected": null,
+   "unspecifiedBasis": null,
+   "stated": null
+  },
+  "soldBySource": true,
+  "closingVerified": false,
+  "beds": 3,
+  "baths": 1.5,
+  "bedsBathsText": null,
+  "sqft": 1100,
+  "floors": null,
+  "yearBuilt": null,
+  "occupancy": null,
+  "propertyType": null,
+  "summary": "Tenant occupied.",
+  "conditionNotes": "No specific issue disclosed",
+  "listingUrl": "https://usapropertyhunters.com/#listings",
+  "soldDate": null,
+  "observedDate": "2026-12-11",
+  "pdfPage": null,
+  "notes": null,
+  "photos": {
+   "found": 16,
+   "saved": 4,
+   "coverage": "Sample",
+   "gallery": []
+  },
+  "arv": null,
+  "observations": [
+   {
+    "observedDate": "2026-12-11",
+    "pdfPage": null,
+    "statusPacket": null,
+    "statusSite": "Closed",
+    "packetPosted": null,
+    "livePosted": 48000,
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": true,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1Pg19jGny25f8AEcS2XzvY-P-Nfuh0ypO",
+     "status": "verified"
+    }
+   }
+  ],
+  "drive": [
+   {
+    "source": "usaph",
+    "label": "USA Property Hunters",
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1Pg19jGny25f8AEcS2XzvY-P-Nfuh0ypO",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
+   }
+  ],
+  "flags": [
+   "Listed on the source website only (not in the comp packet). Status and price are from the site."
+  ]
+ },
+ {
+  "id": "usaph:2327-coronet-pl-jackson",
+  "source": "usaph",
+  "sourceKey": "2327 coronet pl|jackson",
+  "sourceLabel": "USA Property Hunters",
+  "address": "2327 Coronet Pl",
+  "street": "Coronet Pl",
+  "city": "Jackson",
+  "zip": "39204",
+  "sourceZip": null,
+  "sourceZipRaw": null,
+  "lon": -90.224503,
+  "lat": 32.274871,
+  "geocode": {
+   "status": "matched",
+   "matched": "2327 CORONET PL, JACKSON, MS, 39204",
+   "provider": "census",
+   "via": null
+  },
+  "locationReview": null,
+  "tier": null,
+  "rehab": null,
+  "siteOnly": true,
+  "status": "Closed",
+  "statusPacket": null,
+  "statusSite": "Closed",
+  "listingSection": null,
+  "price": 35000,
+  "priceLabel": "Advertised wholesale price",
+  "prices": {
+   "packetPosted": null,
+   "livePosted": 35000,
+   "basis": "Advertised wholesale price",
+   "verifiedClosing": null,
+   "sellerAgreement": null,
+   "buyerDispo": null,
+   "reportedContract": null,
+   "newClosingDate": null
+  },
+  "soldPrice": null,
+  "rent": {
+   "inPlace": null,
+   "projected": 1200,
+   "unspecifiedBasis": null,
+   "stated": "N/A"
+  },
+  "soldBySource": true,
+  "closingVerified": false,
+  "beds": 4,
+  "baths": 2,
+  "bedsBathsText": null,
+  "sqft": null,
+  "floors": null,
+  "yearBuilt": null,
+  "occupancy": null,
+  "propertyType": null,
+  "summary": "Description projects up to $1,200 after updates. Rent field says N/A.",
+  "conditionNotes": "Cosmetic repairs disclosed.",
+  "listingUrl": "https://usapropertyhunters.com/#listings",
+  "soldDate": null,
+  "observedDate": "2026-12-11",
+  "pdfPage": null,
+  "notes": null,
+  "photos": {
+   "found": 30,
+   "saved": 7,
+   "coverage": "Sample",
+   "gallery": []
+  },
+  "arv": null,
+  "observations": [
+   {
+    "observedDate": "2026-12-11",
+    "pdfPage": null,
+    "statusPacket": null,
+    "statusSite": "Closed",
+    "packetPosted": null,
+    "livePosted": 35000,
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": true,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1ZFhzW1I4L4FjCq-RiuFGrM-OUzckkGce",
+     "status": "verified"
+    }
+   }
+  ],
+  "drive": [
+   {
+    "source": "usaph",
+    "label": "USA Property Hunters",
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1ZFhzW1I4L4FjCq-RiuFGrM-OUzckkGce",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 7
+   }
+  ],
+  "flags": [
+   "Source has no ZIP; mapped by geocode to 39204.",
+   "Listed on the source website only (not in the comp packet). Status and price are from the site."
   ]
  },
  {
@@ -1320,14 +1989,19 @@
   "city": "Jackson",
   "zip": "39204",
   "sourceZip": null,
+  "sourceZipRaw": null,
   "lon": -90.224521,
   "lat": 32.273132,
   "geocode": {
    "status": "matched",
-   "matched": "2401 CORONET PL, JACKSON, MS, 39204"
+   "matched": "2401 CORONET PL, JACKSON, MS, 39204",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -1383,19 +2057,34 @@
     "statusSite": null,
     "packetPosted": 49000,
     "livePosted": 35000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1y-V4BiQMcMflqy_RwXh-nhAJsap60nbV",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1y-V4BiQMcMflqy_RwXh-nhAJsap60nbV",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 7
    }
   ],
   "flags": [
    "Source has no ZIP; mapped by geocode to 39204.",
-   "Price disagreement: packet $49,000 vs live listing $35,000."
+   "Price disagreement: packet $49,000 vs live listing $35,000. Both kept."
   ]
  },
  {
@@ -1408,14 +2097,19 @@
   "city": "Jackson",
   "zip": "39203",
   "sourceZip": "39203",
+  "sourceZipRaw": "39203",
   "lon": -90.206168,
   "lat": 32.302217,
   "geocode": {
    "status": "matched",
-   "matched": "1243 PITTSBURG ST, JACKSON, MS, 39203"
+   "matched": "1243 PITTSBURG ST, JACKSON, MS, 39203",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -1471,18 +2165,33 @@
     "statusSite": null,
     "packetPosted": 35000,
     "livePosted": 34000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1HviT5HA3aUEaTEUI6YWgftAHV0ZCYje8",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1HviT5HA3aUEaTEUI6YWgftAHV0ZCYje8",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": [
-   "Price disagreement: packet $35,000 vs live listing $34,000."
+   "Price disagreement: packet $35,000 vs live listing $34,000. Both kept."
   ]
  },
  {
@@ -1495,14 +2204,19 @@
   "city": "Jackson",
   "zip": "39206",
   "sourceZip": "39206",
+  "sourceZipRaw": "39206",
   "lon": -90.188292,
   "lat": 32.360551,
   "geocode": {
    "status": "matched",
-   "matched": "4211 OAK HILL DR, JACKSON, MS, 39206"
+   "matched": "4211 OAK HILL DR, JACKSON, MS, 39206",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -1558,18 +2272,33 @@
     "statusSite": null,
     "packetPosted": 34000,
     "livePosted": 49000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1l2XDMYGYCCNRxmGj39RMIf0PdG3QFsuV",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1l2XDMYGYCCNRxmGj39RMIf0PdG3QFsuV",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": [
-   "Price disagreement: packet $34,000 vs live listing $49,000."
+   "Price disagreement: packet $34,000 vs live listing $49,000. Both kept."
   ]
  },
  {
@@ -1582,14 +2311,21 @@
   "city": "Jackson",
   "zip": "39206",
   "sourceZip": "39206",
+  "sourceZipRaw": "39206",
   "lon": -90.176327,
   "lat": 32.35705,
   "geocode": {
    "status": "matched",
-   "matched": "3959 OAKLAWN DR, JACKSON, MS, 39206"
+   "matched": "3959 OAKLAWN DR, JACKSON, MS, 39206",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "Street type missing"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -1645,18 +2381,33 @@
     "statusSite": null,
     "packetPosted": 60000,
     "livePosted": 60000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1-wJTk5nqVVf5Y-LQhQoB0ZRSEoLeILtw",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1-wJTk5nqVVf5Y-LQhQoB0ZRSEoLeILtw",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": [
-   "Source address has no street type; Census matched \"3959 OAKLAWN DR\". Verify."
+   "Location needs review: source address has no street type; the geocoder matched \"3959 OAKLAWN DR\"."
   ]
  },
  {
@@ -1669,14 +2420,19 @@
   "city": "Jackson",
   "zip": "39212",
   "sourceZip": "39212",
+  "sourceZipRaw": "39212",
   "lon": -90.222309,
   "lat": 32.2635,
   "geocode": {
    "status": "matched",
-   "matched": "242 CHERRY HILL DR, JACKSON, MS, 39212"
+   "matched": "242 CHERRY HILL DR, JACKSON, MS, 39212",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -1732,14 +2488,29 @@
     "statusSite": null,
     "packetPosted": 37000,
     "livePosted": 37000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1eoOz5bmW5_xtxMry2pyqHfenBmACaP3_",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1eoOz5bmW5_xtxMry2pyqHfenBmACaP3_",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": []
@@ -1754,14 +2525,19 @@
   "city": "Jackson",
   "zip": "39209",
   "sourceZip": "39209",
+  "sourceZipRaw": "39209",
   "lon": -90.225246,
   "lat": 32.314796,
   "geocode": {
    "status": "matched",
-   "matched": "2910 CLINTON AVE, JACKSON, MS, 39209"
+   "matched": "2910 CLINTON AVE, JACKSON, MS, 39209",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -1817,14 +2593,29 @@
     "statusSite": null,
     "packetPosted": 41000,
     "livePosted": 41000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1OoOplzZ0sJDEscqCxi4fwxwuE0mpyplM",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1OoOplzZ0sJDEscqCxi4fwxwuE0mpyplM",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": []
@@ -1839,14 +2630,19 @@
   "city": "Jackson",
   "zip": "39206",
   "sourceZip": "39206",
+  "sourceZipRaw": "39206",
   "lon": -90.173959,
   "lat": 32.362173,
   "geocode": {
    "status": "matched",
-   "matched": "122 IRIS AVE, JACKSON, MS, 39206"
+   "matched": "122 IRIS AVE, JACKSON, MS, 39206",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -1902,14 +2698,29 @@
     "statusSite": null,
     "packetPosted": 45000,
     "livePosted": 45000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1Xiu32YAhYLV7TUSQ2S5BFjOfrVAz6BfN",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1Xiu32YAhYLV7TUSQ2S5BFjOfrVAz6BfN",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": []
@@ -1924,14 +2735,19 @@
   "city": "Jackson",
   "zip": "39206",
   "sourceZip": "39206",
+  "sourceZipRaw": "39206",
   "lon": -90.173826,
   "lat": 32.361287,
   "geocode": {
    "status": "matched",
-   "matched": "4140 EL PASO ST, JACKSON, MS, 39206"
+   "matched": "4140 EL PASO ST, JACKSON, MS, 39206",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -1987,14 +2803,29 @@
     "statusSite": null,
     "packetPosted": 50000,
     "livePosted": 50000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1CFCM83_lOmRZtKXyU5N5Cn6U4CL2TLsy",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1CFCM83_lOmRZtKXyU5N5Cn6U4CL2TLsy",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": []
@@ -2009,13 +2840,29 @@
   "city": "Jackson",
   "zip": null,
   "sourceZip": null,
+  "sourceZipRaw": null,
   "lon": null,
   "lat": null,
   "geocode": {
-   "status": "unresolved"
+   "status": "needs-review",
+   "candidates": [
+    {
+     "lon": -90.219265,
+     "lat": 32.30129,
+     "house": null,
+     "street": "Alta Vista Boulevard",
+     "city": "Jackson",
+     "zip": "39209",
+     "type": "street"
+    }
+   ]
   },
+  "locationReview": [
+   "Street found, house number not found"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2071,18 +2918,33 @@
     "statusSite": null,
     "packetPosted": 45000,
     "livePosted": 45000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1zEcnxIBK3MNKQJMviKRKbiDJAmNXnoOB",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1zEcnxIBK3MNKQJMviKRKbiDJAmNXnoOB",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": [
-   "Address not found by the Census geocoder (1933 Alta Vista Blvd, Jackson, MS). No pin until it is resolved."
+   "Location needs review: Street found, house number not found (Photon: Alta Vista Boulevard, Jackson 39209). Tried: 1933 Alta Vista Blvd, Jackson, MS; 1933 Alta Vista Boulevard, Jackson, MS; photon: 1933 Alta Vista Blvd, Jackson, MS. No pin."
   ]
  },
  {
@@ -2095,14 +2957,19 @@
   "city": "Jackson",
   "zip": "39212",
   "sourceZip": "39212",
+  "sourceZipRaw": "39212",
   "lon": -90.218003,
   "lat": 32.241441,
   "geocode": {
    "status": "matched",
-   "matched": "411 SAVANNA ST, JACKSON, MS, 39212"
+   "matched": "411 SAVANNA ST, JACKSON, MS, 39212",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2158,14 +3025,29 @@
     "statusSite": null,
     "packetPosted": 37000,
     "livePosted": 37000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1tlN8zgtE2ahxC4K7qyLAxdXkqL87eDQN",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1tlN8zgtE2ahxC4K7qyLAxdXkqL87eDQN",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 7
    }
   ],
   "flags": []
@@ -2180,14 +3062,19 @@
   "city": "Jackson",
   "zip": "39211",
   "sourceZip": null,
+  "sourceZipRaw": null,
   "lon": -90.109941,
   "lat": 32.381243,
   "geocode": {
    "status": "matched",
-   "matched": "5850 DEER TRL, JACKSON, MS, 39211"
+   "matched": "5850 DEER TRL, JACKSON, MS, 39211",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2243,14 +3130,29 @@
     "statusSite": null,
     "packetPosted": 120000,
     "livePosted": 120000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/17BzXW0CcMoqwVy0wmjXPzaMmMdupkWrB",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/17BzXW0CcMoqwVy0wmjXPzaMmMdupkWrB",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 17
    }
   ],
   "flags": [
@@ -2267,14 +3169,21 @@
   "city": "Jackson",
   "zip": "39213",
   "sourceZip": null,
+  "sourceZipRaw": null,
   "lon": -90.222796,
   "lat": 32.354123,
   "geocode": {
    "status": "matched",
-   "matched": "2959 SUNRAY DR, JACKSON, MS, 39213"
+   "matched": "2959 SUNRAY DR, JACKSON, MS, 39213",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "Street type missing"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2330,18 +3239,33 @@
     "statusSite": null,
     "packetPosted": 25000,
     "livePosted": 25000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1ohyz1jDHXgl1eMs-1l8Yx0q_vnWhTXmz",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1ohyz1jDHXgl1eMs-1l8Yx0q_vnWhTXmz",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": [
-   "Source address has no street type; Census matched \"2959 SUNRAY DR\". Verify.",
+   "Location needs review: source address has no street type; the geocoder matched \"2959 SUNRAY DR\".",
    "Source has no ZIP; mapped by geocode to 39213."
   ]
  },
@@ -2355,14 +3279,21 @@
   "city": "Jackson",
   "zip": "39212",
   "sourceZip": "39212",
+  "sourceZipRaw": "39212",
   "lon": -90.246978,
   "lat": 32.262198,
   "geocode": {
    "status": "matched",
-   "matched": "3031 OAK FOREST DR, JACKSON, MS, 39212"
+   "matched": "3031 OAK FOREST DR, JACKSON, MS, 39212",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "Street type missing"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2418,19 +3349,34 @@
     "statusSite": null,
     "packetPosted": 33000,
     "livePosted": 50000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1SRJudhWEfV6AlOvVf8wVUSuA65G0RMwx",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1SRJudhWEfV6AlOvVf8wVUSuA65G0RMwx",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 7
    }
   ],
   "flags": [
-   "Source address has no street type; Census matched \"3031 OAK FOREST DR\". Verify.",
-   "Price disagreement: packet $33,000 vs live listing $50,000.",
+   "Location needs review: source address has no street type; the geocoder matched \"3031 OAK FOREST DR\".",
+   "Price disagreement: packet $33,000 vs live listing $50,000. Both kept.",
    "Rent: Conflicting projected rents: $1,200 in description, $1,300 in rent field."
   ]
  },
@@ -2444,14 +3390,19 @@
   "city": "Jackson",
   "zip": "39212",
   "sourceZip": "39212",
+  "sourceZipRaw": "39212",
   "lon": -90.227141,
   "lat": 32.241999,
   "geocode": {
    "status": "matched",
-   "matched": "230 SAVANNA ST, JACKSON, MS, 39212"
+   "matched": "230 SAVANNA ST, JACKSON, MS, 39212",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2507,18 +3458,33 @@
     "statusSite": null,
     "packetPosted": 50000,
     "livePosted": 22000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/16gYm6D4_W4knbuzuYZjXwcw1y3qtcdnL",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/16gYm6D4_W4knbuzuYZjXwcw1y3qtcdnL",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": [
-   "Price disagreement: packet $50,000 vs live listing $22,000."
+   "Price disagreement: packet $50,000 vs live listing $22,000. Both kept."
   ]
  },
  {
@@ -2531,14 +3497,21 @@
   "city": "Jackson",
   "zip": "39212",
   "sourceZip": "39212",
+  "sourceZipRaw": "39212",
   "lon": -90.227177,
   "lat": 32.243083,
   "geocode": {
    "status": "matched",
-   "matched": "228 WINFIELD ST, JACKSON, MS, 39212"
+   "matched": "228 WINFIELD ST, JACKSON, MS, 39212",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "Street type missing"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2594,19 +3567,34 @@
     "statusSite": null,
     "packetPosted": 22000,
     "livePosted": 33000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1sYWnyq8yEzn2qoU8IYiz9GT1KeI5GSWR",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1sYWnyq8yEzn2qoU8IYiz9GT1KeI5GSWR",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": [
-   "Source address has no street type; Census matched \"228 WINFIELD ST\". Verify.",
-   "Price disagreement: packet $22,000 vs live listing $33,000."
+   "Location needs review: source address has no street type; the geocoder matched \"228 WINFIELD ST\".",
+   "Price disagreement: packet $22,000 vs live listing $33,000. Both kept."
   ]
  },
  {
@@ -2619,14 +3607,21 @@
   "city": "Jackson",
   "zip": "39209",
   "sourceZip": "39209",
+  "sourceZipRaw": "39209",
   "lon": -90.235761,
   "lat": 32.305062,
   "geocode": {
    "status": "matched",
-   "matched": "952 GLENWOOD ST, JACKSON, MS, 39209"
+   "matched": "952 GLENWOOD ST, JACKSON, MS, 39209",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "Street type missing"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2682,18 +3677,33 @@
     "statusSite": null,
     "packetPosted": 37000,
     "livePosted": 37000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1W3gieppTIL_6yTbSgW--8JlmodYPxYUl",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1W3gieppTIL_6yTbSgW--8JlmodYPxYUl",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": [
-   "Source address has no street type; Census matched \"952 GLENWOOD ST\". Verify."
+   "Location needs review: source address has no street type; the geocoder matched \"952 GLENWOOD ST\"."
   ]
  },
  {
@@ -2706,14 +3716,19 @@
   "city": "Jackson",
   "zip": "39206",
   "sourceZip": "39206",
+  "sourceZipRaw": "39206",
   "lon": -90.163376,
   "lat": 32.359156,
   "geocode": {
    "status": "matched",
-   "matched": "618 ROBINHOOD RD, JACKSON, MS, 39206"
+   "matched": "618 ROBINHOOD RD, JACKSON, MS, 39206",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2769,14 +3784,29 @@
     "statusSite": null,
     "packetPosted": 31000,
     "livePosted": 31000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1W94qxlYlfqZ9FAJVz_W4_McoRik6O3yC",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1W94qxlYlfqZ9FAJVz_W4_McoRik6O3yC",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": []
@@ -2791,14 +3821,19 @@
   "city": "Jackson",
   "zip": "39212",
   "sourceZip": "39212",
+  "sourceZipRaw": "39212",
   "lon": -90.248185,
   "lat": 32.243652,
   "geocode": {
    "status": "matched",
-   "matched": "637 BRIARCLIFF CIR, JACKSON, MS, 39212"
+   "matched": "637 BRIARCLIFF CIR, JACKSON, MS, 39212",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2854,14 +3889,29 @@
     "statusSite": null,
     "packetPosted": 48000,
     "livePosted": 48000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/12ZVDy7KKTTLn-vI7RQXAFTbpDvZbCmRh",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/12ZVDy7KKTTLn-vI7RQXAFTbpDvZbCmRh",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": []
@@ -2876,14 +3926,21 @@
   "city": "Jackson",
   "zip": "39204",
   "sourceZip": "39212",
+  "sourceZipRaw": "39212",
   "lon": -90.24293,
   "lat": 32.272989,
   "geocode": {
    "status": "matched",
-   "matched": "1027 MARIA DR, JACKSON, MS, 39204"
+   "matched": "1027 MARIA DR, JACKSON, MS, 39204",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "ZIP conflict"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -2939,18 +3996,33 @@
     "statusSite": null,
     "packetPosted": 47000,
     "livePosted": 47000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1-WpHZxnZWsk4W8tlkhHPYJZWqQrTA4a1",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1-WpHZxnZWsk4W8tlkhHPYJZWqQrTA4a1",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": [
-   "ZIP check: the source lists 39212, but the Census geocoder places 1027 MARIA DR in ZIP 39204. Mapped in 39204."
+   "Location needs review: the source lists ZIP 39212, but 1027 MARIA DR geocodes into ZIP 39204. Mapped in 39204; the source ZIP is kept."
   ]
  },
  {
@@ -2963,14 +4035,21 @@
   "city": "Jackson",
   "zip": "39209",
   "sourceZip": "39209",
+  "sourceZipRaw": "39209",
   "lon": -90.273327,
   "lat": 32.307211,
   "geocode": {
    "status": "matched",
-   "matched": "1540 BURTON ST, JACKSON, MS, 39209"
+   "matched": "1540 BURTON ST, JACKSON, MS, 39209",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "Street type missing"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -3026,18 +4105,33 @@
     "statusSite": null,
     "packetPosted": 42000,
     "livePosted": 42000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1Z0V3OoN3lnm2tDNLUtHPYG7kcCFGZ0G3",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1Z0V3OoN3lnm2tDNLUtHPYG7kcCFGZ0G3",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": [
-   "Source address has no street type; Census matched \"1540 BURTON ST\". Verify."
+   "Location needs review: source address has no street type; the geocoder matched \"1540 BURTON ST\"."
   ]
  },
  {
@@ -3050,14 +4144,19 @@
   "city": "Jackson",
   "zip": "39206",
   "sourceZip": "39206",
+  "sourceZipRaw": "39206",
   "lon": -90.1867,
   "lat": 32.366989,
   "geocode": {
    "status": "matched",
-   "matched": "715 KIRKLEY DR, JACKSON, MS, 39206"
+   "matched": "715 KIRKLEY DR, JACKSON, MS, 39206",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Closed",
   "statusPacket": "Closed",
   "statusSite": null,
@@ -3113,14 +4212,29 @@
     "statusSite": null,
     "packetPosted": 55000,
     "livePosted": 55000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/usa-property-hunters.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/usa-property-hunters.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/151KHDL2y-zrE8sqdMAIictjwjNWx7YrT",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "usaph",
     "label": "USA Property Hunters",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/151KHDL2y-zrE8sqdMAIictjwjNWx7YrT",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 4
    }
   ],
   "flags": []
@@ -3135,14 +4249,19 @@
   "city": "Pearl",
   "zip": "39208",
   "sourceZip": "39208",
+  "sourceZipRaw": "39208",
   "lon": -90.138312,
   "lat": 32.254973,
   "geocode": {
    "status": "matched",
-   "matched": "1910 DEBORAH ST, PEARL, MS, 39208"
+   "matched": "1910 DEBORAH ST, PEARL, MS, 39208",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Pending",
   "statusPacket": "Pending",
   "statusSite": "Pending",
@@ -3208,14 +4327,29 @@
     "statusSite": "Pending",
     "packetPosted": 105000,
     "livePosted": 105000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1uYz-QbehIqNr8uIBFW9IBpOo_amh2mi6",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1uYz-QbehIqNr8uIBFW9IBpOo_amh2mi6",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -3230,14 +4364,19 @@
   "city": "Pearl",
   "zip": "39208",
   "sourceZip": "39208",
+  "sourceZipRaw": "39208",
   "lon": -90.123824,
   "lat": 32.244752,
   "geocode": {
    "status": "matched",
-   "matched": "1248 RICHLAND AVE, PEARL, MS, 39208"
+   "matched": "1248 RICHLAND AVE, PEARL, MS, 39208",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Active",
   "statusPacket": "Active",
   "statusSite": "Active",
@@ -3303,14 +4442,29 @@
     "statusSite": "Active",
     "packetPosted": 110000,
     "livePosted": 110000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1rBQbH0mS-BBK3OM85KXvwGFyigaSuXhK",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1rBQbH0mS-BBK3OM85KXvwGFyigaSuXhK",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -3325,14 +4479,19 @@
   "city": "Byram",
   "zip": "39272",
   "sourceZip": "39272",
+  "sourceZipRaw": "39272",
   "lon": -90.244497,
   "lat": 32.191119,
   "geocode": {
    "status": "matched",
-   "matched": "421 RIVERBEND DR, BYRAM, MS, 39272"
+   "matched": "421 RIVERBEND DR, BYRAM, MS, 39272",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Active",
   "statusPacket": "Active",
   "statusSite": "Active",
@@ -3398,14 +4557,29 @@
     "statusSite": "Active",
     "packetPosted": 119000,
     "livePosted": 119000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1KptUdIRqBVDobBg0F5eJPz-GQctWu310",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1KptUdIRqBVDobBg0F5eJPz-GQctWu310",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -3420,14 +4594,19 @@
   "city": "Jackson",
   "zip": "39213",
   "sourceZip": "39213",
+  "sourceZipRaw": "39213",
   "lon": -90.262758,
   "lat": 32.366234,
   "geocode": {
    "status": "matched",
-   "matched": "157 WILLIAM MCKINLEY CIR, JACKSON, MS, 39213"
+   "matched": "157 WILLIAM MCKINLEY CIR, JACKSON, MS, 39213",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Pending",
   "statusPacket": "Pending",
   "statusSite": "Pending",
@@ -3493,14 +4672,29 @@
     "statusSite": "Pending",
     "packetPosted": 49000,
     "livePosted": 49000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1Gg_DSNoCXOB2htBiCtVKzwuKpM6Ryaif",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1Gg_DSNoCXOB2htBiCtVKzwuKpM6Ryaif",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -3515,14 +4709,19 @@
   "city": "Pearl",
   "zip": "39208",
   "sourceZip": "39208",
+  "sourceZipRaw": "39208",
   "lon": -90.109599,
   "lat": 32.281047,
   "geocode": {
    "status": "matched",
-   "matched": "111 MAXINE DR, PEARL, MS, 39208"
+   "matched": "111 MAXINE DR, PEARL, MS, 39208",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Active",
   "statusPacket": "Active",
   "statusSite": "Active",
@@ -3588,14 +4787,29 @@
     "statusSite": "Active",
     "packetPosted": 93000,
     "livePosted": 93000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1h6oa6oje6rLVEbcIfOufE5FpvdkoRdLk",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1h6oa6oje6rLVEbcIfOufE5FpvdkoRdLk",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -3610,14 +4824,19 @@
   "city": "Ridgeland",
   "zip": "39157",
   "sourceZip": "39157",
+  "sourceZipRaw": "39157",
   "lon": -90.136873,
   "lat": 32.411084,
   "geocode": {
    "status": "matched",
-   "matched": "689 RALDE CIR, RIDGELAND, MS, 39157"
+   "matched": "689 RALDE CIR, RIDGELAND, MS, 39157",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Active",
   "statusPacket": "Active",
   "statusSite": "Active",
@@ -3683,14 +4902,29 @@
     "statusSite": "Active",
     "packetPosted": 109000,
     "livePosted": 109000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/171V2gbG3ozmLpUEqnNfOmzQDVMYVmge8",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/171V2gbG3ozmLpUEqnNfOmzQDVMYVmge8",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -3705,14 +4939,19 @@
   "city": "Pearl",
   "zip": "39208",
   "sourceZip": "39208",
+  "sourceZipRaw": "39208",
   "lon": -90.122671,
   "lat": 32.245003,
   "geocode": {
    "status": "matched",
-   "matched": "1225 DEEB ST, PEARL, MS, 39208"
+   "matched": "1225 DEEB ST, PEARL, MS, 39208",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Pending",
   "statusPacket": "Pending",
   "statusSite": "Pending",
@@ -3778,14 +5017,29 @@
     "statusSite": "Pending",
     "packetPosted": 112000,
     "livePosted": 112000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1Oxov_l5F9R8M9OhV3zU_Y71yrbyq-rEV",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1Oxov_l5F9R8M9OhV3zU_Y71yrbyq-rEV",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -3800,14 +5054,19 @@
   "city": "Madison",
   "zip": "39110",
   "sourceZip": "39110",
+  "sourceZipRaw": "39110",
   "lon": -90.222296,
   "lat": 32.47871,
   "geocode": {
    "status": "matched",
-   "matched": "4026 COKER RD, MADISON, MS, 39110"
+   "matched": "4026 COKER RD, MADISON, MS, 39110",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Pending",
   "statusPacket": "Pending",
   "statusSite": "Pending",
@@ -3873,14 +5132,29 @@
     "statusSite": "Pending",
     "packetPosted": 175000,
     "livePosted": 175000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1qlkCWidy_ruaUdy8QfszouvWKyqSn8xG",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1qlkCWidy_ruaUdy8QfszouvWKyqSn8xG",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -3895,14 +5169,19 @@
   "city": "Brandon",
   "zip": "39042",
   "sourceZip": "39042",
+  "sourceZipRaw": "39042",
   "lon": -89.996919,
   "lat": 32.303564,
   "geocode": {
    "status": "matched",
-   "matched": "104 TOLLESON COVE, BRANDON, MS, 39042"
+   "matched": "104 TOLLESON COVE, BRANDON, MS, 39042",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Active",
   "statusPacket": "Active",
   "statusSite": "Active",
@@ -3968,14 +5247,29 @@
     "statusSite": "Active",
     "packetPosted": 60000,
     "livePosted": 60000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1nwcmRglWUDjDMZXypu0qxz4HycT1rYrv",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1nwcmRglWUDjDMZXypu0qxz4HycT1rYrv",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -3990,14 +5284,21 @@
   "city": "Clinton",
   "zip": "39056",
   "sourceZip": "39056",
+  "sourceZipRaw": "39056",
   "lon": -90.311293,
   "lat": 32.338857,
   "geocode": {
    "status": "matched",
-   "matched": "208 W LAKEVIEW DR, CLINTON, MS, 39056"
+   "matched": "208 W LAKEVIEW DR, CLINTON, MS, 39056",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "Street name differs"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Pending",
   "statusPacket": "Pending",
   "statusSite": "Pending",
@@ -4063,18 +5364,33 @@
     "statusSite": "Pending",
     "packetPosted": 109000,
     "livePosted": 109000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/18ETdtG8ig9F4sC204hBtddpwV1rBwD4t",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/18ETdtG8ig9F4sC204hBtddpwV1rBwD4t",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": [
-   "Census matched a different spelling: \"208 W LAKEVIEW DR\". Verify the address."
+   "Location needs review: the geocoder matched a different spelling, \"208 W LAKEVIEW DR\"."
   ]
  },
  {
@@ -4087,14 +5403,19 @@
   "city": "Clinton",
   "zip": "39056",
   "sourceZip": "39056",
+  "sourceZipRaw": "39056",
   "lon": -90.282813,
   "lat": 32.34659,
   "geocode": {
    "status": "matched",
-   "matched": "313 MAGNOLIA RD, CLINTON, MS, 39056"
+   "matched": "313 MAGNOLIA RD, CLINTON, MS, 39056",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Active",
   "statusPacket": "Active",
   "statusSite": "Active",
@@ -4160,14 +5481,29 @@
     "statusSite": "Active",
     "packetPosted": 114000,
     "livePosted": 114000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1-P9g6CuTpJi4RxAnlT0a3b7VxjOQ-8cr",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1-P9g6CuTpJi4RxAnlT0a3b7VxjOQ-8cr",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -4182,14 +5518,19 @@
   "city": "Byram",
   "zip": "39272",
   "sourceZip": "39272",
+  "sourceZipRaw": "39272",
   "lon": -90.295941,
   "lat": 32.18731,
   "geocode": {
    "status": "matched",
-   "matched": "304 MALLORY DR, BYRAM, MS, 39272"
+   "matched": "304 MALLORY DR, BYRAM, MS, 39272",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Pending",
   "statusPacket": "Pending",
   "statusSite": "Pending",
@@ -4255,14 +5596,29 @@
     "statusSite": "Pending",
     "packetPosted": 212500,
     "livePosted": 212500,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1EG1_bw75yLqPYAVIkZiPhbDJu1rDspEE",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1EG1_bw75yLqPYAVIkZiPhbDJu1rDspEE",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -4277,14 +5633,19 @@
   "city": "Jackson",
   "zip": "39206",
   "sourceZip": "39206",
+  "sourceZipRaw": "39206",
   "lon": -90.185897,
   "lat": 32.371441,
   "geocode": {
    "status": "matched",
-   "matched": "725 NAKOMA DR, JACKSON, MS, 39206"
+   "matched": "725 NAKOMA DR, JACKSON, MS, 39206",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Pending",
   "statusPacket": "Pending",
   "statusSite": "Pending",
@@ -4350,14 +5711,29 @@
     "statusSite": "Pending",
     "packetPosted": 69000,
     "livePosted": 69000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1uLY3WyejBJ1qqMVBDuGpJQW_yOiprw3t",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1uLY3WyejBJ1qqMVBDuGpJQW_yOiprw3t",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -4372,14 +5748,21 @@
   "city": "Brandon",
   "zip": "39047",
   "sourceZip": "39042",
+  "sourceZipRaw": "39042",
   "lon": -90.030848,
   "lat": 32.378299,
   "geocode": {
    "status": "matched",
-   "matched": "101 LAKESIDE DR, BRANDON, MS, 39047"
+   "matched": "101 LAKESIDE DR, BRANDON, MS, 39047",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": [
+   "ZIP conflict"
+  ],
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Badge cropped",
   "statusSite": "Sold",
@@ -4437,19 +5820,34 @@
     "statusSite": "Sold",
     "packetPosted": 175000,
     "livePosted": 175000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1ZJAAU2rBweUI4N_jiFNfj8JbD1yYfzVF",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1ZJAAU2rBweUI4N_jiFNfj8JbD1yYfzVF",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": [
-   "ZIP check: the source lists 39042, but the Census geocoder places 101 LAKESIDE DR in ZIP 39047. Mapped in 39047.",
-   "Status disagreement: packet \"Badge cropped\" vs live site \"Sold\"."
+   "Location needs review: the source lists ZIP 39042, but 101 LAKESIDE DR geocodes into ZIP 39047. Mapped in 39047; the source ZIP is kept.",
+   "Status disagreement: packet \"Badge cropped\" vs live site \"Sold\". Showing the site status."
   ]
  },
  {
@@ -4462,14 +5860,19 @@
   "city": "Ridgeland",
   "zip": "39157",
   "sourceZip": "39157",
+  "sourceZipRaw": "39157",
   "lon": -90.098666,
   "lat": 32.41733,
   "geocode": {
    "status": "matched",
-   "matched": "1011 BRASHEARS PT, RIDGELAND, MS, 39157"
+   "matched": "1011 BRASHEARS PT, RIDGELAND, MS, 39157",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -4527,14 +5930,29 @@
     "statusSite": "Sold",
     "packetPosted": 88500,
     "livePosted": 88500,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1vVuI6uxZNLPDT3qFBjbx6PE3Q4Eb3deL",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1vVuI6uxZNLPDT3qFBjbx6PE3Q4Eb3deL",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": []
@@ -4549,14 +5967,19 @@
   "city": "Pearl",
   "zip": "39208",
   "sourceZip": "39208",
+  "sourceZipRaw": "39208",
   "lon": -90.051202,
   "lat": 32.222043,
   "geocode": {
    "status": "matched",
-   "matched": "102 CEDAR BROOK DR, PEARL, MS, 39208"
+   "matched": "102 CEDAR BROOK DR, PEARL, MS, 39208",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -4622,14 +6045,29 @@
     "statusSite": "Sold",
     "packetPosted": 75000,
     "livePosted": 75000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1-hFrkOq1WY0gSJY1s24K7-2QF5BLNAdn",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1-hFrkOq1WY0gSJY1s24K7-2QF5BLNAdn",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": [
@@ -4646,14 +6084,19 @@
   "city": "Brandon",
   "zip": "39047",
   "sourceZip": "39047",
+  "sourceZipRaw": "39047",
   "lon": -90.006006,
   "lat": 32.372999,
   "geocode": {
    "status": "matched",
-   "matched": "103 CAMELIA PL, BRANDON, MS, 39047"
+   "matched": "103 CAMELIA PL, BRANDON, MS, 39047",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -4711,14 +6154,29 @@
     "statusSite": "Sold",
     "packetPosted": 134000,
     "livePosted": 134000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1x5Ivw2PSM74Aw-yNxTk-5LTFCkd1xiln",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1x5Ivw2PSM74Aw-yNxTk-5LTFCkd1xiln",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": [
@@ -4735,14 +6193,19 @@
   "city": "Brandon",
   "zip": "39042",
   "sourceZip": "39042",
+  "sourceZipRaw": "39042",
   "lon": -89.976293,
   "lat": 32.266612,
   "geocode": {
    "status": "matched",
-   "matched": "104 GAYDEN ST, BRANDON, MS, 39042"
+   "matched": "104 GAYDEN ST, BRANDON, MS, 39042",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -4808,14 +6271,29 @@
     "statusSite": "Sold",
     "packetPosted": 150000,
     "livePosted": 150000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1IxDc_DVPso1s75kxPJSDirLmQV8jqjjp",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1IxDc_DVPso1s75kxPJSDirLmQV8jqjjp",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": [
@@ -4832,14 +6310,19 @@
   "city": "Brandon",
   "zip": "39047",
   "sourceZip": "39047",
+  "sourceZipRaw": "39047",
   "lon": -90.034868,
   "lat": 32.392688,
   "geocode": {
    "status": "matched",
-   "matched": "1043 WINDROSE DR, BRANDON, MS, 39047"
+   "matched": "1043 WINDROSE DR, BRANDON, MS, 39047",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -4905,14 +6388,29 @@
     "statusSite": "Sold",
     "packetPosted": 120000,
     "livePosted": 120000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1woPiJ3_7KlSnkTrn8Jy4v5yoCDDLZUyB",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1woPiJ3_7KlSnkTrn8Jy4v5yoCDDLZUyB",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -4927,14 +6425,19 @@
   "city": "Brandon",
   "zip": "39042",
   "sourceZip": "39042",
+  "sourceZipRaw": "39042",
   "lon": -89.976428,
   "lat": 32.266626,
   "geocode": {
    "status": "matched",
-   "matched": "105 GAYDEN ST, BRANDON, MS, 39042"
+   "matched": "105 GAYDEN ST, BRANDON, MS, 39042",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -5000,14 +6503,29 @@
     "statusSite": "Sold",
     "packetPosted": 158500,
     "livePosted": 158500,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1Y5AAXOvnumpPAC9JKNFjO8eki6oD70o-",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1Y5AAXOvnumpPAC9JKNFjO8eki6oD70o-",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": [
@@ -5024,14 +6542,19 @@
   "city": "Brandon",
   "zip": "39047",
   "sourceZip": "39047",
+  "sourceZipRaw": "39047",
   "lon": -89.937304,
   "lat": 32.399086,
   "geocode": {
    "status": "matched",
-   "matched": "101 SARA FOX DR, BRANDON, MS, 39047"
+   "matched": "101 SARA FOX DR, BRANDON, MS, 39047",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Badge cropped",
   "statusSite": "Sold",
@@ -5097,18 +6620,33 @@
     "statusSite": "Sold",
     "packetPosted": 215000,
     "livePosted": 215000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1OF6Ctjc3rPk0jd7bpXLY51sSMXlmB_pr",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1OF6Ctjc3rPk0jd7bpXLY51sSMXlmB_pr",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": [
-   "Status disagreement: packet \"Badge cropped\" vs live site \"Sold\"."
+   "Status disagreement: packet \"Badge cropped\" vs live site \"Sold\". Showing the site status."
   ]
  },
  {
@@ -5121,14 +6659,19 @@
   "city": "Clinton",
   "zip": "39056",
   "sourceZip": "39056",
+  "sourceZipRaw": "39056",
   "lon": -90.339739,
   "lat": 32.359487,
   "geocode": {
    "status": "matched",
-   "matched": "1018 THOMPSON RD, CLINTON, MS, 39056"
+   "matched": "1018 THOMPSON RD, CLINTON, MS, 39056",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -5194,14 +6737,29 @@
     "statusSite": "Sold",
     "packetPosted": 85000,
     "livePosted": 85000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1M3QnioKTw7c_5uR4lOGOpXbh0Jv1Ooc7",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1M3QnioKTw7c_5uR4lOGOpXbh0Jv1Ooc7",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": [
@@ -5218,14 +6776,19 @@
   "city": "Pearl",
   "zip": "39208",
   "sourceZip": "39208",
+  "sourceZipRaw": "39208",
   "lon": -90.046929,
   "lat": 32.232148,
   "geocode": {
    "status": "matched",
-   "matched": "102 CHERRY BARK WAY, PEARL, MS, 39208"
+   "matched": "102 CHERRY BARK WAY, PEARL, MS, 39208",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -5291,14 +6854,29 @@
     "statusSite": "Sold",
     "packetPosted": 212500,
     "livePosted": 212500,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1bdfFgGlXvaJuhO1SC43a9U8zRXxpxmlx",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1bdfFgGlXvaJuhO1SC43a9U8zRXxpxmlx",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": [
@@ -5315,14 +6893,19 @@
   "city": "Clinton",
   "zip": "39056",
   "sourceZip": "39056",
+  "sourceZipRaw": "39056",
   "lon": -90.30154,
   "lat": 32.354387,
   "geocode": {
    "status": "matched",
-   "matched": "103 CARIBBEAN COVE, CLINTON, MS, 39056"
+   "matched": "103 CARIBBEAN COVE, CLINTON, MS, 39056",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -5388,14 +6971,29 @@
     "statusSite": "Sold",
     "packetPosted": 140000,
     "livePosted": 140000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1-tVcWZTzEwrrZvR1_4OGZKpKhr_3Rd51",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1-tVcWZTzEwrrZvR1_4OGZKpKhr_3Rd51",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -5410,14 +7008,19 @@
   "city": "Brandon",
   "zip": "39047",
   "sourceZip": "39047",
+  "sourceZipRaw": "39047",
   "lon": -89.959535,
   "lat": 32.423615,
   "geocode": {
    "status": "matched",
-   "matched": "104 STEVENS DR, BRANDON, MS, 39047"
+   "matched": "104 STEVENS DR, BRANDON, MS, 39047",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -5475,14 +7078,29 @@
     "statusSite": "Sold",
     "packetPosted": 215000,
     "livePosted": 215000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1l9XcAwUKzx3qGIOR3ZZCyZ7Dg8d5_N18",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1l9XcAwUKzx3qGIOR3ZZCyZ7Dg8d5_N18",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": []
@@ -5497,14 +7115,19 @@
   "city": "Canton",
   "zip": "39046",
   "sourceZip": "39046",
+  "sourceZipRaw": "39046",
   "lon": -90.022767,
   "lat": 32.516113,
   "geocode": {
    "status": "matched",
-   "matched": "105 ADDISON WAY, CANTON, MS, 39046"
+   "matched": "105 ADDISON WAY, CANTON, MS, 39046",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -5570,14 +7193,29 @@
     "statusSite": "Sold",
     "packetPosted": 259000,
     "livePosted": 259000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1tuRaJ3qh7HIPRXy4D23_k_bdX9ud_4V1",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1tuRaJ3qh7HIPRXy4D23_k_bdX9ud_4V1",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -5591,15 +7229,20 @@
   "street": "Heron Court",
   "city": "Brandon",
   "zip": "39047",
-  "sourceZip": null,
+  "sourceZip": "39047",
+  "sourceZipRaw": "9047",
   "lon": -90.008279,
   "lat": 32.380215,
   "geocode": {
    "status": "matched",
-   "matched": "105 HERON CT, BRANDON, MS, 39047"
+   "matched": "105 HERON CT, BRANDON, MS, 39047",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -5657,18 +7300,33 @@
     "statusSite": "Sold",
     "packetPosted": 170000,
     "livePosted": 170000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1G-n-fzOQxR2GgRfpvTUrz4UlEZYJeRN5",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1G-n-fzOQxR2GgRfpvTUrz4UlEZYJeRN5",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": [
-   "Source ZIP \"9047\" is not a valid ZIP."
+   "Source ZIP \"9047\" is malformed; using 39047 from the map address (see reconciliation log)."
   ]
  },
  {
@@ -5681,14 +7339,19 @@
   "city": "Florence",
   "zip": "39073",
   "sourceZip": "39073",
+  "sourceZipRaw": "39073",
   "lon": -90.174079,
   "lat": 32.163946,
   "geocode": {
    "status": "matched",
-   "matched": "101 W DEWEY CAMP, FLORENCE, MS, 39073"
+   "matched": "101 W DEWEY CAMP, FLORENCE, MS, 39073",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Badge cropped",
   "statusSite": "Sold",
@@ -5746,18 +7409,33 @@
     "statusSite": "Sold",
     "packetPosted": 35000,
     "livePosted": 35000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/15aWYKW8z1pmrKIefxgbnse1zBHUl8Eec",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/15aWYKW8z1pmrKIefxgbnse1zBHUl8Eec",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": [
-   "Status disagreement: packet \"Badge cropped\" vs live site \"Sold\".",
+   "Status disagreement: packet \"Badge cropped\" vs live site \"Sold\". Showing the site status.",
    "Beds/baths may be transposed in the source (beds 1.5, baths 2). Kept as given."
   ]
  },
@@ -5771,14 +7449,19 @@
   "city": "Canton",
   "zip": "39046",
   "sourceZip": "39046",
+  "sourceZipRaw": "39046",
   "lon": -90.032702,
   "lat": 32.527404,
   "geocode": {
    "status": "matched",
-   "matched": "102 AVERY FOREST, CANTON, MS, 39046"
+   "matched": "102 AVERY FOREST, CANTON, MS, 39046",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -5844,14 +7527,29 @@
     "statusSite": "Sold",
     "packetPosted": 214000,
     "livePosted": 214000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/11sbvDNNWp9lb1t8lnRocZ0yWus4tHzA8",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/11sbvDNNWp9lb1t8lnRocZ0yWus4tHzA8",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -5866,14 +7564,19 @@
   "city": "Brandon",
   "zip": "39042",
   "sourceZip": "39042",
+  "sourceZipRaw": "39042",
   "lon": -89.989892,
   "lat": 32.257679,
   "geocode": {
    "status": "matched",
-   "matched": "1021 COLLEGE SOUTH COVE, BRANDON, MS, 39042"
+   "matched": "1021 COLLEGE SOUTH COVE, BRANDON, MS, 39042",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -5939,14 +7642,29 @@
     "statusSite": "Sold",
     "packetPosted": 128000,
     "livePosted": 128000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/14-yFhuvW8etL0h6R2ah6PhA_DhDgcwSV",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/14-yFhuvW8etL0h6R2ah6PhA_DhDgcwSV",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []
@@ -5961,14 +7679,19 @@
   "city": "Brandon",
   "zip": "39047",
   "sourceZip": "39047",
+  "sourceZipRaw": "39047",
   "lon": -90.035183,
   "lat": 32.392759,
   "geocode": {
    "status": "matched",
-   "matched": "1037 WINDROSE DR, BRANDON, MS, 39047"
+   "matched": "1037 WINDROSE DR, BRANDON, MS, 39047",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -6034,14 +7757,29 @@
     "statusSite": "Sold",
     "packetPosted": 120000,
     "livePosted": 120000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1vZlOCT9O6cbnKblQmQfHVsOuwPVe5zzs",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1vZlOCT9O6cbnKblQmQfHVsOuwPVe5zzs",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": [
@@ -6058,14 +7796,19 @@
   "city": "Madison",
   "zip": "39110",
   "sourceZip": "39110",
+  "sourceZipRaw": "39110",
   "lon": -90.114946,
   "lat": 32.466727,
   "geocode": {
    "status": "matched",
-   "matched": "104 WILLOW CT, MADISON, MS, 39110"
+   "matched": "104 WILLOW CT, MADISON, MS, 39110",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -6123,14 +7866,29 @@
     "statusSite": "Sold",
     "packetPosted": 192000,
     "livePosted": 192000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1yAErw6vHe-kKf4KHBnzUJQSo4Yl0erT1",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1yAErw6vHe-kKf4KHBnzUJQSo4Yl0erT1",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 1
    }
   ],
   "flags": []
@@ -6145,14 +7903,19 @@
   "city": "Clinton",
   "zip": "39056",
   "sourceZip": "39056",
+  "sourceZipRaw": "39056",
   "lon": -90.2998,
   "lat": 32.332287,
   "geocode": {
    "status": "matched",
-   "matched": "105 CARRIE DR, CLINTON, MS, 39056"
+   "matched": "105 CARRIE DR, CLINTON, MS, 39056",
+   "provider": "census",
+   "via": null
   },
+  "locationReview": null,
   "tier": null,
   "rehab": null,
+  "siteOnly": false,
   "status": "Sold",
   "statusPacket": "Sold",
   "statusSite": "Sold",
@@ -6218,14 +7981,29 @@
     "statusSite": "Sold",
     "packetPosted": 155000,
     "livePosted": 155000,
-    "file": "rg-comp-and-offer-map-index.csv"
+    "file": "workbook/atlas.csv",
+    "origins": [
+     "packets/rg-comp-and-offer-map-index.csv",
+     "workbook/atlas.csv"
+    ],
+    "siteOnly": false,
+    "drive": {
+     "url": "https://drive.google.com/drive/folders/1Z5FqHd1iJeEYYlkJ8JN29DEwIHCI-n1Q",
+     "status": "verified"
+    }
    }
   ],
   "drive": [
    {
     "source": "atlas",
     "label": "Atlas",
-    "status": "unverified"
+    "status": "verified",
+    "origin": "workbook",
+    "url": "https://drive.google.com/drive/folders/1Z5FqHd1iJeEYYlkJ8JN29DEwIHCI-n1Q",
+    "verifiedAt": "2026-12-11",
+    "fileCount": null,
+    "empty": false,
+    "photosSaved": 9
    }
   ],
   "flags": []

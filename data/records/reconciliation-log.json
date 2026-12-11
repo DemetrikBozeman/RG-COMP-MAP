@@ -1,0 +1,219 @@
+{
+ "workbook": {
+  "title": "RG Comp and Offer Map — Updated",
+  "driveFileId": "1XU0Ay3Mz6192744HRf5PL-idTMM5-AhJ35CiY1tUccg",
+  "modifiedTime": "2026-12-11T10:54:40.990Z",
+  "exportedAt": "2026-12-11",
+  "tabs": {
+   "Atlas": "atlas.csv",
+   "USA Property Hunters": "usa-property-hunters.csv",
+   "RG": "rg.csv",
+   "Index": "index.csv (lookup only)",
+   "Offer Zones": "offer-zones.csv (pricing reference only)"
+  }
+ },
+ "inputs": [
+  "packets/rg-comp-and-offer-map-index.csv",
+  "workbook/atlas.csv",
+  "workbook/usa-property-hunters.csv",
+  "workbook/rg.csv"
+ ],
+ "entries": [
+  {
+   "type": "zip-corrected",
+   "id": "atlas:105-heron-ct-brandon",
+   "file": "packets/rg-comp-and-offer-map-index.csv",
+   "property": "105 Heron Court",
+   "raw": "9047",
+   "used": "39047",
+   "detail": "ZIP cell \"9047\" is malformed; the same row's map address gives 39047."
+  },
+  {
+   "type": "site-only",
+   "id": "usaph:171-bellegrove-cir-brandon",
+   "property": "171 Bellegrove Cir",
+   "detail": "Listed on the source website only: no packet status or packet page. Imported with its site status and live price."
+  },
+  {
+   "type": "site-only",
+   "id": "usaph:440-w-lane-dr-jackson",
+   "property": "440 W Lane Dr",
+   "detail": "Listed on the source website only: no packet status or packet page. Imported with its site status and live price."
+  },
+  {
+   "type": "site-only",
+   "id": "usaph:2327-coronet-pl-jackson",
+   "property": "2327 Coronet Pl",
+   "detail": "Listed on the source website only: no packet status or packet page. Imported with its site status and live price."
+  },
+  {
+   "type": "rg-conflict",
+   "id": "3875 Slayton Ave",
+   "detail": "Seller agreement: deal sheet $14,000 vs Comp packet + Workbook RG tab (p.12) $16,000. Deal sheet kept."
+  },
+  {
+   "type": "rg-conflict",
+   "id": "220-22 Eastview St",
+   "detail": "Beds / baths: deal sheet 4/2 vs Comp packet + Workbook RG tab (p.12) 2/1 each. Deal sheet kept."
+  },
+  {
+   "type": "rg-conflict",
+   "id": "1731 Maria Dr",
+   "detail": "Reported contract (pending reconciliation): deal sheet $12,000 vs Comp packet + Workbook RG tab (p.12) $12,500. Deal sheet kept."
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:1656-diane-dr-jackson",
+   "detail": "Street name differs"
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:5255-queen-eleanor-jackson",
+   "detail": "Street type missing"
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:3772-edwards-ab-jackson",
+   "detail": "Street type missing"
+  },
+  {
+   "type": "price-disagreement",
+   "id": "usaph:2401-coronet-pl-jackson",
+   "detail": "packet $49,000 vs live $35,000"
+  },
+  {
+   "type": "price-disagreement",
+   "id": "usaph:1243-pittsburg-st-jackson",
+   "detail": "packet $35,000 vs live $34,000"
+  },
+  {
+   "type": "price-disagreement",
+   "id": "usaph:4211-oak-hill-dr-jackson",
+   "detail": "packet $34,000 vs live $49,000"
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:3959-oaklawn-jackson",
+   "detail": "Street type missing"
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:1933-alta-vista-blvd-jackson",
+   "detail": "Street found, house number not found"
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:2959-sunray-jackson",
+   "detail": "Street type missing"
+  },
+  {
+   "type": "price-disagreement",
+   "id": "usaph:3031-oak-forest-jackson",
+   "detail": "packet $33,000 vs live $50,000"
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:3031-oak-forest-jackson",
+   "detail": "Street type missing"
+  },
+  {
+   "type": "price-disagreement",
+   "id": "usaph:230-savanna-st-jackson",
+   "detail": "packet $50,000 vs live $22,000"
+  },
+  {
+   "type": "price-disagreement",
+   "id": "usaph:228-winfield-jackson",
+   "detail": "packet $22,000 vs live $33,000"
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:228-winfield-jackson",
+   "detail": "Street type missing"
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:952-glenwood-jackson",
+   "detail": "Street type missing"
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:1027-maria-dr-jackson",
+   "detail": "ZIP conflict"
+  },
+  {
+   "type": "location-review",
+   "id": "usaph:1540-burton-jackson",
+   "detail": "Street type missing"
+  },
+  {
+   "type": "location-review",
+   "id": "atlas:208-lakeview-dr-clinton",
+   "detail": "Street name differs"
+  },
+  {
+   "type": "status-disagreement",
+   "id": "atlas:101-lakeside-dr-brandon",
+   "detail": "packet \"Badge cropped\" vs site \"Sold\""
+  },
+  {
+   "type": "location-review",
+   "id": "atlas:101-lakeside-dr-brandon",
+   "detail": "ZIP conflict"
+  },
+  {
+   "type": "beds-baths-flag",
+   "id": "atlas:102-cedar-brook-dr-pearl",
+   "detail": "beds 2, baths 5"
+  },
+  {
+   "type": "beds-baths-flag",
+   "id": "atlas:103-camelia-pl-brandon",
+   "detail": "beds 2, baths 4"
+  },
+  {
+   "type": "beds-baths-flag",
+   "id": "atlas:104-gayden-st-brandon",
+   "detail": "beds 1.5, baths 3"
+  },
+  {
+   "type": "beds-baths-flag",
+   "id": "atlas:105-gayden-st-brandon",
+   "detail": "beds 1, baths 3"
+  },
+  {
+   "type": "status-disagreement",
+   "id": "atlas:101-sara-fox-dr-brandon",
+   "detail": "packet \"Badge cropped\" vs site \"Sold\""
+  },
+  {
+   "type": "beds-baths-flag",
+   "id": "atlas:1018-thompson-rd-clinton",
+   "detail": "beds 1.5, baths 6"
+  },
+  {
+   "type": "beds-baths-flag",
+   "id": "atlas:102-cherry-bark-way-pearl",
+   "detail": "beds 2, baths 4"
+  },
+  {
+   "type": "status-disagreement",
+   "id": "atlas:101-w-dewey-camp-dr-florence",
+   "detail": "packet \"Badge cropped\" vs site \"Sold\""
+  },
+  {
+   "type": "beds-baths-flag",
+   "id": "atlas:101-w-dewey-camp-dr-florence",
+   "detail": "beds 1.5, baths 2"
+  },
+  {
+   "type": "beds-baths-flag",
+   "id": "atlas:1037-windrose-dr-brandon",
+   "detail": "beds 2.5, baths 3"
+  },
+  {
+   "type": "index-checked",
+   "detail": "69 Atlas/USA Property Hunters rows found in Index (lookup only)."
+  }
+ ]
+}

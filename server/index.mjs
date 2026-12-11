@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createSessions, createLimiter, loadUsers, verifyPassword } from './auth.mjs';
+import { geocodeSubject } from './geocode.mjs';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const DIST = path.resolve(process.env.RG_MAPS_DIST ?? path.join(root, 'dist'));
@@ -35,6 +36,7 @@ const DOMAINS = (process.env.RG_MAPS_ALLOWED_DOMAINS ?? '').split(',').map((d) =
 if (!users.size && !TRUSTED) console.warn('No users configured: add one with `node server/add-user.mjs you@company.com`.');
 const sessions = createSessions(SECRET, Number(process.env.RG_MAPS_SESSION_HOURS ?? 12));
 const limiter = createLimiter();
+const geoLimiter = createLimiter(60, 60e3); // subject lookups: 60 a minute per user
 const COOKIE = 'rgm_session';
 const DUMMY_HASH = 'scrypt$16384$c2FsdHNhbHRzYWx0$' + Buffer.alloc(32).toString('base64url');
 const LIVE_FILES = new Set(['zones.json', 'deals.json', 'comps.json', 'sources.json']);
@@ -161,6 +163,15 @@ const server = http.createServer(async (req, res) => {
       const name = p.slice('/api/data/'.length);
       if (!LIVE_FILES.has(name)) return send(res, 404, 'Not found');
       return serveFile(res, path.join(LIVE, name), { 'Cache-Control': 'private, no-store' });
+    }
+
+    if (p === '/api/geocode') {
+      const json = { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' };
+      if (!user) return send(res, 401, '{"error":"sign-in required"}', json);
+      if (geoLimiter.blocked(`geo:${user.email}`)) return send(res, 429, '{"error":"Too many lookups. Wait a minute."}', json);
+      geoLimiter.fail(`geo:${user.email}`);
+      try { return send(res, 200, JSON.stringify(await geocodeSubject(url.searchParams.get('q'))), json); }
+      catch (e) { return send(res, 502, JSON.stringify({ error: 'Geocoder unavailable', unavailable: true }), json); }
     }
 
     if (p === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });

@@ -244,8 +244,27 @@
     "precision": "address-range"
   },
   "1933 Alta Vista Blvd, Jackson, MS": {
-    "status": "unresolved",
-    "query": "1933 Alta Vista Blvd, Jackson, MS"
+    "status": "needs-review",
+    "query": "1933 Alta Vista Blvd, Jackson, MS",
+    "provider": "photon",
+    "reason": "Street found, house number not found",
+    "candidates": [
+      {
+        "lon": -90.219265,
+        "lat": 32.30129,
+        "house": null,
+        "street": "Alta Vista Boulevard",
+        "city": "Jackson",
+        "zip": "39209",
+        "type": "street"
+      }
+    ],
+    "tried": [
+      "1933 Alta Vista Blvd, Jackson, MS",
+      "1933 Alta Vista Boulevard, Jackson, MS",
+      "photon: 1933 Alta Vista Blvd, Jackson, MS"
+    ],
+    "checkedAt": "2026-12-11"
   },
   "411 Savanna St, Jackson, MS 39212": {
     "status": "matched",
@@ -651,5 +670,44 @@
     "matched": "105 CARRIE DR, CLINTON, MS, 39056",
     "zip": "39056",
     "precision": "address-range"
+  },
+  "171 Bellegrove Cir, Brandon, MS 39047": {
+    "status": "matched",
+    "query": "171 Bellegrove Cir, Brandon, MS 39047",
+    "lon": -90.028676,
+    "lat": 32.364709,
+    "matched": "171 BELLEGROVE CIR, BRANDON, MS, 39047",
+    "zip": "39047",
+    "precision": "address-range",
+    "tried": [
+      "171 Bellegrove Cir, Brandon, MS 39047"
+    ],
+    "checkedAt": "2026-12-11"
+  },
+  "440 W Lane Dr, Jackson, MS 39209": {
+    "status": "matched",
+    "query": "440 W Lane Dr, Jackson, MS 39209",
+    "lon": -90.270386,
+    "lat": 32.344515,
+    "matched": "440 W LANE DR, JACKSON, MS, 39209",
+    "zip": "39209",
+    "precision": "address-range",
+    "tried": [
+      "440 W Lane Dr, Jackson, MS 39209"
+    ],
+    "checkedAt": "2026-12-11"
+  },
+  "2327 Coronet Pl, Jackson, MS": {
+    "status": "matched",
+    "query": "2327 Coronet Pl, Jackson, MS",
+    "lon": -90.224503,
+    "lat": 32.274871,
+    "matched": "2327 CORONET PL, JACKSON, MS, 39204",
+    "zip": "39204",
+    "precision": "address-range",
+    "tried": [
+      "2327 Coronet Pl, Jackson, MS"
+    ],
+    "checkedAt": "2026-12-11"
   }
 }

@@ -15,10 +15,22 @@
       <button role="tab" id="tab-offers" data-mode="offers" aria-selected="false">Offer Map</button>
     </div>
     <div class="search" role="search">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <input id="search" type="search" placeholder="Street, address, ZIP or neighborhood" autocomplete="off" spellcheck="false"
-        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" aria-label="Search the map" />
-      <ul id="suggest" role="listbox" hidden></ul>
+      <div class="search-kind" role="radiogroup" aria-label="Search for">
+        <button type="button" role="radio" data-kind="map" aria-checked="true">Map</button>
+        <button type="button" role="radio" data-kind="subject" aria-checked="false">Subject address</button>
+      </div>
+      <div class="search-field" data-field="map">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="search" type="search" placeholder="Street, address, ZIP or neighborhood" autocomplete="off" spellcheck="false"
+          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" aria-label="Search the map" />
+        <ul id="suggest" role="listbox" hidden></ul>
+      </div>
+      <div class="search-field" data-field="subject" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2.4" fill="currentColor"/></svg>
+        <input id="subject" type="search" placeholder="Subject address: any street address, then Enter" autocomplete="off" spellcheck="false"
+          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="subject-suggest" aria-label="Subject address" />
+        <ul id="subject-suggest" role="listbox" hidden></ul>
+      </div>
     </div>
     <div class="tier-control top-tier" role="radiogroup" aria-label="Rehab tier"></div>
     <div id="data-mode" class="data-mode"></div>
@@ -32,6 +44,8 @@
       <button class="sheet-handle" type="button" aria-label="Resize panel"><span></span></button>
       <div id="panel-body" class="panel-body"></div>
     </aside>
+    <aside id="tray" class="tray" aria-label="Selected comps" data-open="false"></aside>
+    <div id="dialog-host"></div>
     <div class="map-note"><span id="data-note"></span> · ZIP boundaries: 2020 US Census ZCTA · <button id="motion-toggle" type="button">Motion: system</button></div>
   </main>
   <script type="module" src="/src/app.ts"></script>

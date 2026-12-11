@@ -6,7 +6,8 @@
    "loaded": true,
    "count": 8,
    "mapped": 8,
-   "driveVerified": 0
+   "driveLinked": 8,
+   "driveVerified": 8
   },
   {
    "id": "atlas",
@@ -14,65 +15,286 @@
    "loaded": true,
    "count": 33,
    "mapped": 33,
-   "driveVerified": 0
+   "driveLinked": 33,
+   "driveVerified": 33
   },
   {
    "id": "usaph",
    "label": "USA Property Hunters",
    "loaded": true,
-   "count": 33,
-   "mapped": 32,
-   "driveVerified": 0
+   "count": 36,
+   "mapped": 35,
+   "driveLinked": 36,
+   "driveVerified": 36
   }
  ],
  "skipped": [],
  "review": {
-  "driveIndexAvailable": false,
-  "driveIndexGeneratedAt": null,
-  "notImported": [
-   {
-    "file": "rg-comp-and-offer-map-index.csv",
-    "source": "usaph",
-    "property": "171 Bellegrove Cir",
-    "city": "Brandon",
-    "zip": "39047",
-    "reason": "Listed on the live site only, not in the comp packet",
-    "statusSite": "Closed",
-    "livePosted": 110000
-   },
-   {
-    "file": "rg-comp-and-offer-map-index.csv",
-    "source": "usaph",
-    "property": "440 W Lane Dr",
-    "city": "Jackson",
-    "zip": "39209",
-    "reason": "Listed on the live site only, not in the comp packet",
-    "statusSite": "Closed",
-    "livePosted": 48000
-   },
-   {
-    "file": "rg-comp-and-offer-map-index.csv",
-    "source": "usaph",
-    "property": "2327 Coronet Pl",
-    "city": "Jackson",
-    "zip": null,
-    "reason": "Listed on the live site only, not in the comp packet",
-    "statusSite": "Closed",
-    "livePosted": 35000
-   }
-  ],
-  "extraDriveFolders": {},
+  "driveVerification": {
+   "checkedAt": "2026-12-11",
+   "method": "Listed every folder named \"pictures\" under each source folder with the signed-in Drive connector (read-only). A link is verified when the workbook pictures-folder ID exists, is named \"pictures\", and its parent is the workbook address folder.",
+   "crawlIndex": false
+  },
   "unmapped": [
    {
     "id": "usaph:1933-alta-vista-blvd-jackson",
     "address": "1933 Alta Vista Blvd",
-    "status": "unresolved"
+    "status": "needs-review"
    }
   ],
-  "driveAmbiguous": []
+  "locationReview": [
+   {
+    "id": "usaph:1656-diane-dr-jackson",
+    "address": "1656 Diane Dr",
+    "reasons": [
+     "Street name differs"
+    ]
+   },
+   {
+    "id": "usaph:5255-queen-eleanor-jackson",
+    "address": "5255 Queen Eleanor",
+    "reasons": [
+     "Street type missing"
+    ]
+   },
+   {
+    "id": "usaph:3772-edwards-ab-jackson",
+    "address": "3772 Edwards A and B",
+    "reasons": [
+     "Street type missing"
+    ]
+   },
+   {
+    "id": "usaph:3959-oaklawn-jackson",
+    "address": "3959 Oaklawn",
+    "reasons": [
+     "Street type missing"
+    ]
+   },
+   {
+    "id": "usaph:1933-alta-vista-blvd-jackson",
+    "address": "1933 Alta Vista Blvd",
+    "reasons": [
+     "Street found, house number not found"
+    ]
+   },
+   {
+    "id": "usaph:2959-sunray-jackson",
+    "address": "2959 Sunray",
+    "reasons": [
+     "Street type missing"
+    ]
+   },
+   {
+    "id": "usaph:3031-oak-forest-jackson",
+    "address": "3031 Oak Forest",
+    "reasons": [
+     "Street type missing"
+    ]
+   },
+   {
+    "id": "usaph:228-winfield-jackson",
+    "address": "228 Winfield",
+    "reasons": [
+     "Street type missing"
+    ]
+   },
+   {
+    "id": "usaph:952-glenwood-jackson",
+    "address": "952 Glenwood",
+    "reasons": [
+     "Street type missing"
+    ]
+   },
+   {
+    "id": "usaph:1027-maria-dr-jackson",
+    "address": "1027 Maria Dr",
+    "reasons": [
+     "ZIP conflict"
+    ]
+   },
+   {
+    "id": "usaph:1540-burton-jackson",
+    "address": "1540 Burton",
+    "reasons": [
+     "Street type missing"
+    ]
+   },
+   {
+    "id": "atlas:208-lakeview-dr-clinton",
+    "address": "208 Lakeview Drive",
+    "reasons": [
+     "Street name differs"
+    ]
+   },
+   {
+    "id": "atlas:101-lakeside-dr-brandon",
+    "address": "101 Lakeside Drive",
+    "reasons": [
+     "ZIP conflict"
+    ]
+   }
+  ],
+  "reconciliation": {
+   "zip-corrected": 1,
+   "site-only": 3,
+   "rg-conflict": 3,
+   "location-review": 13,
+   "price-disagreement": 6,
+   "status-disagreement": 3,
+   "beds-baths-flag": 8,
+   "index-checked": 1
+  }
  },
- "packets": [
-  "rg-comp-and-offer-map-index.csv"
+ "inputs": [
+  "packets/rg-comp-and-offer-map-index.csv",
+  "workbook/atlas.csv",
+  "workbook/usa-property-hunters.csv",
+  "workbook/rg.csv"
  ],
- "builtAt": "2026-12-11"
+ "workbook": {
+  "title": "RG Comp and Offer Map — Updated",
+  "modifiedTime": "2026-12-11T10:54:40.990Z"
+ },
+ "offerZoneReferences": [
+  {
+   "zone": "Woodhaven / Tougaloo edge",
+   "cap": "$105k–$110k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Northwest Jackson",
+   "cap": "$40k–$45k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Presidential Hills",
+   "cap": "$35k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "North Jackson / I-55 west",
+   "cap": "$45k–$50k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Northpointe / Lake Trace edge",
+   "cap": "$95k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "North Jackson / I-55 east",
+   "cap": "$110k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "North Jackson central",
+   "cap": "$42k–$45k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "North Fondren edge",
+   "cap": "$35k–$38k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Eastover",
+   "cap": "Use MLS · $100k lower bound shown",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Queens–Magnolia Terrace",
+   "cap": "Around $32k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "West Jackson north of zoo",
+   "cap": "$25k–$30k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Farish / Central Jackson",
+   "cap": "$25k–$28k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "West Jackson / zoo area",
+   "cap": "$30k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "West Jackson / US 80",
+   "cap": "$25k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Wingfield / Alta Woods",
+   "cap": "$25k–$28k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Woodville Heights",
+   "cap": "$40k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Western Hills / Pecan Acres",
+   "cap": "$55k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Briarcliff / Valley Park edge",
+   "cap": "$25k–$28k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Pearl / north of US 80",
+   "cap": "$120k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Pearl / I-20 north",
+   "cap": "$110k–$115k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Pearl / I-20 south",
+   "cap": "$100k–$105k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Greenfield area",
+   "cap": "$180k–$200k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  },
+  {
+   "zone": "Whitfield southeast",
+   "cap": "$165k",
+   "status": "Reference / not approved",
+   "basis": "Original screenshot; geographic boundary and current pricing need review."
+  }
+ ],
+ "dataAsOf": "2026-12-11"
 }
