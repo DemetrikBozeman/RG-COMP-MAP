@@ -92,13 +92,22 @@ const DESKTOP = { width: 1440, height: 900 };
   // ---------------------------------------------------------------- Acq: /map?view=offers
   {
     const s = await session('acq', { video: true });
-    const { page, shot, idle } = s;
+    const { page, shot, idle, rendered } = s;
     await s.signIn('/map?view=offers');
     check('acq: Offer Map tab active', await page.getAttribute('#tab-offers', 'aria-selected') === 'true');
     await shot('offer-map');
     const zones = await page.evaluate(() => fetch('/api/data/zones.json').then((r) => r.json()));
     const t = await s.top();
-    const xy = await page.evaluate(([lbl, t]) => { const p = window.__map.project(lbl); return { x: p.x, y: p.y + t + 18 }; }, [zones['39213'].label, t]);
+    // A point inside the zone that is not on a comp pin (pins sit on top and open their own drawer).
+    const xy = await page.evaluate(([lbl, t]) => {
+      const m = window.__map; const p = m.project(lbl);
+      for (const [dx, dy] of [[0, 18], [0, 30], [24, 18], [-24, 18], [0, -24], [30, 30], [-30, 30]]) {
+        const q = [p.x + dx, p.y + dy];
+        const box = [[q[0] - 12, q[1] - 12], [q[0] + 12, q[1] + 12]];
+        if (!m.queryRenderedFeatures(box, { layers: ['comps-dots'] }).length && m.queryRenderedFeatures(q, { layers: ['zones-fill'] }).some((f) => f.properties.zip === '39213')) return { x: q[0], y: q[1] + t };
+      }
+      return { x: p.x, y: p.y + t + 18 };
+    }, [zones['39213'].label, t]);
     await page.mouse.move(xy.x, xy.y, { steps: 20 });
     await page.waitForSelector('#zone-tip:not([hidden])'); await page.waitForTimeout(300);
     await shot('zone-hover');
@@ -124,6 +133,65 @@ const DESKTOP = { width: 1440, height: 900 };
     await page.waitForFunction(() => document.body.classList.contains('ready')); await idle(1200);
     await shot('deeplink-zip-tier');
     check('acq: zip+tier deep link opens zone', (await page.textContent('.panel-head h2')).includes('West Jackson') && (await page.getAttribute('.top-tier [data-tier="light"]', 'aria-checked')) === 'true');
+    // ---- Comp layer: Atlas, USA Property Hunters, RG closings with source filters.
+    await page.goto(BASE + '/map?view=offers');
+    await page.waitForFunction(() => document.body.classList.contains('ready')); await idle(1200);
+    const legendCounts = await page.$$eval('.legend-item[data-comp-source]', (b) => Object.fromEntries(b.map((x) => [x.dataset.compSource, Number(x.querySelector('.count').textContent)])));
+    check('acq: legend counts Atlas 33 / USAPH 33 / RG 8', legendCounts.atlas === 33 && legendCounts.usaph === 33 && legendCounts.rg === 8, JSON.stringify(legendCounts));
+    const onMap = () => page.evaluate(() => window.__map.getSource('comps').serialize().data.features.reduce((m, f) => (m[f.properties.source] = (m[f.properties.source] || 0) + 1, m), {}));
+    const all = await onMap();
+    check('acq: comp pins Atlas 33 / USAPH 32 (+1 unmapped) / RG 8', all.atlas === 33 && all.usaph === 32 && all.rg === 8, JSON.stringify(all));
+    await shot('comps-all-sources');
+    await page.click('.legend-item[data-comp-source="atlas"]'); await page.waitForTimeout(500);
+    const noAtlas = await onMap();
+    check('acq: Atlas filter hides Atlas pins only', !noAtlas.atlas && noAtlas.usaph === 32 && noAtlas.rg === 8 && new URL(page.url()).searchParams.get('sources') === 'usaph,rg', JSON.stringify(noAtlas) + ' ' + page.url());
+    await shot('comps-atlas-hidden');
+    await page.click('.legend-item[data-comp-source="usaph"]'); await page.waitForTimeout(400);
+    const rgOnly = await onMap();
+    check('acq: USAPH filter hides USAPH pins', !rgOnly.atlas && !rgOnly.usaph && rgOnly.rg === 8, JSON.stringify(rgOnly));
+    await page.reload(); await page.waitForFunction(() => document.body.classList.contains('ready')); await idle(800);
+    check('acq: source filter survives reload (URL)', JSON.stringify(await onMap()) === JSON.stringify(rgOnly));
+    await page.click('.legend-item[data-comp-source="atlas"]'); await page.click('.legend-item[data-comp-source="usaph"]'); await page.waitForTimeout(400);
+    check('acq: filters back on', JSON.stringify(await onMap()) === JSON.stringify(all));
+    // Drive links: the private links file says what each drawer should open.
+    const links = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'records', 'drive-links.json'), 'utf8'));
+    await page.context().route('https://drive.google.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>drive stub</title>' }));
+    const openDrive = async (src, linkId) => {
+      const want = links.links[linkId];
+      const btn = await page.$(`a[data-drive-source="${src}"]`);
+      if (!links.indexAvailable) { check(`acq: ${src} shows no Drive button until verified`, !btn && (await page.textContent('.drive')).includes('awaiting Drive verification')); return; }
+      if (want.status !== 'verified') { check(`acq: ${src} ${linkId} unverified → no button`, !btn, want.status); return; }
+      const [popup] = await Promise.all([page.context().waitForEvent('page'), btn.click()]);
+      await popup.waitForLoadState().catch(() => {});
+      check(`acq: ${src} button opens its pictures folder`, popup.url() === want.picturesUrl && !/^https:\/\/drive\.google\.com\/drive\/folders\/(${Object.values(links.sourceFolders).map((x) => x.folderId).join('|')})$/.test(popup.url()), `${linkId} → ${popup.url()}`);
+      await popup.close();
+    };
+    // Atlas: click a pin on the map.
+    await page.evaluate(() => window.__map.jumpTo({ center: [-90.138312, 32.254973], zoom: 15 })); await idle(600);
+    const pin = (await rendered('comps-dots')).find((f) => f.props.id === 'atlas:1910-deborah-st-pearl');
+    await page.mouse.move(pin.x, pin.y, { steps: 10 }); await page.mouse.click(pin.x, pin.y);
+    await page.waitForSelector('.drive'); await idle(500);
+    await shot('atlas-comp-drawer');
+    const atlasText = await page.textContent('#panel');
+    check('acq: Atlas drawer shows advertised price, unverified closing, condition notes, listing link', atlasText.includes('Atlas website display price') && atlasText.includes('Not verified') && atlasText.includes('HVAC') && !!(await page.$('a[href*="buywithatlas.com"]')), '');
+    check('acq: comp deep link in URL', new URL(page.url()).searchParams.get('comp') === 'atlas:1910-deborah-st-pearl', page.url());
+    await openDrive('atlas', 'atlas:1910-deborah-st-pearl');
+    // USA Property Hunters: through search, including the record with no pin.
+    await page.click('#search'); await page.keyboard.type('1933 Alta Vista', { delay: 30 });
+    await page.waitForSelector('#suggest:not([hidden])');
+    check('acq: unmapped record is searchable', (await page.textContent('#suggest')).includes('not on map'), await page.textContent('#suggest'));
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    await page.waitForSelector('.drive'); await idle(400);
+    await shot('usaph-unmapped-drawer');
+    check('acq: unmapped drawer explains no pin', (await page.textContent('#panel')).includes('Not on the map'));
+    await openDrive('usaph', 'usaph:1933-alta-vista-blvd-jackson');
+    // RG closing: deal drawer with an empty pictures folder.
+    await page.goto(BASE + '/map?view=deals&deal=RG-001');
+    await page.waitForFunction(() => document.body.classList.contains('ready')); await idle(1000);
+    await shot('rg-deal-drawer-pictures');
+    const rgLink = links.links['rg:3875 Slayton Ave'];
+    if (links.indexAvailable && rgLink?.status === 'verified' && rgLink.empty) check('acq: empty RG folder says No photos uploaded', (await page.textContent('.drive')).includes('No photos uploaded'));
+    await openDrive('rg', 'rg:3875 Slayton Ave');
     // Demo mode keeps the sample data.
     await page.goto(BASE + '/map?view=deals&demo=1');
     await page.waitForFunction(() => document.body.classList.contains('ready')); await idle(1200);

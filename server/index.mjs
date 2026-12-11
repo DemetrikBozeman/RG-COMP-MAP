@@ -42,7 +42,7 @@ const LIVE_FILES = new Set(['zones.json', 'deals.json', 'comps.json', 'sources.j
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.geojson': 'application/geo+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 const CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://tiles.openfreemap.org", "font-src 'self'",
+  "img-src 'self' data: blob: https://tiles.openfreemap.org https://static.wixstatic.com", "font-src 'self'",
   "connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io", "worker-src blob:", "child-src blob:",
   "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'",
 ].join('; ');

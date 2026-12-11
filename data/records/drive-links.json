@@ -1,0 +1,465 @@
+{
+ "indexAvailable": false,
+ "indexGeneratedAt": null,
+ "sourceFolders": {
+  "atlas": {
+   "label": "Atlas",
+   "folderId": "1flxyvDvWNecU927sjxvqUAAuObgMpOIt"
+  },
+  "usaph": {
+   "label": "USA Property Hunters",
+   "folderId": "150IMrbKjZ5sfsw661x6CDkyEzWWDYHyW"
+  },
+  "rg": {
+   "label": "RG",
+   "folderId": "1k3UOFZvitlERVWmQDdx1ffg2YHpyb0XU"
+  }
+ },
+ "links": {
+  "usaph:1020-1022-voorhees-ave-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1auoH_wmOap1vORr02Ixw90k61ev7uj1s",
+   "candidateAddressFolderId": "1vkeLH6tftH7KuWwklnmoojZb4dUuXg7B"
+  },
+  "usaph:1656-diane-dr-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1oqcFjqR_RaHRoev0kJMhm9i1KmdAQMuH",
+   "candidateAddressFolderId": "15VdUji1iMJ8v3xSr8_z8XZwTPmdJhl9e"
+  },
+  "usaph:191-treehaven-dr-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1_dkQWiewECrzFeJ576fpmcOURoO3cerS",
+   "candidateAddressFolderId": "1a42fHQljr3SmHS40Wtti0fmBO0L7YrJ9"
+  },
+  "usaph:1059-claiborne-ave-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1jK2RJzrKRu7Bvj2tYqWsfUAPBCJbbbN1",
+   "candidateAddressFolderId": "1ushZHjNrM7k4F93TJSuzXLi7dD2zP9lg"
+  },
+  "usaph:1327-dorgan-st-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1EMPvHjYtCmZlAnnkIlVrwoTi-7veH7dk",
+   "candidateAddressFolderId": "1NlAeycD8_15os56qViO4P36l-ur3xRWS"
+  },
+  "usaph:3177-adrienne-dr-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1aevITwETws2DJ2KZ_UAZBJQGXuw7Z4fY",
+   "candidateAddressFolderId": "1tuTXMfo_I6HKMLzlEBVbyUBXZPOvjCup"
+  },
+  "usaph:5255-queen-eleanor-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "10qwW5tyU5m0jcEdnCbXRDtDJ3eTjwBfc",
+   "candidateAddressFolderId": "1pqgMtKktwVewKbwkh5svTDzqlP_s9EGd"
+  },
+  "usaph:4221-oakhill-dr-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1FPikZNKUfHL0spelTVdnkaNWXSTlISeZ",
+   "candidateAddressFolderId": "1lzgYV-4C8nCUeAtoexkefUm_qqVo40UT"
+  },
+  "usaph:4247-oakhill-dr-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1OH24fbYVWILPnZD85d5mbySQRFg81iM6",
+   "candidateAddressFolderId": "1LjFrwXNP4wfrWi2EUQeuAfLR8YbarVRF"
+  },
+  "usaph:4147-el-paso-st-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1WjyiOBR6IpP2dHUSRUdEj39oOXWBCQZJ",
+   "candidateAddressFolderId": "111ONdXUT7CkVp19rsrVVI9ttT2Cx2-zX"
+  },
+  "usaph:3772-edwards-ab-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1MQ22lHo3M72AeceB1A_2H48Ph3R3-rIv",
+   "candidateAddressFolderId": "1VA5zZuEfOHqY-DtwdbaNEQXP7UWhHI3U"
+  },
+  "usaph:1504-apple-st-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1kj5qVA1LHbMqqU8dDp94mAKesYq1D8yo",
+   "candidateAddressFolderId": "1R5ozUKvebeSm0NVBJMF16ebUia6lPF-I"
+  },
+  "usaph:2401-coronet-pl-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1y-V4BiQMcMflqy_RwXh-nhAJsap60nbV",
+   "candidateAddressFolderId": "1TNMbh04lWb5WzKiiUMC0ctz3Zr7VVLDS"
+  },
+  "usaph:1243-pittsburg-st-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1HviT5HA3aUEaTEUI6YWgftAHV0ZCYje8",
+   "candidateAddressFolderId": "1L67OkJYsRFLgDgrDkdc8WTD5X8EVZhey"
+  },
+  "usaph:4211-oak-hill-dr-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1l2XDMYGYCCNRxmGj39RMIf0PdG3QFsuV",
+   "candidateAddressFolderId": "1ZmvkrxRFSEi_8qpfbkMTb_EbPCx4ktcg"
+  },
+  "usaph:3959-oaklawn-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1-wJTk5nqVVf5Y-LQhQoB0ZRSEoLeILtw",
+   "candidateAddressFolderId": "1cY17U-Bezom4mE3k0S3eRYnPogg5HJnS"
+  },
+  "usaph:242-cherry-hill-dr-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1eoOz5bmW5_xtxMry2pyqHfenBmACaP3_",
+   "candidateAddressFolderId": "1yzLeUW66kh4kJVuisZ2mGp6e6MMNrT3X"
+  },
+  "usaph:2910-clinton-ave-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1OoOplzZ0sJDEscqCxi4fwxwuE0mpyplM",
+   "candidateAddressFolderId": "1RESrg1OesCLuidxM2tKoz3Wm01w1SMfI"
+  },
+  "usaph:122-iris-ave-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1Xiu32YAhYLV7TUSQ2S5BFjOfrVAz6BfN",
+   "candidateAddressFolderId": "1-2BmzzMXslch82U_30Di5QlaXyVhsTU1"
+  },
+  "usaph:4140-el-paso-st-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1CFCM83_lOmRZtKXyU5N5Cn6U4CL2TLsy",
+   "candidateAddressFolderId": "1LiYzgstc41GYaV0Fi4qHErHrTBzPrmWO"
+  },
+  "usaph:1933-alta-vista-blvd-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1zEcnxIBK3MNKQJMviKRKbiDJAmNXnoOB",
+   "candidateAddressFolderId": "1ock8_2chXmEm5GG-n2X1xS1o0aAWqkAM"
+  },
+  "usaph:411-savanna-st-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1tlN8zgtE2ahxC4K7qyLAxdXkqL87eDQN",
+   "candidateAddressFolderId": "1Ik5enRIhdcThyT9q6Af7fhF6DAhrnkpL"
+  },
+  "usaph:5850-deer-trl-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "17BzXW0CcMoqwVy0wmjXPzaMmMdupkWrB",
+   "candidateAddressFolderId": "19lWWgU7MmO_4tN6LHk-U3LlbsENIGwR4"
+  },
+  "usaph:2959-sunray-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1ohyz1jDHXgl1eMs-1l8Yx0q_vnWhTXmz",
+   "candidateAddressFolderId": "1VEreLZAZOhGlH9LkK3GTlHwhRm2aCy3g"
+  },
+  "usaph:3031-oak-forest-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1SRJudhWEfV6AlOvVf8wVUSuA65G0RMwx",
+   "candidateAddressFolderId": "1XUZyCbDn2XcgbSQANlsd0grZ27BBgLq0"
+  },
+  "usaph:230-savanna-st-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "16gYm6D4_W4knbuzuYZjXwcw1y3qtcdnL",
+   "candidateAddressFolderId": "1a6LEU5xdTJxhP8AEYt2lwEjeKKjMaW0U"
+  },
+  "usaph:228-winfield-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1sYWnyq8yEzn2qoU8IYiz9GT1KeI5GSWR",
+   "candidateAddressFolderId": "1FRMbNb48sv1pv1A8-xXdBwgDkNxkCBNn"
+  },
+  "usaph:952-glenwood-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1W3gieppTIL_6yTbSgW--8JlmodYPxYUl",
+   "candidateAddressFolderId": "1JPL3Wcmbt08W7YBkH4IErbg3d0O8ldaY"
+  },
+  "usaph:618-robinhood-rd-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1W94qxlYlfqZ9FAJVz_W4_McoRik6O3yC",
+   "candidateAddressFolderId": "15rwBCK6Qfqh-HpDYLz8FHsEqwcd4c6Tx"
+  },
+  "usaph:637-briarcliff-cir-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "12ZVDy7KKTTLn-vI7RQXAFTbpDvZbCmRh",
+   "candidateAddressFolderId": "17mme11ITTsCYhc91DDzql4JuTL0g5Pjb"
+  },
+  "usaph:1027-maria-dr-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1-WpHZxnZWsk4W8tlkhHPYJZWqQrTA4a1",
+   "candidateAddressFolderId": "1ckx_nCLgb6UhYGJFMb3IOl30dJQKza2U"
+  },
+  "usaph:1540-burton-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "1Z0V3OoN3lnm2tDNLUtHPYG7kcCFGZ0G3",
+   "candidateAddressFolderId": "1m3ETClizHkG43lbzu2HrQSTERQjFYXFe"
+  },
+  "usaph:715-kirkley-dr-jackson": {
+   "status": "unverified",
+   "source": "usaph",
+   "candidatePicturesFolderId": "151KHDL2y-zrE8sqdMAIictjwjNWx7YrT",
+   "candidateAddressFolderId": "1dYoh5saJ4a-nmEKMpQbsQhJAolvqLo-z"
+  },
+  "atlas:1910-deborah-st-pearl": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1uYz-QbehIqNr8uIBFW9IBpOo_amh2mi6",
+   "candidateAddressFolderId": "1AESlz0cRWeUPnFKOKOlpaAv4pT-1MaV3"
+  },
+  "atlas:1248-richland-ave-pearl": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1rBQbH0mS-BBK3OM85KXvwGFyigaSuXhK",
+   "candidateAddressFolderId": "1pa6RRWxb8jjrMx1n5SMtznkjNqxrF3aj"
+  },
+  "atlas:421-riverbend-dr-byram": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1KptUdIRqBVDobBg0F5eJPz-GQctWu310",
+   "candidateAddressFolderId": "1yibEx5tRkNrivfcuUBq99338vet5uKSJ"
+  },
+  "atlas:157-william-mckinley-cir-jackson": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1Gg_DSNoCXOB2htBiCtVKzwuKpM6Ryaif",
+   "candidateAddressFolderId": "1GSJCS0uXalaWCZNQal7zmAFOLtYxDL4n"
+  },
+  "atlas:111-maxine-dr-pearl": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1h6oa6oje6rLVEbcIfOufE5FpvdkoRdLk",
+   "candidateAddressFolderId": "149XSY5CwgW49X6pfqPtnM-bUGyVYbRED"
+  },
+  "atlas:689-ralde-cir-ridgeland": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "171V2gbG3ozmLpUEqnNfOmzQDVMYVmge8",
+   "candidateAddressFolderId": "12ldAdJjsUr8VY4PgmVo9iS-Ae-YEZDNi"
+  },
+  "atlas:1225-deeb-st-pearl": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1Oxov_l5F9R8M9OhV3zU_Y71yrbyq-rEV",
+   "candidateAddressFolderId": "195ku5OOPSGnfbosY4B64ugg6Owk64Gx3"
+  },
+  "atlas:4026-coker-rd-madison": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1qlkCWidy_ruaUdy8QfszouvWKyqSn8xG",
+   "candidateAddressFolderId": "16Fvddz54D_50cNjnTD03KummNZD9dLGS"
+  },
+  "atlas:104-tolleson-cv-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1nwcmRglWUDjDMZXypu0qxz4HycT1rYrv",
+   "candidateAddressFolderId": "1wjfuqL7AIUjj7l81YYysFNIvaeJeBdud"
+  },
+  "atlas:208-lakeview-dr-clinton": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "18ETdtG8ig9F4sC204hBtddpwV1rBwD4t",
+   "candidateAddressFolderId": "1nXWXnYLEZNfvgL-ewC8V5652KrApgutD"
+  },
+  "atlas:313-magnolia-rd-clinton": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1-P9g6CuTpJi4RxAnlT0a3b7VxjOQ-8cr",
+   "candidateAddressFolderId": "12iGLdChHq_Ct2nWUJA6WLcQJaJ-mdxRg"
+  },
+  "atlas:304-mallory-dr-byram": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1EG1_bw75yLqPYAVIkZiPhbDJu1rDspEE",
+   "candidateAddressFolderId": "1g0PCuMhXHH7ErBjSJcvpRSP6nDBnszYt"
+  },
+  "atlas:725-nakoma-dr-jackson": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1uLY3WyejBJ1qqMVBDuGpJQW_yOiprw3t",
+   "candidateAddressFolderId": "1r_csEsxr4tgam2d3cW0QN7S3WExeprFD"
+  },
+  "atlas:101-lakeside-dr-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1ZJAAU2rBweUI4N_jiFNfj8JbD1yYfzVF",
+   "candidateAddressFolderId": "1uMlUBw1pUt9Oz9qGnLrTlr4hDygnwMoN"
+  },
+  "atlas:1011-brashears-pt-ridgeland": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1vVuI6uxZNLPDT3qFBjbx6PE3Q4Eb3deL",
+   "candidateAddressFolderId": "1gkE2TZ30FnYEz2ejaqdOHF0LjMfNnp2X"
+  },
+  "atlas:102-cedar-brook-dr-pearl": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1-hFrkOq1WY0gSJY1s24K7-2QF5BLNAdn",
+   "candidateAddressFolderId": "19ec42IBrVrRcHzbc7qVYox1wvh5sb9qf"
+  },
+  "atlas:103-camelia-pl-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1x5Ivw2PSM74Aw-yNxTk-5LTFCkd1xiln",
+   "candidateAddressFolderId": "1BkLcsAHQB3mdfx7RT9D6tgLlsMCURSzX"
+  },
+  "atlas:104-gayden-st-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1IxDc_DVPso1s75kxPJSDirLmQV8jqjjp",
+   "candidateAddressFolderId": "1_oWI79gp0mX8xCk94UUlZfhU83bnoRPM"
+  },
+  "atlas:1043-windrose-dr-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1woPiJ3_7KlSnkTrn8Jy4v5yoCDDLZUyB",
+   "candidateAddressFolderId": "1OCFOtxsDqbp9N0H96WPDZgsVFQ9nRFdn"
+  },
+  "atlas:105-gayden-st-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1Y5AAXOvnumpPAC9JKNFjO8eki6oD70o-",
+   "candidateAddressFolderId": "1wN6qZiNG4xBa1kcsLvdm1yjrqPU_y5Lh"
+  },
+  "atlas:101-sara-fox-dr-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1OF6Ctjc3rPk0jd7bpXLY51sSMXlmB_pr",
+   "candidateAddressFolderId": "1lAYINdwxiE4vZ2B2qaDFkltwVkKVCCGF"
+  },
+  "atlas:1018-thompson-rd-clinton": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1M3QnioKTw7c_5uR4lOGOpXbh0Jv1Ooc7",
+   "candidateAddressFolderId": "18Zu67Lzjg0hbVxhE4FHrDQOLWFs8jzqN"
+  },
+  "atlas:102-cherry-bark-way-pearl": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1bdfFgGlXvaJuhO1SC43a9U8zRXxpxmlx",
+   "candidateAddressFolderId": "1gFs3nCv0oIIZUnCD_obgiO6MoxOf3Mlx"
+  },
+  "atlas:103-caribbean-cv-clinton": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1-tVcWZTzEwrrZvR1_4OGZKpKhr_3Rd51",
+   "candidateAddressFolderId": "1WwsbiCFPoXd4f8oOOY4TDRZDSGiZNvby"
+  },
+  "atlas:104-stevens-dr-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1l9XcAwUKzx3qGIOR3ZZCyZ7Dg8d5_N18",
+   "candidateAddressFolderId": "1SvXcMTPRBKzLkWO6WMvGYJ1UwEMm_Icz"
+  },
+  "atlas:105-addison-way-canton": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1tuRaJ3qh7HIPRXy4D23_k_bdX9ud_4V1",
+   "candidateAddressFolderId": "1CAnpbAM-F1WxsmUBHxRsteyA9Z5F4jxd"
+  },
+  "atlas:105-heron-ct-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1G-n-fzOQxR2GgRfpvTUrz4UlEZYJeRN5",
+   "candidateAddressFolderId": "1VOtb5fjL9PS_wlcZfG_Q3HyhTfauDyra"
+  },
+  "atlas:101-w-dewey-camp-dr-florence": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "15aWYKW8z1pmrKIefxgbnse1zBHUl8Eec",
+   "candidateAddressFolderId": "1aYpw8Qpncu12i_LVVb0MKGV3rgXJEgDT"
+  },
+  "atlas:102-avery-forest-canton": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "11sbvDNNWp9lb1t8lnRocZ0yWus4tHzA8",
+   "candidateAddressFolderId": "1qETpNo74tN3pT4TtYW1DTb26stB0Hc-l"
+  },
+  "atlas:1021-college-south-cv-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "14-yFhuvW8etL0h6R2ah6PhA_DhDgcwSV",
+   "candidateAddressFolderId": "1UpotHHdomLCXCn6XMqWKXuGaNHIL7nkq"
+  },
+  "atlas:1037-windrose-dr-brandon": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1vZlOCT9O6cbnKblQmQfHVsOuwPVe5zzs",
+   "candidateAddressFolderId": "1ACyP-E4TR5ThMJ6ofC6X9fNyJqJz7PzT"
+  },
+  "atlas:104-willow-ct-madison": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1yAErw6vHe-kKf4KHBnzUJQSo4Yl0erT1",
+   "candidateAddressFolderId": "1X1R2aXsek8cd2SpNYFLZQm4gKU9qmvPj"
+  },
+  "atlas:105-carrie-dr-clinton": {
+   "status": "unverified",
+   "source": "atlas",
+   "candidatePicturesFolderId": "1Z5FqHd1iJeEYYlkJ8JN29DEwIHCI-n1Q",
+   "candidateAddressFolderId": "1ujJ7G_d-wW3-oqKkbZw2nOCXmxs-9U9M"
+  },
+  "rg:3875 Slayton Ave": {
+   "status": "unverified",
+   "source": "rg",
+   "candidatePicturesFolderId": "1Laq_EyDRtLoYRIQFh5P5zPHGHNe9oetD",
+   "candidateAddressFolderId": "1vacesuSfl1vsjXw9tSNIKcF9akWCvwDU"
+  },
+  "rg:3534 Mosley Ave": {
+   "status": "unverified",
+   "source": "rg",
+   "candidatePicturesFolderId": "1fFu4g2lpHvE7FFncuhMoBNUZUa49O6MF",
+   "candidateAddressFolderId": "1eGZUOXavB2qTgxIY0p0mEiSZqEYkxy_M"
+  },
+  "rg:220-22 Eastview St": {
+   "status": "unverified",
+   "source": "rg",
+   "candidatePicturesFolderId": "11__2Keb026DllnM213QxYQgEPR-6mUqN",
+   "candidateAddressFolderId": "1q85-iFDHBMOtjZ2j6zvGOYUjpLNbupfj"
+  },
+  "rg:103 Hemlock Rd": {
+   "status": "unverified",
+   "source": "rg",
+   "candidatePicturesFolderId": "1K7vKpc7FeDerHLRoA57fr6k8BCStAZfc",
+   "candidateAddressFolderId": "1p6E4_VVJ-_UoENEqcH_Am9BtYj8Im2Q5"
+  },
+  "rg:3612 N Wabash St": {
+   "status": "unverified",
+   "source": "rg",
+   "candidatePicturesFolderId": "1FVF2EzahO4Cj-7hJOFdxxwcVTMgFyKJD",
+   "candidateAddressFolderId": "1wrGblJz3Z6vcWmhinq-ZKovY745YBn9F"
+  },
+  "rg:5611 Queen Mary Lane": {
+   "status": "unverified",
+   "source": "rg",
+   "candidatePicturesFolderId": "1wlWAaZoonqUG7HVDkJtnfzGuztU4o_2M",
+   "candidateAddressFolderId": "10jkMStgMvnve20Y_B-uafLqoJLVe0wUQ"
+  },
+  "rg:1731 Maria Dr": {
+   "status": "unverified",
+   "source": "rg",
+   "candidatePicturesFolderId": "1ivrL_ywj70J3zyIJBdA-QpvkLI5vjP-H",
+   "candidateAddressFolderId": "1oD6U3eTN1CsBL1c6lsiKYOZ5IMwVYOGL"
+  },
+  "rg:1080 Maria Dr": {
+   "status": "unverified",
+   "source": "rg",
+   "candidatePicturesFolderId": "1lQlgUVVEHWLtmRIzfF-5yCw19sYaiFX2",
+   "candidateAddressFolderId": "14MRmhCZmrorXCnVSCOu5Br48Swm_Rdm4"
+  }
+ },
+ "extras": {}
+}

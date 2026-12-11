@@ -2,6 +2,7 @@
  {
   "id": "RG-001",
   "source": "rg",
+  "sourceKey": "3875 slayton ave|jackson",
   "zip": "39213",
   "zone": "North / NW Jackson",
   "address": "3875 Slayton Ave",
@@ -30,11 +31,22 @@
   "photoSeed": 3621313826,
   "photoCount": 4,
   "public": false,
-  "notes": []
+  "notes": [
+   "Comp packet p.12 lists seller agreement $16,000; deal sheet $14,000."
+  ],
+  "observations": 1,
+  "drive": [
+   {
+    "source": "rg",
+    "label": "RG",
+    "status": "unverified"
+   }
+  ]
  },
  {
   "id": "RG-002",
   "source": "rg",
+  "sourceKey": "3534 mosley ave|jackson",
   "zip": "39213",
   "zone": "North / NW Jackson",
   "address": "3534 Mosley Ave",
@@ -63,11 +75,20 @@
   "photoSeed": 438351945,
   "photoCount": 4,
   "public": false,
-  "notes": []
+  "notes": [],
+  "observations": 1,
+  "drive": [
+   {
+    "source": "rg",
+    "label": "RG",
+    "status": "unverified"
+   }
+  ]
  },
  {
   "id": "RG-003",
   "source": "rg",
+  "sourceKey": "220-22 eastview st|jackson",
   "zip": "39209",
   "zone": "West Jackson",
   "address": "220-22 Eastview St",
@@ -97,12 +118,22 @@
   "photoCount": 4,
   "public": false,
   "notes": [
-   "Deal sheet lists 2/1 each unit. Assignment fee agreement on file: $9000 (matches dispo minus agreement)."
+   "Deal sheet lists 2/1 each unit. Assignment fee agreement on file: $9000 (matches dispo minus agreement).",
+   "Comp packet p.12 lists 2/1 each bed/bath; deal sheet 4/2."
+  ],
+  "observations": 1,
+  "drive": [
+   {
+    "source": "rg",
+    "label": "RG",
+    "status": "unverified"
+   }
   ]
  },
  {
   "id": "RG-004",
   "source": "rg",
+  "sourceKey": "103 hemlock rd|brandon",
   "zip": "39042",
   "zone": "Brandon",
   "address": "103 Hemlock Rd",
@@ -131,11 +162,20 @@
   "photoSeed": 3848736626,
   "photoCount": 4,
   "public": false,
-  "notes": []
+  "notes": [],
+  "observations": 1,
+  "drive": [
+   {
+    "source": "rg",
+    "label": "RG",
+    "status": "unverified"
+   }
+  ]
  },
  {
   "id": "RG-005",
   "source": "rg",
+  "sourceKey": "3612 n wabash st|jackson",
   "zip": "39213",
   "zone": "North / NW Jackson",
   "address": "3612 N Wabash St",
@@ -164,11 +204,20 @@
   "photoSeed": 888238780,
   "photoCount": 4,
   "public": false,
-  "notes": []
+  "notes": [],
+  "observations": 1,
+  "drive": [
+   {
+    "source": "rg",
+    "label": "RG",
+    "status": "unverified"
+   }
+  ]
  },
  {
   "id": "RG-006",
   "source": "rg",
+  "sourceKey": "5611 queen mary ln|jackson",
   "zip": "39209",
   "zone": "West Jackson",
   "address": "5611 Queen Mary Lane",
@@ -197,11 +246,20 @@
   "photoSeed": 2360158857,
   "photoCount": 4,
   "public": false,
-  "notes": []
+  "notes": [],
+  "observations": 1,
+  "drive": [
+   {
+    "source": "rg",
+    "label": "RG",
+    "status": "unverified"
+   }
+  ]
  },
  {
   "id": "RG-007",
   "source": "rg",
+  "sourceKey": "1731 maria dr|jackson",
   "zip": "39204",
   "zone": "South Jackson",
   "address": "1731 Maria Dr",
@@ -232,12 +290,23 @@
   "public": false,
   "notes": [
    "ZIP check: the source lists 39212, but the Census geocoder places 1731 MARIA DR in ZIP 39204. Mapped in 39204.",
-   "Purchase contract shows ZIP 39204 and $12500; deal sheet shows 39212 and $12000. Verify."
+   "Purchase contract shows ZIP 39204 and $12500; deal sheet shows 39212 and $12000. Verify.",
+   "Comp packet p.12: reported contract amount $12,500 pending reconciliation.",
+   "Comp packet p.12 review note: Deal sheet ZIP 39212. Map-agent lookup reported 39204; verify independently. Map agent reported contract amount $12,500 versus deal-sheet $12,000; verify contract and final closing statement."
+  ],
+  "observations": 1,
+  "drive": [
+   {
+    "source": "rg",
+    "label": "RG",
+    "status": "unverified"
+   }
   ]
  },
  {
   "id": "RG-008",
   "source": "rg",
+  "sourceKey": "1080 maria dr|jackson",
   "zip": "39204",
   "zone": "South Jackson",
   "address": "1080 Maria Dr",
@@ -267,7 +336,16 @@
   "photoCount": 4,
   "public": false,
   "notes": [
-   "ZIP check: the source lists 39212, but the Census geocoder places 1080 MARIA DR in ZIP 39204. Mapped in 39204."
+   "ZIP check: the source lists 39212, but the Census geocoder places 1080 MARIA DR in ZIP 39204. Mapped in 39204.",
+   "Comp packet p.12 review note: Deal sheet ZIP 39212. Map-agent lookup reported 39204; verify independently."
+  ],
+  "observations": 1,
+  "drive": [
+   {
+    "source": "rg",
+    "label": "RG",
+    "status": "unverified"
+   }
   ]
  }
 ]

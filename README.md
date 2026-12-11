@@ -25,6 +25,8 @@ Optional parameters, which the page keeps in sync as you click:
 | `tier` | `light`, `medium`, `heavy` (offers) | `view=offers&zip=39213&tier=light` |
 | `status` | comma list of `offer_made`, `under_contract`, `marketing`, `assigned`, `closed` | `view=deals&status=closed,assigned` |
 | `deal` | a record id (deals) | `view=deals&deal=RG-003` |
+| `comp` | a comp record id (offers) | `view=offers&comp=atlas:1910-deborah-st-pearl` |
+| `sources` | comma list of `atlas`, `usaph`, `rg`: comp sources shown (offers) | `view=offers&sources=atlas` |
 | `demo` | `1` = sample data instead of live records | `view=deals&demo=1` |
 
 A link opened without a session goes to `/login?next=…` and comes back to the same view after sign-in.
@@ -59,13 +61,24 @@ RG_MAPS_SECRET=$(openssl rand -hex 32) npm run serve   # build + serve on :8080
 
 ## Data: live vs demo
 
-**Live (default).** Records come from `data/records/*.csv`. These hold property-level columns only, with no seller names or contact details. `npm run geocode` geocodes them with the US Census geocoder into `geocode-cache.json`, and `npm run data` writes `data/live/`. The server returns those files only to signed-in users.
+**Live (default).** Records come from `data/records/`. These hold property-level columns only, with no seller names or contact details. `npm run geocode` geocodes them with the US Census geocoder into `geocode-cache.json`. `npm run data` matches Drive pictures folders and writes `data/live/`. The server returns those files only to signed-in users. The header mapping, matching key and Drive workflow are in `data/records/README.md`.
 
 | Source | File | Status |
 |---|---|---|
-| RG closings (Deal sheet) | `data/records/rg-closings.csv` | **8 loaded** |
-| Atlas | `data/records/atlas.csv` | awaiting export (columns in `data/records/README.md`) |
-| USA Property Hunters | `data/records/usa-property-hunters.csv` | awaiting export |
+| RG closings (Deal sheet) | `data/records/rg-closings.csv` | **8 loaded**. The comp-packet rows for them are attached as observations; disagreements are shown as flags. |
+| Atlas | `data/records/packets/rg-comp-and-offer-map-index.csv` | **33 loaded** (33 pinned) |
+| USA Property Hunters | same file | **33 loaded** (32 pinned, 1 unresolved). 3 site-only rows are not imported. |
+
+In the Offer Map, every comp is a pin coloured by source: Atlas blue, USA Property Hunters amber, RG closings pink. The legend toggles each source. Clicking a pin opens its drawer with the following:
+
+- the advertised price and its basis, kept apart from the verified closing price (a Sold badge is not one)
+- packet and live status
+- in-place and projected rent
+- facts, condition notes and the listing link
+- review flags
+- the **Open pictures in Drive** button, shown only for a verified Drive match
+
+Records without a pin stay searchable. Atlas and USA Property Hunters comps have no rehab tier, so they are listed as market comps in each zone and are not counted in the offer band.
 
 Each record is mapped in the ZIP polygon its geocoded point falls in. If that ZIP differs from the source ZIP, a **data flag** appears in the drawer. Notes in the CSV also show as flags:
 
@@ -86,7 +99,7 @@ Every band carries `bandStatus` in `data/pricing.json`, and all are `"draft"` to
 
 ## Preview
 
-`docs/preview/` was recorded by `scripts/rg-maps-walkthrough.cjs` against the real server, sign-in included. It used real mouse input in Chromium at 1440×900 and 390×844. The last run passed 24/24 checks with no console or CSP errors.
+`docs/preview/` was recorded by `scripts/rg-maps-walkthrough.cjs` against the real server, sign-in included. It used real mouse input in Chromium at 1440×900 and 390×844. The last full run, with this release's comp-layer and Drive-button checks, passed 38/38 checks with no console or CSP errors.
 
 - `dispo-deals-closed.webm`: `/map?view=deals&status=closed`. Sign in, metro, cluster zoom, hover card, property drawer, flagged Maria Dr record, "Open in Offer Map".
 - `acq-offers.webm`: `/map?view=offers`. Sign in, zone hover (Draft band and evidence), lock 39213, Light / Heavy / Medium, evidence row ↔ map, then the `zip`+`tier` deep link and demo mode.
@@ -111,7 +124,9 @@ src/search.ts, src/sheet.ts, src/basemap.ts, src/photos.ts, src/motion.ts
 server/index.mjs       sign-in, sessions, /map, /api/data, static files
 server/auth.mjs        scrypt hashes, signed sessions, rate limiter
 server/add-user.mjs    create/update a user
-scripts/records.mjs, scripts/geocode-records.mjs, scripts/build-data.mjs   data pipeline
+scripts/records.mjs, scripts/normalize.mjs, scripts/geocode-records.mjs   readers, address keys, geocoding
+scripts/crawl-drive.mjs, scripts/match-drive.mjs                           Drive pictures folders (read-only)
+scripts/build-data.mjs                                                     data/live + demo build
 scripts/rg-maps-walkthrough.cjs                                            recorded preview
 data/records/          source CSVs + geocode cache (property-level only)
 data/live/             generated live dataset (served behind sign-in)

@@ -3,7 +3,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 import {
   loadData, loadLiveData, STATUS, STATUS_ORDER, TIERS, TIER_LABEL, SOURCE_LABEL, k, range, money, esc, shortDate, miles, zoneRangeText, bandText, bandLabel, dealPrice, opt,
-  type Dataset, type Deal, type Comp, type Zone, type Tier, type DealStatus,
+  COMP_SOURCES, COMP_COLOR, COMP_SOURCE_LABEL, compSource,
+  type Dataset, type Deal, type Comp, type Zone, type Tier, type DealStatus, type DriveLink, type SourceId,
 } from './data';
 import { charcoalStyle, FONT_BOLD, FONT_REGULAR } from './basemap';
 import { createDealLayer, type DealLayer } from './deal-layer';
@@ -22,6 +23,8 @@ const state = {
   hoverZone: null as string | null,
   deal: null as string | null,
   comp: null as string | null,
+  /** Comp-layer source filter (live mode): Atlas, USA Property Hunters, RG closings. */
+  compSources: new Set<SourceId>(COMP_SOURCES),
   photo: 0,
   statuses: new Set<DealStatus>(STATUS_ORDER),
   search: null as SearchResult | null,
@@ -50,6 +53,8 @@ const initial = {
   tier: (TIERS as string[]).includes(params.get('tier') ?? '') ? (params.get('tier') as Tier) : null,
   zip: params.get('zip'),
   deal: params.get('deal'),
+  comp: params.get('comp'),
+  compSources: (params.get('sources') ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x): x is SourceId => (COMP_SOURCES as string[]).includes(x)),
   statuses: (params.get('status') ?? '').split(',').map((x) => x.trim().toLowerCase().replace(/[\s-]+/g, '_')).filter((x): x is DealStatus => (STATUS_ORDER as string[]).includes(x)),
 };
 let urlReady = false;
@@ -63,6 +68,8 @@ function syncUrl() {
   } else {
     q.set('tier', state.tier);
     if (state.zone) q.set('zip', state.zone);
+    if (data?.live && state.compSources.size < COMP_SOURCES.length) q.set('sources', COMP_SOURCES.filter((x) => state.compSources.has(x)).join(','));
+    if (data?.live && state.comp) q.set('comp', state.comp);
   }
   if (DEMO) q.set('demo', '1');
   history.replaceState(null, '', `${location.pathname}?${q.toString().replace(/%2C/g, ',')}`);
@@ -117,7 +124,10 @@ async function boot() {
   syncTierControls(); (map.getSource('zone-labels') as GeoJSONSource).setData(zoneLabelData());
   if (initial.statuses.length) { state.statuses = new Set(initial.statuses); dealLayer.setDeals(visibleDeals()); }
   setMode(initial.mode, false);
+  if (initial.compSources.length) state.compSources = new Set(initial.compSources);
   if (initial.mode === 'offers' && initial.zip && data.zones[initial.zip]) selectZone(initial.zip);
+  if (initial.mode === 'offers' && data.live && initial.comp && data.comps.some((c) => c.id === initial.comp)) selectComp(initial.comp, { fly: true });
+  if (initial.mode === 'offers') { updateComps(); renderLegend(); }
   if (initial.mode === 'deals' && initial.deal && data.deals.some((x) => x.id === initial.deal)) selectDeal(initial.deal, { fly: true });
   urlReady = true; syncUrl();
   document.body.classList.add('ready');
@@ -134,7 +144,7 @@ function renderIdentity(who: { email: string; via: string } | null) {
   const note = $('#data-note');
   note.textContent = DEMO
     ? 'Demo mode: sample comps & deals on real streets'
-    : `Live: ${data.sources.filter((x) => x.loaded).map((x) => `${x.label} (${x.mapped})`).join(', ')} · offer bands are Draft until approved`;
+    : `Live: ${data.sources.filter((x) => x.loaded).map((x) => `${x.label} (${x.count}${x.mapped < x.count ? `, ${x.count - x.mapped} not on map` : ''})`).join(', ')} · offer bands are Draft until approved`;
 }
 
 // ---------------------------------------------------------------- padding
@@ -217,8 +227,8 @@ function showZoneTip(zip: string, x: number, y: number) {
   const z = data.zones[zip]; const g = z.guidance[state.tier];
   tip.innerHTML = `<div class="tip-head"><strong>${esc(z.name)}</strong><span>${z.zip}</span></div>
     ${z.approved
-      ? `<div class="tip-range">${bandText(z, state.tier)} <span class="tag ${z.bandStatus}">${bandLabel(z)}</span></div><div class="tip-meta">${TIER_LABEL[state.tier]} rehab · ${evidenceText(g.evidence)}</div>`
-      : `<div class="tip-review">Review needed</div><div class="tip-meta">No pricing inputs · ${evidenceText(data.live ? g.evidence : Object.values(z.guidance).reduce((s, x) => s + x.evidence, 0), true)}</div>`}`;
+      ? `<div class="tip-range">${bandText(z, state.tier)} <span class="tag ${z.bandStatus}">${bandLabel(z)}</span></div><div class="tip-meta">${TIER_LABEL[state.tier]} rehab · ${evidenceText(g.evidence)}${g.market ? ` · ${g.market} market comps` : ''}</div>`
+      : `<div class="tip-review">Review needed</div><div class="tip-meta">No pricing inputs · ${evidenceText(data.live ? g.evidence : Object.values(z.guidance).reduce((s, x) => s + x.evidence, 0), true)}${g.market ? ` · ${g.market} market comps` : ''}</div>`}`;
   tip.hidden = false;
   const r = tip.getBoundingClientRect(); const mr = map.getContainer().getBoundingClientRect();
   tip.style.transform = `translate(${Math.min(x + 16, mr.width - r.width - 8)}px, ${Math.max(8, y - r.height - 14)}px)`;
@@ -257,16 +267,24 @@ function selectZone(zip: string | null, opts: { fly?: boolean } = {}) {
 }
 
 // ---------------------------------------------------------------- comps
+const compVisible = (c: Comp) => !data.live || state.compSources.has(compSource(c));
+/** Tiered evidence for a zone: RG closings (live) / sample comps (demo). */
 function compsFor(zip: string | null, tier: Tier) {
   if (!zip) return [];
   const z = data.zones[zip];
-  return data.comps.filter((c) => c.zip === zip && (!z.approved || c.tier === tier)).sort((a, b) => (b.soldDate ?? '').localeCompare(a.soldDate ?? '') || a.address.localeCompare(b.address));
+  return data.comps.filter((c) => c.zip === zip && compVisible(c) && (data.live ? c.tier != null && (!z.approved || c.tier === tier) : !z.approved || c.tier === tier)).sort((a, b) => (b.soldDate ?? '').localeCompare(a.soldDate ?? '') || a.address.localeCompare(b.address));
 }
+/** Market comps in a zone with no rehab tier recorded (Atlas, USA Property Hunters). */
+function marketCompsFor(zip: string | null) {
+  if (!zip || !data.live) return [];
+  return data.comps.filter((c) => c.zip === zip && c.tier == null && compVisible(c)).sort((a, b) => a.address.localeCompare(b.address));
+}
+const compPrice = (c: Comp) => c.price ?? c.soldPrice ?? null;
 function addCompLayers() {
   map.addSource('comps', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'comps-halo', type: 'circle', source: 'comps', filter: ['==', ['get', 'id'], ''], paint: { 'circle-radius': 17, 'circle-color': '#ffffff', 'circle-opacity': 0.25, 'circle-blur': 0.35 } });
   map.addLayer({ id: 'comps-dots', type: 'circle', source: 'comps', paint: {
-    'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 5, 15, 8], 'circle-color': '#dbe6ff', 'circle-stroke-color': '#4c8dff', 'circle-stroke-width': 2.5,
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 5, 15, 8], 'circle-color': ['get', 'fill'], 'circle-stroke-color': ['get', 'stroke'], 'circle-stroke-width': 2.5,
   } });
   map.addLayer({ id: 'comps-label', type: 'symbol', source: 'comps', minzoom: 12.5, layout: {
     'text-field': ['get', 'price'], 'text-font': FONT_BOLD, 'text-size': 12, 'text-offset': [0, 1.2], 'text-anchor': 'top',
@@ -275,17 +293,24 @@ function addCompLayers() {
   map.on('mouseleave', 'comps-dots', () => { map.getCanvas().style.cursor = ''; highlightComp(state.comp); });
 }
 function updateComps() {
-  const list = state.mode === 'offers' ? compsFor(state.zone, state.tier) : [];
-  (map.getSource('comps') as GeoJSONSource).setData({ type: 'FeatureCollection', features: list.map((c) => ({ type: 'Feature', properties: { id: c.id, price: c.soldPrice == null ? '' : k(c.soldPrice) }, geometry: { type: 'Point', coordinates: [c.lon, c.lat] } })) });
+  // Demo: the selected zone's comps. Live: every pinned record of the visible sources, metro-wide.
+  const list = state.mode !== 'offers' ? [] : data.live ? data.comps.filter((c) => c.lon != null && compVisible(c)) : compsFor(state.zone, state.tier);
+  (map.getSource('comps') as GeoJSONSource).setData({ type: 'FeatureCollection', features: list.map((c) => {
+    const src = compSource(c); const p = compPrice(c);
+    return { type: 'Feature', properties: { id: c.id, source: src, price: p == null ? '' : k(p), fill: data.live ? COMP_COLOR[src] : '#dbe6ff', stroke: data.live ? '#121418' : '#4c8dff' }, geometry: { type: 'Point', coordinates: [c.lon!, c.lat!] } };
+  }) });
   highlightComp(state.comp);
 }
 function highlightComp(id: string | null) {
   map.setFilter('comps-halo', ['==', ['get', 'id'], id ?? '']);
-  map.setPaintProperty('comps-dots', 'circle-color', ['case', ['==', ['get', 'id'], id ?? ''], '#4c8dff', '#dbe6ff']);
+  map.setPaintProperty('comps-dots', 'circle-color', ['case', ['==', ['get', 'id'], id ?? ''], '#ffffff', ['get', 'fill']]);
+  map.setPaintProperty('comps-dots', 'circle-stroke-color', ['case', ['==', ['get', 'id'], id ?? ''], '#4c8dff', ['get', 'stroke']]);
   markList('comp', id);
 }
-function selectComp(id: string, opts: { scroll?: boolean; fly?: boolean } = {}) {
-  const c = data.comps.find((x) => x.id === id); if (!c) return;
+function selectComp(id: string | null, opts: { scroll?: boolean; fly?: boolean } = {}) {
+  if (data.live) { selectLiveComp(id, opts); return; }
+  if (!id) return;
+  const c = data.comps.find((x) => x.id === id); if (!c || !c.zip || !c.tier || c.lon == null || c.lat == null) return;
   if (state.mode !== 'offers') setMode('offers', false);
   if (state.zone !== c.zip) { if (data.zones[c.zip].approved) state.tier = c.tier; syncTierControls(); selectZone(c.zip, { fly: false }); }
   else if (data.zones[c.zip].approved && c.tier !== state.tier) { setTier(c.tier); }
@@ -294,6 +319,23 @@ function selectComp(id: string, opts: { scroll?: boolean; fly?: boolean } = {}) 
   if (opts.fly) fly(map, { center: [c.lon, c.lat], zoom: Math.max(map.getZoom(), 15) });
   const el = panelBody.querySelector<HTMLElement>(`[data-comp="${id}"]`);
   if (el) { el.classList.add('is-active'); if (opts.scroll) el.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }); }
+}
+/** Live mode: a record opens its own property drawer. Records without a pin still open (no camera move). */
+function selectLiveComp(id: string | null, opts: { fly?: boolean } = {}) {
+  const c = id ? data.comps.find((x) => x.id === id) : null;
+  if (state.mode !== 'offers') setMode('offers', false);
+  state.comp = c ? c.id : null; state.photo = 0;
+  if (c && !state.compSources.has(compSource(c))) { state.compSources.add(compSource(c)); updateComps(); renderLegend(); }
+  highlightComp(state.comp);
+  queueMicrotask(syncUrl);
+  if (c && isMobile()) sheet.set('half');
+  if (c && opts.fly && c.lon != null && c.lat != null) fly(map, { center: [c.lon, c.lat], zoom: Math.max(map.getZoom(), 15) });
+  renderPanel();
+}
+function toggleCompSource(src: SourceId) {
+  if (state.compSources.has(src)) state.compSources.delete(src); else state.compSources.add(src);
+  if (state.comp) { const c = data.comps.find((x) => x.id === state.comp); if (c && !state.compSources.has(compSource(c))) state.comp = null; }
+  updateComps(); syncUrl(); renderLegend(); renderPanel({ animateFrom: true });
 }
 
 // ---------------------------------------------------------------- search hits layer
@@ -347,7 +389,7 @@ function setMode(mode: Mode, animate = true) {
   renderPanel();
 }
 function setTier(t: Tier) {
-  state.tier = t; state.comp = null;
+  state.tier = t; if (!data.live) state.comp = null;
   syncUrl();
   syncTierControls();
   (map.getSource('zone-labels') as GeoJSONSource).setData(zoneLabelData());
@@ -366,14 +408,14 @@ function syncTierControls() {
 function renderLegend() {
   if (state.mode === 'deals') {
     const counts = Object.fromEntries(STATUS_ORDER.map((s) => [s, data.deals.filter((d) => d.status === s).length]));
-    const sources = data.live ? `<div class="legend-title sub">Sources</div>${data.sources.map((x) => `<div class="legend-item static source"><span>${esc(x.label)}</span><span class="count">${x.loaded ? x.mapped : 'awaiting export'}</span></div>`).join('')}` : '';
+    const sources = data.live ? `<div class="legend-title sub">Sources</div>${data.sources.map((x) => `<div class="legend-item static source"><span>${esc(x.label)}</span><span class="count" title="${x.mapped} on the map">${x.loaded ? `${x.count}${x.mapped < x.count ? ` · ${x.count - x.mapped} unpinned` : ''}` : 'awaiting export'}</span></div>`).join('')}` : '';
     legend.innerHTML = `<div class="legend-title">Deal status</div>${STATUS_ORDER.map((s) => `<button type="button" class="legend-item" data-status="${s}" aria-pressed="${state.statuses.has(s)}"><span class="dot" style="--c:${STATUS[s].color}"></span>${STATUS[s].label}<span class="count">${counts[s]}</span></button>`).join('')}${sources}`;
   } else {
     const anyApproved = Object.values(data.zones).some((z) => z.approved && z.bandStatus === 'approved');
     legend.innerHTML = `<div class="legend-title">Offer zones</div>
       <div class="legend-item static"><span class="swatch approved"></span>${anyApproved ? 'Offer band (Draft / Approved)' : 'Offer band · Draft'}</div>
       <div class="legend-item static"><span class="swatch review"></span>Review needed</div>
-      <div class="legend-item static"><span class="dot comp"></span>${data.live ? 'Record (evidence)' : 'Comp (evidence)'}</div>`;
+      ${data.live ? `<div class="legend-title sub">Comps by source</div>${COMP_SOURCES.map((src) => `<button type="button" class="legend-item" data-comp-source="${src}" aria-pressed="${state.compSources.has(src)}"><span class="dot" style="--c:${COMP_COLOR[src]}"></span>${COMP_SOURCE_LABEL[src]}<span class="count">${data.comps.filter((c) => compSource(c) === src).length}</span></button>`).join('')}` : '<div class="legend-item static"><span class="dot comp"></span>Comp (evidence)</div>'}`;
   }
 }
 
@@ -383,6 +425,7 @@ function renderPanel(opts: { animateFrom?: boolean } = {}) {
   let html = '';
   if (state.search) html = searchView(state.search);
   else if (state.mode === 'deals') html = state.deal ? dealView(data.deals.find((d) => d.id === state.deal)!) : dealListView();
+  else if (data.live && state.comp) html = compView(data.comps.find((c) => c.id === state.comp)!);
   else html = state.zone ? zoneView(data.zones[state.zone]) : zoneListView();
   panelBody.innerHTML = html;
   sheet.setPeekLabel(panelBody.querySelector('.panel-head h2')?.textContent ?? '');
@@ -439,6 +482,7 @@ function dealView(d: Deal) {
       <div class="thumbs">${photos.map((p, i) => `<button type="button" data-action="photo" data-idx="${i}" aria-label="Photo ${i + 1}" aria-current="${i === state.photo}" style="background-image:url('${p}')"></button>`).join('')}</div>
     </figure>
     <section class="stats">${stats}</section>
+    ${picturesSection(d.drive)}
     <section class="facts">
       <div><span>Rehab tier</span><strong title="${esc(d.rehabLevel ?? '')}">${TIER_LABEL[d.tier]}</strong></div>
       <div><span>Type</span><strong>${esc(d.propertyType)}${d.units > 1 ? ` · ${d.units} units` : ''}</strong></div>
@@ -473,9 +517,12 @@ function zoneView(z: Zone) {
       <div><h2>${esc(z.name)}</h2><p class="muted">ZIP ${z.zip} · Jackson metro</p></div>
       ${z.approved ? `<span class="badge ${z.bandStatus === 'approved' ? 'approved' : 'draft'}">${bandLabel(z)}</span>` : '<span class="badge review">Review needed</span>'}</div>
     <div class="tier-control panel-tier" role="radiogroup" aria-label="Rehab tier">${tierButtons()}</div>`;
-  const otherTiers = data.live && z.approved ? data.comps.filter((c) => c.zip === z.zip && c.tier !== state.tier).length : 0;
-  const evidence = `<h3>${z.approved ? `Evidence · ${TIER_LABEL[state.tier]} rehab` : data.live ? 'Records on file' : 'Comps on file'} <span class="muted">(${comps.length})</span></h3>
-    <ul class="list evidence">${comps.map((c, i) => compRow(c, i)).join('') || `<li class="empty"><p>${data.live ? `No RG, Atlas or USA Property Hunters records in this zone at this tier${otherTiers ? ` (${otherTiers} at other tiers)` : ''}.` : 'No comps yet.'}</p></li>`}</ul>`;
+  const otherTiers = data.live && z.approved ? data.comps.filter((c) => c.zip === z.zip && c.tier != null && c.tier !== state.tier).length : 0;
+  const market = marketCompsFor(z.zip);
+  const evidence = `<h3>${z.approved ? `${data.live ? 'RG closings' : 'Evidence'} · ${TIER_LABEL[state.tier]} rehab` : data.live ? 'RG closings on file' : 'Comps on file'} <span class="muted">(${comps.length})</span></h3>
+    <ul class="list evidence">${comps.map((c, i) => compRow(c, i)).join('') || `<li class="empty"><p>${data.live ? `No RG closings in this zone${z.approved ? ' at this tier' : ''}${otherTiers ? ` (${otherTiers} at other tiers)` : ''}.` : 'No comps yet.'}</p></li>`}</ul>
+    ${data.live ? `<h3>Market comps <span class="muted">(${market.length})</span></h3><p class="muted small">Atlas and USA Property Hunters listings. Rehab tier not recorded, so they are not counted in the band. Prices are advertised unless marked verified.</p>
+    <ul class="list evidence">${market.map((c, i) => compRow(c, i)).join('') || `<li class="empty"><p>No ${[...state.compSources].filter((x) => x !== 'rg').map((x) => COMP_SOURCE_LABEL[x]).join(' or ') || 'market'} comps in this zone${state.compSources.size < COMP_SOURCES.length ? ' with the current source filter' : ''}.</p></li>`}</ul>` : ''}`;
   if (!z.approved) {
     return `${head}<section class="guidance review"><span class="label">Offer guidance</span><div class="big">Review needed</div>
       <p>This zone has no RG pricing inputs yet. Use the ${data.live ? 'records' : 'comps'} below as research only; don't quote a range to sellers.</p>
@@ -505,20 +552,104 @@ function zoneView(z: Zone) {
     ${evidence}`;
 }
 function compRow(c: Comp, i: number) {
+  const src = compSource(c);
+  if (data.live && !c.dealId) {
+    const p = compPrice(c);
+    return `<li style="--i:${i}"><button type="button" class="row comp-row" data-action="comp" data-comp="${c.id}">
+    <span class="comp-dot" style="--c:${COMP_COLOR[src]}"></span><span class="row-main"><span class="row-title">${esc(c.address)}${c.flags?.length ? ' <span class="flag-dot" title="Needs review">!</span>' : ''}</span>
+    <span class="row-sub">${esc(COMP_SOURCE_LABEL[src])} · ${esc(c.status ?? 'Status not stated')}${c.lon == null ? ' · not on map' : ''}</span>
+    <span class="row-sub">${opt(c.beds)} bd · ${opt(c.baths)} ba · ${opt(c.sqft, (n) => n.toLocaleString())} sqft${c.rent?.inPlace ? ` · rent ${money(c.rent.inPlace)}/mo` : ''}</span></span>
+    <span class="row-price">${opt(p, k)}<small>${p == null ? '' : c.closingVerified ? 'verified' : 'advertised'}</small></span></button></li>`;
+  }
   const ppsf = c.soldPrice && c.sqft ? ` · $${Math.round(c.soldPrice / c.sqft)}/sqft` : '';
+  const tier = c.tier ? `${TIER_LABEL[c.tier]} rehab` : 'tier not recorded';
   const sub = c.dealId
-    ? `${esc(c.source)} · bought ${opt(c.soldPrice, k)}${c.dispoPrice != null ? ` · dispo ${k(c.dispoPrice)}` : ''}`
-    : `Sold ${c.soldDate ? shortDate(c.soldDate) : '—'} · ${TIER_LABEL[c.tier]} rehab`;
+    ? `${esc(c.sourceLabel ?? c.source)} · bought ${opt(c.soldPrice, k)}${c.dispoPrice != null ? ` · dispo ${k(c.dispoPrice)}` : ''}`
+    : `Sold ${c.soldDate ? shortDate(c.soldDate) : '—'} · ${tier}`;
   return `<li style="--i:${i}"><button type="button" class="row comp-row" data-action="comp" data-comp="${c.id}">
-    <span class="comp-dot"></span><span class="row-main"><span class="row-title">${esc(c.address)}</span>
+    <span class="comp-dot"${data.live ? ` style="--c:${COMP_COLOR[src]}"` : ''}></span><span class="row-main"><span class="row-title">${esc(c.address)}</span>
     <span class="row-sub">${sub}</span>
-    <span class="row-sub">${opt(c.beds)} bd · ${opt(c.baths)} ba · ${opt(c.sqft, (n) => n.toLocaleString())} sqft${ppsf}${c.dealId ? ` · ${TIER_LABEL[c.tier]} rehab` : ''}</span></span>
+    <span class="row-sub">${opt(c.beds)} bd · ${opt(c.baths)} ba · ${opt(c.sqft, (n) => n.toLocaleString())} sqft${ppsf}${c.dealId ? ` · ${tier}` : ''}</span></span>
     <span class="row-price">${opt(c.soldPrice, k)}</span></button></li>`;
+}
+
+/** Pictures section: one entry per source folder. Only verified matches carry a link. */
+function picturesSection(links: DriveLink[] | undefined) {
+  if (!links?.length) return '';
+  const many = links.length > 1;
+  const row = (l: DriveLink) => {
+    const who = many ? ` (${esc(l.label)})` : '';
+    if (l.status === 'verified' && l.url) {
+      return `<div class="drive-row"><a class="btn drive" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" data-drive-source="${l.source}">Open pictures in Drive${who}</a>
+        ${l.empty ? '<span class="drive-note">No photos uploaded</span>' : l.fileCount != null ? `<span class="drive-note muted">${l.fileCount} file${l.fileCount === 1 ? '' : 's'}</span>` : ''}</div>`;
+    }
+    const why = { verified: 'link not available', unverified: 'awaiting Drive verification', ambiguous: 'match is ambiguous; needs review', unmatched: 'no matching address folder found', 'no-pictures-folder': 'address folder has no pictures subfolder', missing: 'no folder on file' }[l.status];
+    return `<div class="drive-row muted">Pictures folder${who}: ${why}</div>`;
+  };
+  return `<section class="drive" aria-label="Pictures"><span class="label">Pictures · private Drive</span>${links.map(row).join('')}</section>`;
+}
+
+/** Atlas gallery images are multi-megabyte originals on Wix; ask Wix for a drawer-sized JPEG. */
+const listingPhoto = (u: string) => (/^https:\/\/static\.wixstatic\.com\/media\/[^/]+$/.test(u) ? `${u}/v1/fit/w_960,h_720,q_80/photo.jpg` : u);
+function compView(c: Comp) {
+  if (!c) return zoneListView();
+  const src = compSource(c);
+  const m = (v: number | null | undefined) => (v == null ? '<em>Not stated</em>' : money(v));
+  const p = c.prices; const r = c.rent;
+  const z = c.zip ? data.zones[c.zip] : null;
+  const head = `<div class="panel-head"><button type="button" class="back" data-action="back" aria-label="Back">←</button>
+      <div><h2>${esc(c.address)}</h2><p class="muted">${esc(c.city ?? '')}${c.zip ? `, MS ${c.zip}` : ''}${z ? ` · ${esc(z.name)}` : ''} · ${esc(c.sourceLabel ?? COMP_SOURCE_LABEL[src])}</p></div>
+      <span class="pill" style="--c:${COMP_COLOR[src]}">${esc(c.status ?? 'Status not stated')}</span></div>`;
+  const flags = c.flags?.length ? `<section class="flags" role="note"><span class="label">Needs review</span>${c.flags.map((f) => `<p>${esc(f)}</p>`).join('')}</section>` : '';
+  const unpinned = c.lon == null ? `<p class="flag">Not on the map: the address could not be placed. It stays searchable here.</p>` : '';
+  if (c.dealId) {
+    return `${head}${unpinned}${flags}
+    <section class="stats"><div><span>Agreement (RG buy)</span><strong>${m(c.soldPrice)}</strong></div><div><span>Dispo price</span><strong>${m(c.dispoPrice)}</strong></div>
+      <div><span>Rehab tier</span><strong>${c.tier ? TIER_LABEL[c.tier] : '—'}</strong></div><div><span>Beds / baths</span><strong>${opt(c.beds)} / ${opt(c.baths)}</strong></div></section>
+    ${picturesSection(c.drive)}
+    <section class="crosslink"><div><span class="muted">RG closing ${esc(c.dealId)}</span><strong>Full deal record</strong></div><button type="button" class="btn ghost" data-action="deal" data-deal="${esc(c.dealId)}">Open in Deal Map</button></section>`;
+  }
+  const gallery = c.photos?.gallery?.length
+    ? `<figure class="gallery listing"><div class="gallery-main"><img src="${esc(listingPhoto(c.photos.gallery[state.photo % c.photos.gallery.length]))}" alt="Listing photo ${state.photo % c.photos.gallery.length + 1} of ${c.photos.gallery.length}" loading="lazy" referrerpolicy="no-referrer" />
+        ${c.photos.gallery.length > 1 ? `<button type="button" class="gal-nav prev" data-action="photo" data-idx="${(state.photo + c.photos.gallery.length - 1) % c.photos.gallery.length}" aria-label="Previous photo">‹</button><button type="button" class="gal-nav next" data-action="photo" data-idx="${(state.photo + 1) % c.photos.gallery.length}" aria-label="Next photo">›</button>` : ''}
+        <figcaption>Public listing photo · ${state.photo % c.photos.gallery.length + 1}/${c.photos.gallery.length}</figcaption></div></figure>` : '';
+  const rgPrices = p && (p.sellerAgreement != null || p.buyerDispo != null || p.reportedContract != null)
+    ? `<div><span>RG seller agreement</span><strong>${m(p.sellerAgreement)}</strong></div><div><span>RG buyer dispo</span><strong>${m(p.buyerDispo)}</strong></div>${p.reportedContract != null ? `<div><span>Reported contract (pending reconciliation)</span><strong>${money(p.reportedContract)}</strong></div>` : ''}` : '';
+  const rentRows = r && (r.inPlace != null || r.projected != null || r.unspecifiedBasis != null || r.stated)
+    ? `<section class="stats"><div><span>In-place rent</span><strong>${r.inPlace == null ? '<em>Not stated</em>' : `${money(r.inPlace)}/mo`}</strong></div><div><span>Projected rent</span><strong>${r.projected == null ? '<em>Not stated</em>' : `${money(r.projected)}/mo`}</strong></div>
+      ${r.unspecifiedBasis != null ? `<div><span>Rent (basis not stated)</span><strong>${money(r.unspecifiedBasis)}/mo</strong></div>` : ''}${r.stated ? `<div class="wide"><span>As stated</span><strong>${esc(r.stated)}</strong></div>` : ''}</section>` : '';
+  const fact = (label: string, v: string | number | null | undefined) => (v == null || v === '' ? '' : `<div><span>${label}</span><strong>${esc(String(v))}</strong></div>`);
+  const obs = c.observations ?? [];
+  const also = c.alsoListedBy?.length ? `<p class="muted">Also listed by ${c.alsoListedBy.map((x) => `<button type="button" class="linkish" data-action="comp" data-comp="${esc(x.id)}">${esc(COMP_SOURCE_LABEL[x.source])}</button>`).join(', ')}.</p>` : '';
+  return `${head}${unpinned}${flags}${gallery}
+    <section class="stats">
+      <div><span>${esc(c.priceLabel ?? 'Advertised price')}</span><strong>${m(c.price)}</strong></div>
+      <div><span>Verified closing price</span><strong>${c.closingVerified && p?.verifiedClosing != null ? money(p.verifiedClosing) : '<em>Not verified</em>'}</strong></div>
+      ${p && p.packetPosted != null && p.livePosted != null && p.packetPosted !== p.livePosted ? `<div><span>Packet price</span><strong>${money(p.packetPosted)}</strong></div><div><span>Live site price</span><strong>${money(p.livePosted)}</strong></div>` : ''}
+      ${rgPrices}
+    </section>
+    ${c.soldBySource && !c.closingVerified ? '<p class="muted small">Marked Sold by the source. A Sold badge is not a verified closing price.</p>' : ''}
+    ${rentRows}
+    <section class="facts">
+      ${fact('Status in packet', c.statusPacket)}${fact('Status on site', c.statusSite)}
+      <div><span>Beds / baths</span><strong>${c.bedsBathsText ? esc(c.bedsBathsText) : `${opt(c.beds)} / ${opt(c.baths)}`}</strong></div>
+      <div><span>Sq ft</span><strong>${opt(c.sqft, (n) => n.toLocaleString())}</strong></div>
+      ${fact('Type', c.propertyType)}${fact('Rehab', c.rehab)}${fact('Floors', c.floors)}${fact('Built', c.yearBuilt)}${fact('Occupancy', c.occupancy)}
+      ${fact('Observed', c.observedDate ? shortDate(c.observedDate) : null)}${fact('Packet page', c.pdfPage)}
+    </section>
+    ${c.summary ? `<section class="notes"><div><span>Listing summary</span><p>${esc(c.summary)}</p></div></section>` : ''}
+    ${c.conditionNotes ? `<section class="notes"><div><span>Condition notes</span><p>${esc(c.conditionNotes)}</p></div></section>` : ''}
+    ${c.notes ? `<section class="notes"><div><span>Source notes</span><p>${esc(c.notes)}</p></div></section>` : ''}
+    ${picturesSection(c.drive)}
+    ${c.listingUrl ? `<p><a class="btn ghost" href="${esc(c.listingUrl)}" target="_blank" rel="noopener noreferrer">Open listing</a></p>` : ''}
+    ${also}
+    ${obs.length > 1 ? `<h3>Source observations <span class="muted">(${obs.length})</span></h3><ul class="obs">${obs.map((o) => `<li>${o.observedDate ? shortDate(o.observedDate) : 'Undated'}${o.pdfPage ? ` · p.${esc(o.pdfPage)}` : ''} · ${esc(o.statusPacket ?? '—')} / ${esc(o.statusSite ?? '—')} · ${opt(o.livePosted ?? o.packetPosted, k)}</li>`).join('')}</ul>` : ''}
+    ${z ? `<section class="crosslink"><div><span class="muted">${esc(z.name)} offer band</span><strong>${zoneRangeText(z, state.tier)}</strong></div><button type="button" class="btn ghost" data-action="zone" data-zone="${c.zip}">Open zone</button></section>` : ''}`;
 }
 
 function searchView(s: SearchResult) {
   const head = `<div class="panel-head"><button type="button" class="back" data-action="clear-search" aria-label="Clear search">←</button>
-    <div><h2>${esc(s.label)}</h2><p class="muted">${s.deals.length} deals${data.live ? '' : ` · ${s.comps.length} comps`}${s.point ? ' within ¾ mi' : ''}</p></div></div>`;
+    <div><h2>${esc(s.label)}</h2><p class="muted">${s.deals.length} deals · ${s.comps.length} comps${s.point ? ' within ¾ mi' : ''}</p></div></div>`;
   if (!s.deals.length && !s.comps.length) return `${head}<div class="empty"><p>No RG records match. Try another street or zoom the map.</p></div>`;
   return `${head}${s.deals.length ? `<h3>RG deals</h3><ul class="list">${s.deals.map((d) => dealRow(d)).join('')}</ul>` : ''}
     ${s.comps.length ? `<h3>Comps</h3><ul class="list evidence">${s.comps.map((c, i) => compRow(c, i)).join('')}</ul>` : ''}`;
@@ -548,9 +679,10 @@ function wirePanel() {
     if (el.dataset.status && !el.dataset.action) { toggleStatus(el.dataset.status as DealStatus); return; }
     switch (el.dataset.action) {
       case 'deal': { const id = el.dataset.deal!; if (state.mode !== 'deals') setMode('deals', false); const fromSearch = !!state.search; state.search = fromSearch ? state.search : null; if (fromSearch) { state.search = null; setSearchHits([]); } selectDeal(id, { fly: fromSearch }); break; }
-      case 'zone': selectZone(el.dataset.zone!); break;
+      case 'zone': if (state.comp && data.live) state.comp = null; selectZone(el.dataset.zone!); break;
       case 'comp': { const fromSearch = !!state.search; if (fromSearch) { state.search = null; setSearchHits([]); } selectComp(el.dataset.comp!, { fly: true }); if (fromSearch) renderPanel(); break; }
-      case 'back': if (state.mode === 'deals') selectDeal(null); else { selectZone(null); fit(map, metroBounds, { padding: FIT }); } break;
+      case 'back': if (state.mode === 'deals') selectDeal(null); else if (data.live && state.comp) selectLiveComp(null); else { selectZone(null); fit(map, metroBounds, { padding: FIT }); } break;
+      case 'comp-source': toggleCompSource(el.dataset.src as SourceId); break;
       case 'photo': state.photo = Number(el.dataset.idx); renderPanel({ animateFrom: true }); break;
       case 'clear-search': clearSearch(); break;
       case 'open-zone': state.tier = el.dataset.t as Tier; setMode('offers', false); syncTierControls(); (map.getSource('zone-labels') as GeoJSONSource).setData(zoneLabelData()); selectZone(el.dataset.zip!); break;
@@ -570,7 +702,10 @@ function wirePanel() {
   };
   panelBody.addEventListener('mouseover', hoverHandler); panelBody.addEventListener('focusin', hoverHandler);
   panelBody.addEventListener('mouseout', leaveHandler); panelBody.addEventListener('focusout', leaveHandler);
-  legend.addEventListener('click', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('[data-status]'); if (el) toggleStatus(el.dataset.status as DealStatus); });
+  legend.addEventListener('click', (e) => {
+    const src = (e.target as HTMLElement).closest<HTMLElement>('[data-comp-source]'); if (src) { toggleCompSource(src.dataset.compSource as SourceId); return; }
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-status]'); if (el) toggleStatus(el.dataset.status as DealStatus);
+  });
 }
 function toggleStatus(s: DealStatus) {
   if (state.statuses.has(s) && state.statuses.size === 1) state.statuses = new Set(STATUS_ORDER);
@@ -592,7 +727,7 @@ function wireTopbar() {
 function wireKeys() {
   window.addEventListener('keydown', (e) => {
     if ((e.target as HTMLElement).matches('input, textarea')) return;
-    if (e.key === 'Escape') { if (state.search) clearSearch(); else if (state.deal) selectDeal(null); else if (state.zone) { selectZone(null); fit(map, metroBounds, { padding: FIT }); } }
+    if (e.key === 'Escape') { if (state.search) clearSearch(); else if (state.deal) selectDeal(null); else if (data.live && state.comp) selectLiveComp(null); else if (state.zone) { selectZone(null); fit(map, metroBounds, { padding: FIT }); } }
     if (state.mode === 'offers' && ['1', '2', '3'].includes(e.key)) setTier(TIERS[Number(e.key) - 1]);
     if (e.key === '/') { e.preventDefault(); ($('#search') as HTMLInputElement).focus(); }
   });
@@ -606,7 +741,7 @@ function onSearchPick(hit: SearchHit) {
   if (hit.kind === 'comp') { state.search = null; setSearchHits([]); selectComp(hit.id, { fly: true, scroll: true }); return; }
   // Street: show every matching record and frame them.
   const deals = data.deals.filter((d) => d.street === hit.street);
-  const comps = data.comps.filter((c) => !c.dealId && c.street === hit.street);
+  const comps = data.comps.filter((c) => !c.dealId && c.street === hit.street && compVisible(c));
   showSearch({ label: hit.street, deals, comps });
 }
 async function onFreeSearch(q: string) {
@@ -616,15 +751,15 @@ async function onFreeSearch(q: string) {
     const f = r.features?.[0];
     if (!f) { showSearch({ label: `“${q}”`, deals: [], comps: [] }); return; }
     const p = f.geometry.coordinates as [number, number];
-    const near = <T extends { lon: number; lat: number }>(arr: T[]) => arr.filter((x) => miles(p, [x.lon, x.lat]) <= 0.75).sort((a, b) => miles(p, [a.lon, a.lat]) - miles(p, [b.lon, b.lat]));
+    const near = <T extends { lon: number | null; lat: number | null }>(arr: T[]) => arr.filter((x) => x.lon != null && miles(p, [x.lon, x.lat!]) <= 0.75).sort((a, b) => miles(p, [a.lon!, a.lat!]) - miles(p, [b.lon!, b.lat!]));
     const label = [f.properties.housenumber, f.properties.street ?? f.properties.name].filter(Boolean).join(' ') || q;
-    showSearch({ label, deals: near(data.deals), comps: near(data.comps.filter((c) => !c.dealId)), point: p });
+    showSearch({ label, deals: near(data.deals), comps: near(data.comps.filter((c) => !c.dealId && compVisible(c))), point: p });
   } catch { showSearch({ label: `“${q}”`, deals: [], comps: [] }); }
 }
 function showSearch(s: SearchResult) {
   if (state.deal) { state.deal = null; dealLayer.setSelected(null); }
   state.search = s;
-  const pts: [number, number][] = [...s.deals.map((d) => [d.lon, d.lat] as [number, number]), ...s.comps.map((c) => [c.lon, c.lat] as [number, number])];
+  const pts: [number, number][] = [...s.deals.map((d) => [d.lon, d.lat] as [number, number]), ...s.comps.filter((c) => c.lon != null).map((c) => [c.lon!, c.lat!] as [number, number])];
   setSearchHits(pts);
   if (s.point) pts.push(s.point);
   if (isMobile()) sheet.set('half');

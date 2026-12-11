@@ -19,7 +19,12 @@ export function createSearch(input: HTMLInputElement, list: HTMLElement, data: D
   }
   for (const c of data.comps) {
     if (c.dealId) continue; // live evidence rows are the deals themselves
-    index.push({ hit: { kind: 'comp', id: c.id, label: c.address, sub: `Comp · sold ${c.soldPrice == null ? '—' : k(c.soldPrice)} · ZIP ${c.zip}` }, text: norm(`${c.address} ${c.zip}`), rank: 3 });
+    // Live records keep their source label; unpinned records (no geocode) stay searchable.
+    const price = c.price ?? c.soldPrice;
+    const sub = c.sourceLabel
+      ? `${c.sourceLabel}${c.status ? ` · ${c.status}` : ''} · ${price == null ? 'price not listed' : `${k(price)}${c.closingVerified ? '' : ' advertised'}`}${c.zip ? ` · ZIP ${c.zip}` : ''}${c.lon == null ? ' · not on map' : ''}`
+      : `Comp · sold ${c.soldPrice == null ? '—' : k(c.soldPrice)} · ZIP ${c.zip}`;
+    index.push({ hit: { kind: 'comp', id: c.id, label: c.address, sub }, text: norm(`${c.address} ${c.city ?? ''} ${c.zip ?? ''} ${c.sourceLabel ?? ''}`), rank: 3 });
     const s = streets.get(c.street) ?? { deals: 0, comps: 0 }; s.comps++; streets.set(c.street, s);
   }
   for (const [street, n] of streets) index.push({ hit: { kind: 'street', street, label: street, sub: `Street · ${n.deals} deals · ${n.comps} comps` }, text: norm(street), rank: 1 });

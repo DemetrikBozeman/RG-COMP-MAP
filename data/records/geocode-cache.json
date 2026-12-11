@@ -1,5 +1,6 @@
 {
   "3875 Slayton Ave, Jackson, MS 39213": {
+    "status": "matched",
     "lon": -90.214858,
     "lat": 32.347086,
     "matched": "3875 SLAYTON AVE, JACKSON, MS, 39213",
@@ -7,6 +8,7 @@
     "precision": "address-range"
   },
   "3534 Mosley Ave, Jackson, MS 39213": {
+    "status": "matched",
     "lon": -90.188429,
     "lat": 32.349201,
     "matched": "3534 MOSLEY AVE, JACKSON, MS, 39213",
@@ -14,6 +16,7 @@
     "precision": "address-range"
   },
   "220-22 Eastview St, Jackson, MS 39209": {
+    "status": "matched",
     "lon": -90.214799,
     "lat": 32.311896,
     "matched": "220 EASTVIEW ST, JACKSON, MS, 39209",
@@ -21,6 +24,7 @@
     "precision": "address-range"
   },
   "103 Hemlock Rd, Brandon, MS 39042": {
+    "status": "matched",
     "lon": -89.974254,
     "lat": 32.274715,
     "matched": "103 HEMLOCK RD, BRANDON, MS, 39042",
@@ -28,6 +32,7 @@
     "precision": "address-range"
   },
   "3612 N Wabash St, Jackson, MS 39213": {
+    "status": "matched",
     "lon": -90.20874,
     "lat": 32.341658,
     "matched": "3612 N WABASH ST, JACKSON, MS, 39213",
@@ -35,6 +40,7 @@
     "precision": "address-range"
   },
   "5611 Queen Mary Lane, Jackson, MS 39209": {
+    "status": "matched",
     "lon": -90.273355,
     "lat": 32.34186,
     "matched": "5611 QUEEN MARY LN, JACKSON, MS, 39209",
@@ -42,6 +48,7 @@
     "precision": "address-range"
   },
   "1731 Maria Dr, Jackson, MS 39212": {
+    "status": "matched",
     "lon": -90.251495,
     "lat": 32.272637,
     "matched": "1731 MARIA DR, JACKSON, MS, 39204",
@@ -49,10 +56,600 @@
     "precision": "address-range"
   },
   "1080 Maria Dr, Jackson, MS 39212": {
+    "status": "matched",
     "lon": -90.241845,
     "lat": 32.271727,
     "matched": "1080 MARIA DR, JACKSON, MS, 39204",
     "zip": "39204",
+    "precision": "address-range"
+  },
+  "1020-1022 Voorhees Ave, Jackson, MS 39209": {
+    "status": "matched",
+    "query": "1020 Voorhees Ave, Jackson, MS 39209",
+    "lon": -90.2256,
+    "lat": 32.304551,
+    "matched": "1020 VOORHEES AVE, JACKSON, MS, 39209",
+    "zip": "39209",
+    "precision": "address-range"
+  },
+  "1656 Diane Dr, Jackson, MS 39204": {
+    "status": "matched",
+    "query": "1656 Diane Dr, Jackson, MS 39204",
+    "lon": -90.249753,
+    "lat": 32.273623,
+    "matched": "1656 DIANNE DR, JACKSON, MS, 39204",
+    "zip": "39204",
+    "precision": "address-range"
+  },
+  "191 Treehaven Dr, Jackson, MS 39212": {
+    "status": "matched",
+    "query": "191 Treehaven Dr, Jackson, MS 39212",
+    "lon": -90.224045,
+    "lat": 32.261488,
+    "matched": "191 TREEHAVEN DR, JACKSON, MS, 39212",
+    "zip": "39212",
+    "precision": "address-range"
+  },
+  "1059 Claiborne Ave, Jackson, MS 39209": {
+    "status": "matched",
+    "query": "1059 Claiborne Ave, Jackson, MS 39209",
+    "lon": -90.223549,
+    "lat": 32.303201,
+    "matched": "1059 CLAIBORNE AVE, JACKSON, MS, 39209",
+    "zip": "39209",
+    "precision": "address-range"
+  },
+  "1327 Dorgan Street, Jackson, MS 39204": {
+    "status": "matched",
+    "query": "1327 Dorgan Street, Jackson, MS 39204",
+    "lon": -90.241798,
+    "lat": 32.274441,
+    "matched": "1327 DORGAN ST, JACKSON, MS, 39204",
+    "zip": "39204",
+    "precision": "address-range"
+  },
+  "3177 Adrienne Drive, Jackson, MS 39212": {
+    "status": "matched",
+    "query": "3177 Adrienne Drive, Jackson, MS 39212",
+    "lon": -90.238791,
+    "lat": 32.258267,
+    "matched": "3177 ADRIENNE DR, JACKSON, MS, 39212",
+    "zip": "39212",
+    "precision": "address-range"
+  },
+  "5255 Queen Eleanor, Jackson, MS 39209": {
+    "status": "matched",
+    "query": "5255 Queen Eleanor, Jackson, MS 39209",
+    "lon": -90.264455,
+    "lat": 32.343087,
+    "matched": "5255 QUEEN ELEANOR LN, JACKSON, MS, 39209",
+    "zip": "39209",
+    "precision": "address-range"
+  },
+  "4221 Oakhill Dr, Jackson, MS 39206": {
+    "status": "matched",
+    "query": "4221 Oakhill Dr, Jackson, MS 39206",
+    "lon": -90.188518,
+    "lat": 32.360728,
+    "matched": "4221 OAK HILL DR, JACKSON, MS, 39206",
+    "zip": "39206",
+    "precision": "address-range"
+  },
+  "4247 Oakhill Dr, Jackson, MS 39206": {
+    "status": "matched",
+    "query": "4247 Oakhill Dr, Jackson, MS 39206",
+    "lon": -90.189053,
+    "lat": 32.361244,
+    "matched": "4247 OAK HILL DR, JACKSON, MS, 39206",
+    "zip": "39206",
+    "precision": "address-range"
+  },
+  "4147 El Paso St, Jackson, MS 39206": {
+    "status": "matched",
+    "query": "4147 El Paso St, Jackson, MS 39206",
+    "lon": -90.174251,
+    "lat": 32.360809,
+    "matched": "4147 EL PASO ST, JACKSON, MS, 39206",
+    "zip": "39206",
+    "precision": "address-range"
+  },
+  "3772 Edwards, Jackson, MS": {
+    "status": "matched",
+    "query": "3772 Edwards, Jackson, MS",
+    "lon": -90.194684,
+    "lat": 32.353579,
+    "matched": "3772 EDWARDS AVE, JACKSON, MS, 39213",
+    "zip": "39213",
+    "precision": "address-range"
+  },
+  "1504 Apple St, Jackson, MS": {
+    "status": "matched",
+    "query": "1504 Apple St, Jackson, MS",
+    "lon": -90.277708,
+    "lat": 32.309498,
+    "matched": "1504 APPLE ST, JACKSON, MS, 39209",
+    "zip": "39209",
+    "precision": "address-range"
+  },
+  "2401 Coronet Pl, Jackson, MS": {
+    "status": "matched",
+    "query": "2401 Coronet Pl, Jackson, MS",
+    "lon": -90.224521,
+    "lat": 32.273132,
+    "matched": "2401 CORONET PL, JACKSON, MS, 39204",
+    "zip": "39204",
+    "precision": "address-range"
+  },
+  "1243 Pittsburg St, Jackson, MS 39203": {
+    "status": "matched",
+    "query": "1243 Pittsburg St, Jackson, MS 39203",
+    "lon": -90.206168,
+    "lat": 32.302217,
+    "matched": "1243 PITTSBURG ST, JACKSON, MS, 39203",
+    "zip": "39203",
+    "precision": "address-range"
+  },
+  "4211 Oak Hill Dr, Jackson, MS 39206": {
+    "status": "matched",
+    "query": "4211 Oak Hill Dr, Jackson, MS 39206",
+    "lon": -90.188292,
+    "lat": 32.360551,
+    "matched": "4211 OAK HILL DR, JACKSON, MS, 39206",
+    "zip": "39206",
+    "precision": "address-range"
+  },
+  "3959 Oaklawn, Jackson, MS 39206": {
+    "status": "matched",
+    "query": "3959 Oaklawn, Jackson, MS 39206",
+    "lon": -90.176327,
+    "lat": 32.35705,
+    "matched": "3959 OAKLAWN DR, JACKSON, MS, 39206",
+    "zip": "39206",
+    "precision": "address-range"
+  },
+  "242 Cherry Hill Dr, Jackson, MS 39212": {
+    "status": "matched",
+    "query": "242 Cherry Hill Dr, Jackson, MS 39212",
+    "lon": -90.222309,
+    "lat": 32.2635,
+    "matched": "242 CHERRY HILL DR, JACKSON, MS, 39212",
+    "zip": "39212",
+    "precision": "address-range"
+  },
+  "2910 Clinton Ave, Jackson, MS 39209": {
+    "status": "matched",
+    "query": "2910 Clinton Ave, Jackson, MS 39209",
+    "lon": -90.225246,
+    "lat": 32.314796,
+    "matched": "2910 CLINTON AVE, JACKSON, MS, 39209",
+    "zip": "39209",
+    "precision": "address-range"
+  },
+  "122 Iris Ave, Jackson, MS 39206": {
+    "status": "matched",
+    "query": "122 Iris Ave, Jackson, MS 39206",
+    "lon": -90.173959,
+    "lat": 32.362173,
+    "matched": "122 IRIS AVE, JACKSON, MS, 39206",
+    "zip": "39206",
+    "precision": "address-range"
+  },
+  "4140 El Paso St, Jackson, MS 39206": {
+    "status": "matched",
+    "query": "4140 El Paso St, Jackson, MS 39206",
+    "lon": -90.173826,
+    "lat": 32.361287,
+    "matched": "4140 EL PASO ST, JACKSON, MS, 39206",
+    "zip": "39206",
+    "precision": "address-range"
+  },
+  "1933 Alta Vista Blvd, Jackson, MS": {
+    "status": "unresolved",
+    "query": "1933 Alta Vista Blvd, Jackson, MS"
+  },
+  "411 Savanna St, Jackson, MS 39212": {
+    "status": "matched",
+    "query": "411 Savanna St, Jackson, MS 39212",
+    "lon": -90.218003,
+    "lat": 32.241441,
+    "matched": "411 SAVANNA ST, JACKSON, MS, 39212",
+    "zip": "39212",
+    "precision": "address-range"
+  },
+  "5850 Deer Trail, Jackson, MS": {
+    "status": "matched",
+    "query": "5850 Deer Trail, Jackson, MS",
+    "lon": -90.109941,
+    "lat": 32.381243,
+    "matched": "5850 DEER TRL, JACKSON, MS, 39211",
+    "zip": "39211",
+    "precision": "address-range"
+  },
+  "2959 Sunray, Jackson, MS": {
+    "status": "matched",
+    "query": "2959 Sunray, Jackson, MS",
+    "lon": -90.222796,
+    "lat": 32.354123,
+    "matched": "2959 SUNRAY DR, JACKSON, MS, 39213",
+    "zip": "39213",
+    "precision": "address-range"
+  },
+  "3031 Oak Forest, Jackson, MS 39212": {
+    "status": "matched",
+    "query": "3031 Oak Forest, Jackson, MS 39212",
+    "lon": -90.246978,
+    "lat": 32.262198,
+    "matched": "3031 OAK FOREST DR, JACKSON, MS, 39212",
+    "zip": "39212",
+    "precision": "address-range"
+  },
+  "230 Savanna St, Jackson, MS 39212": {
+    "status": "matched",
+    "query": "230 Savanna St, Jackson, MS 39212",
+    "lon": -90.227141,
+    "lat": 32.241999,
+    "matched": "230 SAVANNA ST, JACKSON, MS, 39212",
+    "zip": "39212",
+    "precision": "address-range"
+  },
+  "228 Winfield, Jackson, MS 39212": {
+    "status": "matched",
+    "query": "228 Winfield, Jackson, MS 39212",
+    "lon": -90.227177,
+    "lat": 32.243083,
+    "matched": "228 WINFIELD ST, JACKSON, MS, 39212",
+    "zip": "39212",
+    "precision": "address-range"
+  },
+  "952 Glenwood, Jackson, MS 39209": {
+    "status": "matched",
+    "query": "952 Glenwood, Jackson, MS 39209",
+    "lon": -90.235761,
+    "lat": 32.305062,
+    "matched": "952 GLENWOOD ST, JACKSON, MS, 39209",
+    "zip": "39209",
+    "precision": "address-range"
+  },
+  "618 Robinhood Rd, Jackson, MS 39206": {
+    "status": "matched",
+    "query": "618 Robinhood Rd, Jackson, MS 39206",
+    "lon": -90.163376,
+    "lat": 32.359156,
+    "matched": "618 ROBINHOOD RD, JACKSON, MS, 39206",
+    "zip": "39206",
+    "precision": "address-range"
+  },
+  "637 Briarcliff Cir, Jackson, MS 39212": {
+    "status": "matched",
+    "query": "637 Briarcliff Cir, Jackson, MS 39212",
+    "lon": -90.248185,
+    "lat": 32.243652,
+    "matched": "637 BRIARCLIFF CIR, JACKSON, MS, 39212",
+    "zip": "39212",
+    "precision": "address-range"
+  },
+  "1027 Maria Dr, Jackson, MS 39212": {
+    "status": "matched",
+    "query": "1027 Maria Dr, Jackson, MS 39212",
+    "lon": -90.24293,
+    "lat": 32.272989,
+    "matched": "1027 MARIA DR, JACKSON, MS, 39204",
+    "zip": "39204",
+    "precision": "address-range"
+  },
+  "1540 Burton, Jackson, MS 39209": {
+    "status": "matched",
+    "query": "1540 Burton, Jackson, MS 39209",
+    "lon": -90.273327,
+    "lat": 32.307211,
+    "matched": "1540 BURTON ST, JACKSON, MS, 39209",
+    "zip": "39209",
+    "precision": "address-range"
+  },
+  "715 Kirkley Dr, Jackson, MS 39206": {
+    "status": "matched",
+    "query": "715 Kirkley Dr, Jackson, MS 39206",
+    "lon": -90.1867,
+    "lat": 32.366989,
+    "matched": "715 KIRKLEY DR, JACKSON, MS, 39206",
+    "zip": "39206",
+    "precision": "address-range"
+  },
+  "1910 Deborah Street, Pearl, MS 39208": {
+    "status": "matched",
+    "query": "1910 Deborah Street, Pearl, MS 39208",
+    "lon": -90.138312,
+    "lat": 32.254973,
+    "matched": "1910 DEBORAH ST, PEARL, MS, 39208",
+    "zip": "39208",
+    "precision": "address-range"
+  },
+  "1248 Richland Avenue, Pearl, MS 39208": {
+    "status": "matched",
+    "query": "1248 Richland Avenue, Pearl, MS 39208",
+    "lon": -90.123824,
+    "lat": 32.244752,
+    "matched": "1248 RICHLAND AVE, PEARL, MS, 39208",
+    "zip": "39208",
+    "precision": "address-range"
+  },
+  "421 Riverbend Drive, Byram, MS 39272": {
+    "status": "matched",
+    "query": "421 Riverbend Drive, Byram, MS 39272",
+    "lon": -90.244497,
+    "lat": 32.191119,
+    "matched": "421 RIVERBEND DR, BYRAM, MS, 39272",
+    "zip": "39272",
+    "precision": "address-range"
+  },
+  "157 William McKinley Circle, Jackson, MS 39213": {
+    "status": "matched",
+    "query": "157 William McKinley Circle, Jackson, MS 39213",
+    "lon": -90.262758,
+    "lat": 32.366234,
+    "matched": "157 WILLIAM MCKINLEY CIR, JACKSON, MS, 39213",
+    "zip": "39213",
+    "precision": "address-range"
+  },
+  "111 Maxine Drive, Pearl, MS 39208": {
+    "status": "matched",
+    "query": "111 Maxine Drive, Pearl, MS 39208",
+    "lon": -90.109599,
+    "lat": 32.281047,
+    "matched": "111 MAXINE DR, PEARL, MS, 39208",
+    "zip": "39208",
+    "precision": "address-range"
+  },
+  "689 Ralde Circle, Ridgeland, MS 39157": {
+    "status": "matched",
+    "query": "689 Ralde Circle, Ridgeland, MS 39157",
+    "lon": -90.136873,
+    "lat": 32.411084,
+    "matched": "689 RALDE CIR, RIDGELAND, MS, 39157",
+    "zip": "39157",
+    "precision": "address-range"
+  },
+  "1225 Deeb Street, Pearl, MS 39208": {
+    "status": "matched",
+    "query": "1225 Deeb Street, Pearl, MS 39208",
+    "lon": -90.122671,
+    "lat": 32.245003,
+    "matched": "1225 DEEB ST, PEARL, MS, 39208",
+    "zip": "39208",
+    "precision": "address-range"
+  },
+  "4026 Coker Road, Madison, MS 39110": {
+    "status": "matched",
+    "query": "4026 Coker Road, Madison, MS 39110",
+    "lon": -90.222296,
+    "lat": 32.47871,
+    "matched": "4026 COKER RD, MADISON, MS, 39110",
+    "zip": "39110",
+    "precision": "address-range"
+  },
+  "104 Tolleson Cove, Brandon, MS 39042": {
+    "status": "matched",
+    "query": "104 Tolleson Cove, Brandon, MS 39042",
+    "lon": -89.996919,
+    "lat": 32.303564,
+    "matched": "104 TOLLESON COVE, BRANDON, MS, 39042",
+    "zip": "39042",
+    "precision": "address-range"
+  },
+  "208 Lakeview Drive, Clinton, MS 39056": {
+    "status": "matched",
+    "query": "208 Lakeview Drive, Clinton, MS 39056",
+    "lon": -90.311293,
+    "lat": 32.338857,
+    "matched": "208 W LAKEVIEW DR, CLINTON, MS, 39056",
+    "zip": "39056",
+    "precision": "address-range"
+  },
+  "313 Magnolia Road, Clinton, MS 39056": {
+    "status": "matched",
+    "query": "313 Magnolia Road, Clinton, MS 39056",
+    "lon": -90.282813,
+    "lat": 32.34659,
+    "matched": "313 MAGNOLIA RD, CLINTON, MS, 39056",
+    "zip": "39056",
+    "precision": "address-range"
+  },
+  "304 Mallory Drive, Byram, MS 39272": {
+    "status": "matched",
+    "query": "304 Mallory Drive, Byram, MS 39272",
+    "lon": -90.295941,
+    "lat": 32.18731,
+    "matched": "304 MALLORY DR, BYRAM, MS, 39272",
+    "zip": "39272",
+    "precision": "address-range"
+  },
+  "725 Nakoma Drive, Jackson, MS 39206": {
+    "status": "matched",
+    "query": "725 Nakoma Drive, Jackson, MS 39206",
+    "lon": -90.185897,
+    "lat": 32.371441,
+    "matched": "725 NAKOMA DR, JACKSON, MS, 39206",
+    "zip": "39206",
+    "precision": "address-range"
+  },
+  "101 Lakeside Drive, Brandon, MS 39042": {
+    "status": "matched",
+    "query": "101 Lakeside Drive, Brandon, MS 39042",
+    "lon": -90.030848,
+    "lat": 32.378299,
+    "matched": "101 LAKESIDE DR, BRANDON, MS, 39047",
+    "zip": "39047",
+    "precision": "address-range"
+  },
+  "1011 Brashears Point, Ridgeland, MS 39157": {
+    "status": "matched",
+    "query": "1011 Brashears Point, Ridgeland, MS 39157",
+    "lon": -90.098666,
+    "lat": 32.41733,
+    "matched": "1011 BRASHEARS PT, RIDGELAND, MS, 39157",
+    "zip": "39157",
+    "precision": "address-range"
+  },
+  "102 Cedar Brook Drive, Pearl, MS 39208": {
+    "status": "matched",
+    "query": "102 Cedar Brook Drive, Pearl, MS 39208",
+    "lon": -90.051202,
+    "lat": 32.222043,
+    "matched": "102 CEDAR BROOK DR, PEARL, MS, 39208",
+    "zip": "39208",
+    "precision": "address-range"
+  },
+  "103 Camelia Place, Brandon, MS 39047": {
+    "status": "matched",
+    "query": "103 Camelia Place, Brandon, MS 39047",
+    "lon": -90.006006,
+    "lat": 32.372999,
+    "matched": "103 CAMELIA PL, BRANDON, MS, 39047",
+    "zip": "39047",
+    "precision": "address-range"
+  },
+  "104 Gayden Street, Brandon, MS 39042": {
+    "status": "matched",
+    "query": "104 Gayden Street, Brandon, MS 39042",
+    "lon": -89.976293,
+    "lat": 32.266612,
+    "matched": "104 GAYDEN ST, BRANDON, MS, 39042",
+    "zip": "39042",
+    "precision": "address-range"
+  },
+  "1043 Windrose Drive, Brandon, MS 39047": {
+    "status": "matched",
+    "query": "1043 Windrose Drive, Brandon, MS 39047",
+    "lon": -90.034868,
+    "lat": 32.392688,
+    "matched": "1043 WINDROSE DR, BRANDON, MS, 39047",
+    "zip": "39047",
+    "precision": "address-range"
+  },
+  "105 Gayden Street, Brandon, MS 39042": {
+    "status": "matched",
+    "query": "105 Gayden Street, Brandon, MS 39042",
+    "lon": -89.976428,
+    "lat": 32.266626,
+    "matched": "105 GAYDEN ST, BRANDON, MS, 39042",
+    "zip": "39042",
+    "precision": "address-range"
+  },
+  "101 Sara Fox Drive, Brandon, MS 39047": {
+    "status": "matched",
+    "query": "101 Sara Fox Drive, Brandon, MS 39047",
+    "lon": -89.937304,
+    "lat": 32.399086,
+    "matched": "101 SARA FOX DR, BRANDON, MS, 39047",
+    "zip": "39047",
+    "precision": "address-range"
+  },
+  "1018 Thompson Road, Clinton, MS 39056": {
+    "status": "matched",
+    "query": "1018 Thompson Road, Clinton, MS 39056",
+    "lon": -90.339739,
+    "lat": 32.359487,
+    "matched": "1018 THOMPSON RD, CLINTON, MS, 39056",
+    "zip": "39056",
+    "precision": "address-range"
+  },
+  "102 Cherry Bark Way, Pearl, MS 39208": {
+    "status": "matched",
+    "query": "102 Cherry Bark Way, Pearl, MS 39208",
+    "lon": -90.046929,
+    "lat": 32.232148,
+    "matched": "102 CHERRY BARK WAY, PEARL, MS, 39208",
+    "zip": "39208",
+    "precision": "address-range"
+  },
+  "103 Caribbean Cove, Clinton, MS 39056": {
+    "status": "matched",
+    "query": "103 Caribbean Cove, Clinton, MS 39056",
+    "lon": -90.30154,
+    "lat": 32.354387,
+    "matched": "103 CARIBBEAN COVE, CLINTON, MS, 39056",
+    "zip": "39056",
+    "precision": "address-range"
+  },
+  "104 Stevens Drive, Brandon, MS 39047": {
+    "status": "matched",
+    "query": "104 Stevens Drive, Brandon, MS 39047",
+    "lon": -89.959535,
+    "lat": 32.423615,
+    "matched": "104 STEVENS DR, BRANDON, MS, 39047",
+    "zip": "39047",
+    "precision": "address-range"
+  },
+  "105 Addison Way, Canton, MS 39046": {
+    "status": "matched",
+    "query": "105 Addison Way, Canton, MS 39046",
+    "lon": -90.022767,
+    "lat": 32.516113,
+    "matched": "105 ADDISON WAY, CANTON, MS, 39046",
+    "zip": "39046",
+    "precision": "address-range"
+  },
+  "105 Heron Court, Brandon, MS 39047": {
+    "status": "matched",
+    "query": "105 Heron Court, Brandon, MS 39047",
+    "lon": -90.008279,
+    "lat": 32.380215,
+    "matched": "105 HERON CT, BRANDON, MS, 39047",
+    "zip": "39047",
+    "precision": "address-range"
+  },
+  "101 West Dewey Camp Drive, Florence, MS 39073": {
+    "status": "matched",
+    "query": "101 West Dewey Camp Drive, Florence, MS 39073",
+    "lon": -90.174079,
+    "lat": 32.163946,
+    "matched": "101 W DEWEY CAMP, FLORENCE, MS, 39073",
+    "zip": "39073",
+    "precision": "address-range"
+  },
+  "102 Avery Forest, Canton, MS 39046": {
+    "status": "matched",
+    "query": "102 Avery Forest, Canton, MS 39046",
+    "lon": -90.032702,
+    "lat": 32.527404,
+    "matched": "102 AVERY FOREST, CANTON, MS, 39046",
+    "zip": "39046",
+    "precision": "address-range"
+  },
+  "1021 College South Cove, Brandon, MS 39042": {
+    "status": "matched",
+    "query": "1021 College South Cove, Brandon, MS 39042",
+    "lon": -89.989892,
+    "lat": 32.257679,
+    "matched": "1021 COLLEGE SOUTH COVE, BRANDON, MS, 39042",
+    "zip": "39042",
+    "precision": "address-range"
+  },
+  "1037 Windrose Drive, Brandon, MS 39047": {
+    "status": "matched",
+    "query": "1037 Windrose Drive, Brandon, MS 39047",
+    "lon": -90.035183,
+    "lat": 32.392759,
+    "matched": "1037 WINDROSE DR, BRANDON, MS, 39047",
+    "zip": "39047",
+    "precision": "address-range"
+  },
+  "104 Willow Court, Madison, MS 39110": {
+    "status": "matched",
+    "query": "104 Willow Court, Madison, MS 39110",
+    "lon": -90.114946,
+    "lat": 32.466727,
+    "matched": "104 WILLOW CT, MADISON, MS, 39110",
+    "zip": "39110",
+    "precision": "address-range"
+  },
+  "105 Carrie Drive, Clinton, MS 39056": {
+    "status": "matched",
+    "query": "105 Carrie Drive, Clinton, MS 39056",
+    "lon": -90.2998,
+    "lat": 32.332287,
+    "matched": "105 CARRIE DR, CLINTON, MS, 39056",
+    "zip": "39056",
     "precision": "address-range"
   }
 }

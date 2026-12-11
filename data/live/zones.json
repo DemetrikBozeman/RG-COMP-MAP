@@ -24,13 +24,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 1
+    "evidence": 1,
+    "market": 4
    },
    "medium": {
-    "evidence": 1
+    "evidence": 1,
+    "market": 4
    },
    "heavy": {
-    "evidence": 1
+    "evidence": 1,
+    "market": 4
    }
   }
  },
@@ -59,13 +62,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 7
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 7
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 7
    }
   }
  },
@@ -94,13 +100,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 5
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 5
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 5
    }
   }
  },
@@ -129,13 +138,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 1
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 1
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 1
    }
   }
  },
@@ -164,13 +176,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 2
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 2
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 2
    }
   }
  },
@@ -199,13 +214,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    }
   }
  },
@@ -234,13 +252,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 2
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 2
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 2
    }
   }
  },
@@ -269,13 +290,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    }
   }
  },
@@ -304,13 +328,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    }
   }
  },
@@ -345,6 +372,7 @@
     "maoHigh": 202000,
     "fee": 10000,
     "evidence": 0,
+    "market": 0,
     "buyPct": 0.7
    },
    "medium": {
@@ -354,6 +382,7 @@
     "maoHigh": 192000,
     "fee": 10000,
     "evidence": 0,
+    "market": 0,
     "buyPct": 0.7
    },
    "heavy": {
@@ -363,6 +392,7 @@
     "maoHigh": 182000,
     "fee": 10000,
     "evidence": 0,
+    "market": 0,
     "buyPct": 0.7
    }
   }
@@ -398,6 +428,7 @@
     "maoHigh": -11500,
     "fee": 10000,
     "evidence": 0,
+    "market": 1,
     "buyPct": 0.7
    },
    "medium": {
@@ -407,6 +438,7 @@
     "maoHigh": -21500,
     "fee": 10000,
     "evidence": 0,
+    "market": 1,
     "buyPct": 0.7
    },
    "heavy": {
@@ -416,6 +448,7 @@
     "maoHigh": -31500,
     "fee": 10000,
     "evidence": 0,
+    "market": 1,
     "buyPct": 0.7
    }
   }
@@ -451,6 +484,7 @@
     "maoHigh": -7000,
     "fee": 10000,
     "evidence": 0,
+    "market": 4,
     "buyPct": 0.65
    },
    "medium": {
@@ -460,6 +494,7 @@
     "maoHigh": -17000,
     "fee": 10000,
     "evidence": 1,
+    "market": 4,
     "buyPct": 0.65
    },
    "heavy": {
@@ -469,6 +504,7 @@
     "maoHigh": -27000,
     "fee": 10000,
     "evidence": 1,
+    "market": 4,
     "buyPct": 0.65
    }
   }
@@ -504,6 +540,7 @@
     "maoHigh": 34000,
     "fee": 10000,
     "evidence": 0,
+    "market": 10,
     "buyPct": 0.7
    },
    "medium": {
@@ -513,6 +550,7 @@
     "maoHigh": 24000,
     "fee": 10000,
     "evidence": 0,
+    "market": 10,
     "buyPct": 0.7
    },
    "heavy": {
@@ -522,6 +560,7 @@
     "maoHigh": 14000,
     "fee": 10000,
     "evidence": 0,
+    "market": 10,
     "buyPct": 0.7
    }
   }
@@ -551,13 +590,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 6
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 6
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 6
    }
   }
  },
@@ -592,6 +634,7 @@
     "maoHigh": -500,
     "fee": 10000,
     "evidence": 2,
+    "market": 7,
     "buyPct": 0.65
    },
    "medium": {
@@ -601,6 +644,7 @@
     "maoHigh": -10500,
     "fee": 10000,
     "evidence": 0,
+    "market": 7,
     "buyPct": 0.65
    },
    "heavy": {
@@ -610,6 +654,7 @@
     "maoHigh": -20500,
     "fee": 10000,
     "evidence": 0,
+    "market": 7,
     "buyPct": 0.65
    }
   }
@@ -639,13 +684,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    }
   }
  },
@@ -680,6 +728,7 @@
     "maoHigh": 167000,
     "fee": 10000,
     "evidence": 0,
+    "market": 1,
     "buyPct": 0.7
    },
    "medium": {
@@ -689,6 +738,7 @@
     "maoHigh": 157000,
     "fee": 10000,
     "evidence": 0,
+    "market": 1,
     "buyPct": 0.7
    },
    "heavy": {
@@ -698,6 +748,7 @@
     "maoHigh": 147000,
     "fee": 10000,
     "evidence": 0,
+    "market": 1,
     "buyPct": 0.7
    }
   }
@@ -733,6 +784,7 @@
     "maoHigh": 9000,
     "fee": 10000,
     "evidence": 0,
+    "market": 8,
     "buyPct": 0.65
    },
    "medium": {
@@ -742,6 +794,7 @@
     "maoHigh": -1000,
     "fee": 10000,
     "evidence": 0,
+    "market": 8,
     "buyPct": 0.65
    },
    "heavy": {
@@ -751,6 +804,7 @@
     "maoHigh": -11000,
     "fee": 10000,
     "evidence": 0,
+    "market": 8,
     "buyPct": 0.65
    }
   }
@@ -786,6 +840,7 @@
     "maoHigh": 2500,
     "fee": 10000,
     "evidence": 2,
+    "market": 3,
     "buyPct": 0.65
    },
    "medium": {
@@ -795,6 +850,7 @@
     "maoHigh": -7500,
     "fee": 10000,
     "evidence": 1,
+    "market": 3,
     "buyPct": 0.65
    },
    "heavy": {
@@ -804,6 +860,7 @@
     "maoHigh": -17500,
     "fee": 10000,
     "evidence": 0,
+    "market": 3,
     "buyPct": 0.65
    }
   }
@@ -833,13 +890,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    }
   }
  },
@@ -868,13 +928,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    }
   }
  },
@@ -903,13 +966,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    }
   }
  },
@@ -938,13 +1004,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 0
    }
   }
  },
@@ -973,13 +1042,16 @@
   ],
   "guidance": {
    "light": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 2
    },
    "medium": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 2
    },
    "heavy": {
-    "evidence": 0
+    "evidence": 0,
+    "market": 2
    }
   }
  }

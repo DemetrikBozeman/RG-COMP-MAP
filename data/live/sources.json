@@ -5,23 +5,74 @@
    "label": "RG closings",
    "loaded": true,
    "count": 8,
-   "mapped": 8
+   "mapped": 8,
+   "driveVerified": 0
   },
   {
    "id": "atlas",
    "label": "Atlas",
-   "loaded": false,
-   "count": 0,
-   "mapped": 0
+   "loaded": true,
+   "count": 33,
+   "mapped": 33,
+   "driveVerified": 0
   },
   {
    "id": "usaph",
    "label": "USA Property Hunters",
-   "loaded": false,
-   "count": 0,
-   "mapped": 0
+   "loaded": true,
+   "count": 33,
+   "mapped": 32,
+   "driveVerified": 0
   }
  ],
  "skipped": [],
+ "review": {
+  "driveIndexAvailable": false,
+  "driveIndexGeneratedAt": null,
+  "notImported": [
+   {
+    "file": "rg-comp-and-offer-map-index.csv",
+    "source": "usaph",
+    "property": "171 Bellegrove Cir",
+    "city": "Brandon",
+    "zip": "39047",
+    "reason": "Listed on the live site only, not in the comp packet",
+    "statusSite": "Closed",
+    "livePosted": 110000
+   },
+   {
+    "file": "rg-comp-and-offer-map-index.csv",
+    "source": "usaph",
+    "property": "440 W Lane Dr",
+    "city": "Jackson",
+    "zip": "39209",
+    "reason": "Listed on the live site only, not in the comp packet",
+    "statusSite": "Closed",
+    "livePosted": 48000
+   },
+   {
+    "file": "rg-comp-and-offer-map-index.csv",
+    "source": "usaph",
+    "property": "2327 Coronet Pl",
+    "city": "Jackson",
+    "zip": null,
+    "reason": "Listed on the live site only, not in the comp packet",
+    "statusSite": "Closed",
+    "livePosted": 35000
+   }
+  ],
+  "extraDriveFolders": {},
+  "unmapped": [
+   {
+    "id": "usaph:1933-alta-vista-blvd-jackson",
+    "address": "1933 Alta Vista Blvd",
+    "status": "unresolved"
+   }
+  ],
+  "driveAmbiguous": []
+ },
+ "packets": [
+  "rg-comp-and-offer-map-index.csv"
+ ],
  "builtAt": "2026-12-11"
 }

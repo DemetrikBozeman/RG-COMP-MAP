@@ -288,3 +288,18 @@ body.embed .maplibregl-ctrl-bottom-right { right: 0; }
   .embed-foot { display: block; }
 }
 .maplibregl-popup { z-index: 6; }
+
+/* ---- Live comps: source colours, Drive pictures, observations ---- */
+.comp-dot[style*="--c"] { background: var(--c); box-shadow: 0 0 0 2px #121418, 0 0 0 3px color-mix(in srgb, var(--c) 60%, transparent); }
+.row-price small { display: block; font-size: 10px; font-weight: 600; color: var(--muted, #9aa0aa); text-align: right; }
+.drive { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); }
+.drive .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted, #9aa0aa); }
+.drive-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.btn.drive { text-decoration: none; }
+.drive-note { font-size: 12px; font-weight: 600; color: #fbbf24; }
+.drive-note.muted { color: var(--muted, #9aa0aa); font-weight: 500; }
+.gallery.listing img { object-fit: cover; }
+.facts .wide, .stats .wide { grid-column: 1 / -1; }
+ul.obs { list-style: none; padding: 0; margin: 4px 0 0; font-size: 12px; color: var(--muted, #9aa0aa); display: grid; gap: 4px; }
+.linkish { background: none; border: 0; padding: 0; color: #8fb4ff; text-decoration: underline; cursor: pointer; font: inherit; }
+p.small { font-size: 12px; }
