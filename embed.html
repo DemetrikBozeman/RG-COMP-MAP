@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Homes RG has bought near you</title>
+</head>
+<body class="embed">
+  <div class="embed-shell">
+    <header class="embed-head">
+      <span class="logo" aria-hidden="true">RG</span>
+      <div><h1>Homes we've bought near you</h1><p id="embed-sub">Jackson metro · approximate locations</p></div>
+      <button type="button" class="btn cta" data-cta>Request my cash offer</button>
+    </header>
+    <div class="embed-map">
+      <div id="map" aria-label="Map of homes RG Buys Homes has purchased (approximate locations)"></div>
+      <div class="embed-badge">Locations are approximate</div>
+    </div>
+    <footer class="embed-foot"><button type="button" class="btn cta" data-cta>Request my cash offer</button></footer>
+  </div>
+  <div class="offer-dialog" id="offer-dialog" hidden>
+    <form class="offer-form" id="offer-form" aria-labelledby="offer-title">
+      <h2 id="offer-title">Get your cash offer</h2>
+      <p>Tell us about the property. A local RG rep will follow up with a no-obligation offer.</p>
+      <label>Property address<input name="address" required autocomplete="street-address" /></label>
+      <label>Your name<input name="name" required autocomplete="name" /></label>
+      <label>Mobile phone<input name="phone" type="tel" required autocomplete="tel" inputmode="tel" /></label>
+      <div class="actions"><button type="button" class="btn secondary" data-close>Cancel</button><button type="submit" class="btn">Request offer</button></div>
+    </form>
+  </div>
+  <script type="module" src="/src/embed.ts"></script>
+</body>
+</html>

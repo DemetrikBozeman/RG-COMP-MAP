@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>RG Comp Map · Jackson, MS</title>
+  <meta name="theme-color" content="#16181c" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234c8dff'/%3E%3Ctext x='16' y='21' font-family='Arial' font-weight='700' font-size='14' fill='white' text-anchor='middle'%3ERG%3C/text%3E%3C/svg%3E" />
+</head>
+<body class="mode-deals">
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true">RG</span><span class="brand-name">Comp Map</span><span class="market">Jackson, MS</span></div>
+    <div class="modes" role="tablist" aria-label="Map">
+      <button role="tab" id="tab-deals" data-mode="deals" aria-selected="true">Deal Map</button>
+      <button role="tab" id="tab-offers" data-mode="offers" aria-selected="false">Offer Map</button>
+    </div>
+    <div class="search" role="search">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="search" type="search" placeholder="Street, address, ZIP or neighborhood" autocomplete="off" spellcheck="false"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" aria-label="Search the map" />
+      <ul id="suggest" role="listbox" hidden></ul>
+    </div>
+    <div class="tier-control top-tier" role="radiogroup" aria-label="Rehab tier"></div>
+  </header>
+  <main>
+    <div id="map" aria-label="Interactive map of Jackson, Mississippi"></div>
+    <div id="zone-tip" class="zone-tip" role="status" aria-live="polite" hidden></div>
+    <div id="legend" class="legend"></div>
+    <aside id="panel" class="panel" data-sheet="peek" aria-label="Results and details">
+      <button class="sheet-handle" type="button" aria-label="Resize panel"><span></span></button>
+      <div id="panel-body" class="panel-body"></div>
+    </aside>
+    <div class="map-note">Sample comps &amp; deals on real streets · ZIP boundaries: 2020 US Census ZCTA · <button id="motion-toggle" type="button">Motion: system</button></div>
+  </main>
+  <script type="module" src="/src/app.ts"></script>
+</body>
+</html>

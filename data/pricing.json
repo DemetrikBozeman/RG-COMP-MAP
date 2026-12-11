@@ -1,0 +1,38 @@
+{
+  "_source": "RG 'Jackson MS Wholesale Cheatsheet' and 'jackson_offer_knowledge_base.xlsx' (ARV by ZIP, rehab tiers, map anchors). Zones listed under 'approved' carry RG-approved ARV ranges; every other zone is Review Needed until pricing is approved.",
+  "tiers": {
+    "light":  { "label": "Light",  "repairMin": 15000, "repairMax": 20000, "note": "Light repairs only. Lands at the upper end of the zone range." },
+    "medium": { "label": "Medium", "repairMin": 25000, "repairMax": 30000, "note": "Average rehab level. Lands at the midpoint." },
+    "heavy":  { "label": "Heavy",  "repairMin": 35000, "repairMax": 40000, "note": "Gut rehab or severe issues. Lands at the lower end." }
+  },
+  "formula": { "arvPct": 0.70, "conservativePct": 0.65, "cushion": 10000, "closing": 8000, "assignment": 10000,
+               "conservativeZips": ["39209", "39212", "39213", "39204"] },
+  "approved": {
+    "39209": { "name": "West Jackson",        "arvMin": 30000,  "arvMax": 65000,  "wholesale": "Older rentals, assume heavy repairs. Conservative offers only.", "hold": "Only works if bought $15K–$30K." },
+    "39212": { "name": "South / SW Jackson",  "arvMin": 60000,  "arvMax": 80000,  "wholesale": "Stable 3/2 rental market; medium repairs common.", "hold": "Stable holds; aim under $60K purchase." },
+    "39204": { "name": "South Jackson",       "arvMin": 25000,  "arvMax": 55000,  "wholesale": "Distressed, strong rental demand; medium-heavy repairs.", "hold": "Keep offers under $35K." },
+    "39206": { "name": "North Jackson",       "arvMin": 80000,  "arvMax": 110000, "wholesale": "Brick homes, better areas; light–medium repairs.", "hold": "Target $45K–$70K." },
+    "39202": { "name": "Belhaven / Fondren",  "arvMin": 150000, "arvMax": 350000, "wholesale": "High retail/STR potential; wholesale only if resale is clear.", "hold": "Only hold if under $120K." },
+    "39211": { "name": "Northeast Jackson",   "arvMin": 150000, "arvMax": 300000, "wholesale": "Owner-occupied flips; wholesale spreads tighter.", "hold": "Rentals tough; duplex/unique only." },
+    "39213": { "name": "North / NW Jackson",  "arvMin": 40000,  "arvMax": 70000,  "wholesale": "Lower-income rentals, heavy repairs + extra cushion.", "hold": "Ultra-low buys under $25K only." },
+    "39203": { "name": "Downtown / Southwest","arvMin": 30000,  "arvMax": 45000,  "wholesale": "Transitional, small homes; very conservative offers.", "hold": "Viable only if under $20K." }
+  },
+  "review": {
+    "39201": { "name": "Downtown Jackson" },
+    "39216": { "name": "Eastover / LeFleur" },
+    "39217": { "name": "Jackson State" },
+    "39210": { "name": "Millsaps" },
+    "39272": { "name": "Byram" },
+    "39208": { "name": "Pearl",            "draftOfferMin": 40000, "draftOfferMax": 45000, "anchor": "East Jackson / Pearl: higher demand pocket." },
+    "39232": { "name": "Flowood / Reservoir", "draftOfferMin": 100000, "draftOfferMax": 120000, "anchor": "NE Jackson / Flowood / Reservoir: affluent, flips possible." },
+    "39157": { "name": "Ridgeland" },
+    "39110": { "name": "Madison" },
+    "39056": { "name": "Clinton",          "draftOfferMin": 35000, "draftOfferMax": 38000, "anchor": "Clinton / Woodmoor: west side, conservative." },
+    "39047": { "name": "Brandon (Reservoir East)" },
+    "39042": { "name": "Brandon" },
+    "39218": { "name": "Richland",         "draftOfferMin": 25000, "draftOfferMax": 30000, "anchor": "Richland / South Jackson: rental-heavy zone." },
+    "39170": { "name": "Terry",  "anchor": "Pocahontas / Terry / Star / Florence: conservative; align with nearby ZIP rules." },
+    "39154": { "name": "Raymond" },
+    "39073": { "name": "Florence",         "anchor": "Pocahontas / Terry / Star / Florence: conservative; align with nearby ZIP rules." }
+  }
+}

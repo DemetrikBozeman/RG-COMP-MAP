@@ -1,0 +1,36 @@
+import type { StyleSpecification, LayerSpecification } from 'maplibre-gl';
+
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
+export const FONT_REGULAR = ['Noto Sans Regular'];
+export const FONT_BOLD = ['Noto Sans Bold'];
+
+/** OpenFreeMap "dark" vector style, re-tuned to a charcoal palette with readable street labels. */
+export async function charcoalStyle(): Promise<StyleSpecification> {
+  const style: StyleSpecification = await fetch(STYLE_URL).then((r) => r.json());
+  const paint = (id: string, key: string, value: unknown) => {
+    const l = style.layers.find((x) => x.id === id) as (LayerSpecification & { paint?: Record<string, unknown> }) | undefined;
+    if (l) (l.paint ||= {})[key] = value;
+  };
+  paint('background', 'background-color', '#1b1d21');
+  paint('water', 'fill-color', '#121519');
+  paint('landuse_residential', 'fill-color', '#202227');
+  paint('landcover_wood', 'fill-color', '#1d2321');
+  paint('landuse_park', 'fill-color', '#1d2421');
+  paint('building', 'fill-color', '#25272c');
+  for (const id of ['highway_minor', 'highway_path']) paint(id, 'line-color', '#33363d');
+  for (const id of ['highway_major_inner', 'highway_major_subtle']) paint(id, 'line-color', '#40444c');
+  for (const id of ['highway_motorway_inner', 'highway_motorway_subtle']) paint(id, 'line-color', '#4a4f59');
+  for (const l of style.layers) {
+    if (l.type !== 'symbol') continue;
+    const p = ((l as { paint?: Record<string, unknown> }).paint ||= {});
+    const isRoad = l.id.startsWith('highway_name');
+    p['text-color'] = isRoad ? '#b9bfc9' : l.id.startsWith('place') ? '#d5dae2' : '#8f96a3';
+    p['text-halo-color'] = '#15171a';
+    p['text-halo-width'] = 1.4;
+    if (isRoad) {
+      const lay = ((l as { layout?: Record<string, unknown> }).layout ||= {});
+      lay['text-size'] = ['interpolate', ['linear'], ['zoom'], 13, 11, 17, 14];
+    }
+  }
+  return style;
+}
