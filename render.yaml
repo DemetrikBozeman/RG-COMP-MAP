@@ -1,0 +1,25 @@
+# Render Blueprint for the private RG Maps staff preview.
+# Dashboard: New → Blueprint → pick this repo and branch. See docs/DEPLOY.md.
+services:
+  - type: web
+    name: rg-maps-staff
+    runtime: node
+    plan: starter            # $7/mo, always on. "free" also works but sleeps after 15 idle minutes.
+    region: ohio
+    branch: claude/happy-bardeen-4y0fhj
+    autoDeploy: false        # deploy on purpose (Manual Deploy), so pushes don't change the preview
+    # --include=dev: the build needs vite + typescript even though NODE_ENV=production.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server/index.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production    # the server refuses to start without a 32+ char RG_MAPS_SECRET
+      - key: RG_MAPS_SECRET
+        generateValue: true  # Render creates and stores a random secret; never in the repo
+      - key: RG_MAPS_USERS
+        sync: false          # staff accounts: email:scrypt-hash pairs, entered in the dashboard
+      - key: RG_MAPS_SECURE_COOKIE
+        value: "1"
+      - key: RG_MAPS_TRUST_PROXY
+        value: "1"

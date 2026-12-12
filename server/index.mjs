@@ -69,7 +69,7 @@ function setSession(req, res, email, via) {
 function safeNext(v) { return typeof v === 'string' && /^\/map(\?[^\s\\]*)?$/.test(v) ? v : '/map'; }
 
 function send(res, status, body, headers = {}) {
-  res.writeHead(status, { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...headers });
+  res.writeHead(status, { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Robots-Tag': 'noindex, nofollow', ...headers });
   res.end(body);
 }
 function redirect(res, to, status = 302) { send(res, status, '', { Location: to, 'Cache-Control': 'no-store' }); }
