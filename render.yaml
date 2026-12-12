@@ -4,7 +4,7 @@ services:
   - type: web
     name: rg-maps-staff
     runtime: node
-    plan: starter            # $7/mo, always on. "free" also works but sleeps after 15 idle minutes.
+    plan: free               # preview: sleeps after 15 idle minutes, ~1 min to wake. "starter" ($7/mo) is always on.
     region: ohio
     branch: claude/happy-bardeen-4y0fhj
     autoDeploy: false        # deploy on purpose (Manual Deploy), so pushes don't change the preview
