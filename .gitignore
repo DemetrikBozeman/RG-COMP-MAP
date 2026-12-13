@@ -5,3 +5,4 @@ dist/
 server/users.json
 .env
 var/
+docs/preview/**/*.pdf
