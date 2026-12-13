@@ -10,6 +10,13 @@
 //                            Only set this when the proxy strips that header from client requests.
 //   RG_MAPS_ALLOWED_DOMAINS  with TRUSTED_HEADER: comma list of email domains allowed in
 //   RG_MAPS_SESSION_HOURS    default 12
+//   RG_MAPS_APPROVERS        comma list of emails allowed to approve ranges, pin corrections and publishing
+//   RG_MAPS_DATA_DIR         where saved reports, reviews, offers, estimates live (default ./var)
+//   RG_MAPS_STORE_DURABLE    set 1 only when RG_MAPS_DATA_DIR is on a persistent disk
+//   RG_MAPS_HOOK_SECRET      shared secret for /api/hooks/* (Dispo closings, offers, website estimates)
+//   RG_MAPS_SELLER_FUNNEL_URL  "Get My Offer" target on published seller-proof maps
+//   RG_MAPS_EMBED_ANCESTORS  space-separated origins allowed to iframe /proof (default: any https origin)
+//   Email / CRM / sheet:     see server/integrations.mjs
 //   PORT / HOST              default 8080 / 0.0.0.0
 import http from 'node:http';
 import fs from 'node:fs';
@@ -17,6 +24,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createSessions, createLimiter, loadUsers, verifyPassword } from './auth.mjs';
 import { geocodeSubject } from './geocode.mjs';
+import { createStore } from './store.mjs';
+import { createApi } from './api.mjs';
+import { emailStatus, crmStatus, sheetStatus } from './integrations.mjs';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const DIST = path.resolve(process.env.RG_MAPS_DIST ?? path.join(root, 'dist'));
@@ -39,7 +49,13 @@ const limiter = createLimiter();
 const geoLimiter = createLimiter(60, 60e3); // subject lookups: 60 a minute per user
 const COOKIE = 'rgm_session';
 const DUMMY_HASH = 'scrypt$16384$c2FsdHNhbHRzYWx0$' + Buffer.alloc(32).toString('base64url');
-const LIVE_FILES = new Set(['zones.json', 'deals.json', 'comps.json', 'sources.json']);
+const LIVE_FILES = new Set(['zones.json', 'deals.json', 'comps.json', 'sources.json', 'buyers.json']);
+const APPROVERS = new Set((process.env.RG_MAPS_APPROVERS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
+const isApprover = (email) => APPROVERS.has(String(email).toLowerCase());
+const DATA_DIR = path.resolve(process.env.RG_MAPS_DATA_DIR ?? path.join(root, 'var'));
+const store = createStore(DATA_DIR, { durable: process.env.RG_MAPS_STORE_DURABLE === '1' });
+const api = createApi({ store, isApprover, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', funnelUrl: process.env.RG_MAPS_SELLER_FUNNEL_URL ?? '' });
+const EMBED_ANCESTORS = process.env.RG_MAPS_EMBED_ANCESTORS ?? 'https:';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.geojson': 'application/geo+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 const CSP = [
@@ -155,7 +171,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/session') {
       if (!user) return send(res, 401, '{"error":"sign-in required"}', { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return send(res, 200, JSON.stringify(user), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return send(res, 200, JSON.stringify({ ...user, approver: isApprover(user.email) }), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     }
 
     if (p.startsWith('/api/data/')) {
@@ -174,6 +190,13 @@ const server = http.createServer(async (req, res) => {
       catch (e) { return send(res, 502, JSON.stringify({ error: 'Geocoder unavailable', unavailable: true }), json); }
     }
 
+    if (await api(req, res, url, user)) return;
+
+    // Published seller-proof map (public, frameable). Content comes only from /api/public/proof/<id>.
+    if (p === '/proof' && req.method === 'GET') {
+      return serveFile(res, path.join(DIST, 'proof.html'), { 'Cache-Control': 'no-cache', 'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org https://static.wixstatic.com; connect-src 'self' https://tiles.openfreemap.org; worker-src blob:; child-src blob:; frame-ancestors ${EMBED_ANCESTORS}; base-uri 'none'` });
+    }
+
     if (p === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });
 
     // Public static files: built assets, map geometry + demo sample data, and the seller embed (next release).
@@ -188,4 +211,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => console.log(`RG Maps on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/map  (users: ${users.size}${TRUSTED ? `, SSO header: ${TRUSTED}` : ''})`));
+server.listen(PORT, HOST, () => {
+  console.log(`RG Maps on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/map  (users: ${users.size}, approvers: ${APPROVERS.size}${TRUSTED ? `, SSO header: ${TRUSTED}` : ''})`);
+  const state = (s, what) => `${what}: ${s.configured ? `${s.provider}${s.fixture ? ' (FIXTURE)' : ''}` : 'not configured'}`;
+  console.log(`  store: ${DATA_DIR} (${store.durable ? 'durable' : 'NOT durable: saved reports and reviews are lost when this disk is wiped'}) · ${state(emailStatus(), 'email')} · ${state(crmStatus(), 'CRM')} · ${state(sheetStatus(), 'offer sheet')} · hooks: ${process.env.RG_MAPS_HOOK_SECRET ? 'on' : 'off'}`);
+});

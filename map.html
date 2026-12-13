@@ -15,23 +15,14 @@
       <button role="tab" id="tab-offers" data-mode="offers" aria-selected="false">Offer Map</button>
     </div>
     <div class="search" role="search">
-      <div class="search-kind" role="radiogroup" aria-label="Search for">
-        <button type="button" role="radio" data-kind="map" aria-checked="true">Map</button>
-        <button type="button" role="radio" data-kind="subject" aria-checked="false">Subject address</button>
-      </div>
-      <div class="search-field" data-field="map">
+      <div class="search-field">
         <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <input id="search" type="search" placeholder="Street, address, ZIP or neighborhood" autocomplete="off" spellcheck="false"
-          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" aria-label="Search the map" />
+        <input id="search" type="search" placeholder="Address, street, ZIP or neighborhood" autocomplete="off" spellcheck="false"
+          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest" aria-label="Search addresses, streets, ZIPs and neighborhoods" />
         <ul id="suggest" role="listbox" hidden></ul>
       </div>
-      <div class="search-field" data-field="subject" hidden>
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2.4" fill="currentColor"/></svg>
-        <input id="subject" type="search" placeholder="Subject address: any street address, then Enter" autocomplete="off" spellcheck="false"
-          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="subject-suggest" aria-label="Subject address" />
-        <ul id="subject-suggest" role="listbox" hidden></ul>
-      </div>
     </div>
+    <button type="button" id="style-toggle" class="style-toggle" aria-pressed="false" title="Switch between the dark map and a light map">Light map</button>
     <div class="tier-control top-tier" role="radiogroup" aria-label="Rehab tier"></div>
     <div id="data-mode" class="data-mode"></div>
     <div id="account" class="account"></div>

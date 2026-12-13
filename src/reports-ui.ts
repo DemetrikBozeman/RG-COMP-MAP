@@ -1,0 +1,175 @@
+// Report preview, explicit Save, saved-version viewer, past-report search and the email dialog.
+// Previewing never creates history; Save and Send do (the version sent is always the saved one).
+import type { StyleSpecification } from 'maplibre-gl';
+import { esc } from './data';
+import { apiGet, apiPost, type ApiConfig, type ReportSummary, type SendRecord } from './api';
+import { mapFigure, openOverlay, renderReport, reportText, snapshotReport, type OverlayHandle, type ReportSnapshot } from './report';
+
+interface SavedReport extends Omit<ReportSummary, "gaps"> {
+  snapshot: ReportSnapshot; internalHtml: string; external: { html: string; text: string }; gaps: { text: string; fix: string }[];
+  versions: { id: string; version: number; createdAt: string; createdBy: string }[]; sends: SendRecord[];
+}
+export interface ReportsCtx {
+  config: () => ApiConfig | null; offline: () => string | null; style: () => StyleSpecification;
+  useAsStart: (snap: ReportSnapshot, reportId: string) => void; onSaved: () => void;
+}
+
+const fmtTime = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const statusLabel: Record<string, string> = { accepted: 'Accepted by provider', 'written-to-outbox': 'Fixture outbox (not delivered)', failed: 'Failed', 'not-configured': 'Not sent: email not configured', delivered: 'Delivered', bounced: 'Bounced', sent: 'Sent', opened: 'Opened', complained: 'Marked as spam', delivery_delayed: 'Delivery delayed' };
+const durability = (cfg: ApiConfig | null) => (cfg && !cfg.store.durable
+  ? '<p class="notice warn"><strong>Report history is not durable on this server.</strong> Saved reports live on the server disk, which this host wipes on every deploy or restart. To keep history, attach a persistent disk and set RG_MAPS_DATA_DIR and RG_MAPS_STORE_DURABLE=1 (see docs/DEPLOY.md).</p>' : '');
+
+function modal(html: string, label: string) {
+  const host = document.getElementById('dialog-host')!;
+  host.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(label)}"><div class="modal-card wide">${html}</div></div>`;
+  const el = host.querySelector('.modal') as HTMLElement;
+  const close = () => { host.innerHTML = ''; };
+  el.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') { e.stopPropagation(); close(); } });
+  return { el, close };
+}
+
+/** Preview: a snapshot taken now; nothing is stored until Save or Send. */
+export async function previewReport(ctx: ReportsCtx, snap: ReportSnapshot, onClose: () => void) {
+  const s = snapshotReport(snap);
+  const fig = await mapFigure(s, ctx.style());
+  let mode: 'internal' | 'external' = 'internal';
+  let saved: { id: string; version: number } | null = null;
+  const gapsN = s.gaps?.length ?? 0;
+  const banner = () => `${s.rows.length} selected comp${s.rows.length === 1 ? '' : 's'} · snapshot ${new Date(s.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}${gapsN ? ` · <strong class="gap-count">${gapsN} evidence gap${gapsN === 1 ? '' : 's'} disclosed</strong>` : ''}${saved ? ` · <strong>Saved as version ${saved.version}</strong>` : ' · not saved'}${s.parentId ? ' · revision of a saved report' : ''}`;
+  const h = openOverlay({
+    title: 'Comp report preview', banner: banner(), body: renderReport(s, mode, fig.html), docTitle: `RG Comp Report – ${s.subject?.label ?? 'No subject'} – ${s.createdAt.slice(0, 10)}`,
+    buttons: [{ id: 'save', label: 'Save Report', primary: true, disabled: !!ctx.offline() }, { id: 'email', label: 'Email…' }, { id: 'mode', label: 'View external version' }, { id: 'past', label: 'Past reports' }],
+    onClose,
+    onAction: async (id, hh) => {
+      if (id === 'mode') { mode = mode === 'internal' ? 'external' : 'internal'; (hh.el.querySelector('.report-body') as HTMLElement).innerHTML = renderReport(s, mode, fig.html); (hh.el.querySelector('[data-r="mode"]') as HTMLElement).textContent = mode === 'internal' ? 'View external version' : 'View internal version'; return; }
+      if (id === 'past') { openPastReports(ctx, { q: s.subject?.label.split(',')[0] ?? '' }); return; }
+      if (id === 'save') { saved = await save(); if (saved) refresh(); return; }
+      if (id === 'email') { const v = saved ?? await save(); if (v) { refresh(); openEmailDialog(ctx, v.id, renderReport(s, 'external', fig.html)); } }
+    },
+  });
+  const refresh = () => { (h.el.querySelector('.report-banner') as HTMLElement).innerHTML = banner(); const b = h.el.querySelector('[data-r="save"]') as HTMLButtonElement; b.textContent = saved ? `Saved · v${saved.version}` : 'Save Report'; b.disabled = !!saved; };
+  async function save() {
+    if (saved) return saved;
+    if (ctx.offline()) { h.setStatus(`<span class="err">${esc(ctx.offline()!)}</span>`); return null; }
+    h.setStatus('Saving…');
+    try {
+      const rec = await apiPost<ReportSummary>('/api/reports', {
+        snapshot: s, gaps: s.gaps ?? [], guidance: s.guidance ?? null, parentId: s.parentId ?? null, title: s.subject?.label ?? null, mapImage: fig.image,
+        internalHtml: renderReport(s, 'internal', fig.html), external: { html: renderReport(s, 'external', fig.html), text: reportText(s) },
+      });
+      h.setStatus(`Saved as version ${rec.version} (${esc(rec.id)}). This snapshot will not change when comps are edited later.`);
+      ctx.onSaved();
+      return { id: rec.id, version: rec.version };
+    } catch (e) { h.setStatus(`<span class="err">Not saved: ${esc((e as Error).message)}</span>`); return null; }
+  }
+  return h;
+}
+
+export async function openSavedReport(ctx: ReportsCtx, id: string) {
+  let r: SavedReport;
+  try { r = await apiGet<SavedReport>(`/api/reports/${encodeURIComponent(id)}`); } catch (e) { alert(`Could not open the report: ${(e as Error).message}`); return; }
+  let mode: 'internal' | 'external' = 'internal';
+  const side = () => `<aside class="report-side"><h3>Versions</h3><ol>${r.versions.map((v) => `<li${v.id === r.id ? ' aria-current="true"' : ''}><button type="button" class="linkish" data-open-version="${esc(v.id)}">v${v.version}</button> · ${esc(fmtTime(v.createdAt))} · ${esc(v.createdBy)}</li>`).join('')}</ol>
+    <h3>Send log</h3>${r.sends.length ? `<ul>${r.sends.map((s) => `<li><strong>${esc(statusLabel[s.status] ?? s.status)}</strong> · ${esc(s.to)}${s.contactName ? ` (${esc(s.contactName)}, CRM)` : ''} · ${esc(fmtTime(s.attemptedAt))} · ${esc(s.by)}<br><span class="muted small">${esc(s.detail)}</span>${s.providerId && s.provider === 'resend' ? ` <button type="button" class="linkish" data-refresh-send="${esc(s.id)}">Check delivery</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Not emailed.</p>'}</aside>`;
+  const body = () => `<div class="saved-wrap">${mode === 'internal' ? r.internalHtml : r.external.html}${side()}</div>`;
+  const h: OverlayHandle = openOverlay({
+    title: `Saved report v${r.version}`, banner: `${esc(r.address ?? '')} · saved ${esc(fmtTime(r.createdAt))} by ${esc(r.createdBy)} · immutable snapshot`, body: body(), docTitle: `RG Comp Report – ${r.address ?? ''} – v${r.version}`,
+    buttons: [{ id: 'email', label: 'Email…' }, { id: 'download', label: 'Download' }, { id: 'mode', label: 'View external version' }, { id: 'start', label: 'Use as starting point', primary: true }],
+    onClose: () => {},
+    onAction: (a) => {
+      if (a === 'mode') { mode = mode === 'internal' ? 'external' : 'internal'; (h.el.querySelector('.report-body') as HTMLElement).innerHTML = body(); (h.el.querySelector('[data-r="mode"]') as HTMLElement).textContent = mode === 'internal' ? 'View external version' : 'View internal version'; return; }
+      if (a === 'download') { const blob = new Blob([`<!doctype html><meta charset="utf-8"><title>RG Comp Report v${r.version}</title>${mode === 'internal' ? r.internalHtml : r.external.html}`], { type: 'text/html' }); const u = URL.createObjectURL(blob); const link = Object.assign(document.createElement('a'), { href: u, download: `rg-comp-report-${(r.address ?? 'subject').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-v${r.version}${mode === 'external' ? '-external' : ''}.html` }); link.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); return; }
+      if (a === 'email') { openEmailDialog(ctx, r.id, r.external.html); return; }
+      if (a === 'start') { h.close(); ctx.useAsStart(r.snapshot, r.id); }
+    },
+  });
+  h.el.addEventListener('click', async (e) => {
+    const v = (e.target as HTMLElement).closest<HTMLElement>('[data-open-version]')?.dataset.openVersion; if (v) { void openSavedReport(ctx, v); return; }
+    const sid = (e.target as HTMLElement).closest<HTMLElement>('[data-refresh-send]')?.dataset.refreshSend;
+    if (sid) { try { const s = await apiPost<SendRecord & { note?: string }>(`/api/sends/${encodeURIComponent(sid)}/refresh`, {}); r.sends = r.sends.map((x) => (x.id === sid ? s : x)); (h.el.querySelector('.report-body') as HTMLElement).innerHTML = body(); } catch (err) { h.setStatus(`<span class="err">${esc((err as Error).message)}</span>`); } }
+  });
+}
+
+export async function openPastReports(ctx: ReportsCtx, initial: { q?: string } = {}) {
+  const m = modal(`<div class="modal-head"><h2>Past reports</h2><button type="button" class="btn ghost" data-close>Close</button></div>
+    ${durability(ctx.config())}${ctx.offline() ? `<p class="notice warn">${esc(ctx.offline()!)}</p>` : ''}
+    <form class="pr-filters" role="search"><input type="search" name="q" placeholder="Search by address" value="${esc(initial.q ?? '')}" aria-label="Search by address">
+      <label>From <input type="date" name="from"></label><label>To <input type="date" name="to"></label>
+      <input type="search" name="by" placeholder="Created by" aria-label="Created by">
+      <select name="email" aria-label="Email status"><option value="">Any email status</option><option value="none">Not emailed</option><option value="accepted">Accepted by provider</option><option value="delivered">Delivered</option><option value="written-to-outbox">Fixture outbox</option><option value="failed">Failed</option><option value="not-configured">Not configured</option></select></form>
+    <div class="pr-list" aria-live="polite"><p class="muted">Loading…</p></div>`, 'Past reports');
+  const form = m.el.querySelector('form') as HTMLFormElement; const list = m.el.querySelector('.pr-list') as HTMLElement;
+  const load = async () => {
+    const q = new URLSearchParams([...new FormData(form).entries()].filter(([, v]) => v) as [string, string][]);
+    try {
+      const rows = await apiGet<ReportSummary[]>(`/api/reports?${q}`);
+      list.innerHTML = rows.length ? `<table class="pr-table"><thead><tr><th>Address</th><th>Version</th><th>Saved</th><th>By</th><th>Comps</th><th>Gaps</th><th>Email</th><th></th></tr></thead><tbody>${rows.map((r) => `<tr>
+        <td>${esc(r.address ?? '—')}</td><td>v${r.version}${r.parentId ? ' <small>revision</small>' : ''}</td><td>${esc(fmtTime(r.createdAt))}</td><td>${esc(r.createdBy)}</td><td>${r.compCount}</td><td>${r.gaps}</td>
+        <td>${r.email ? `${esc(statusLabel[r.email.status] ?? r.email.status)}<small>${esc(r.email.to)}${r.email.count > 1 ? ` +${r.email.count - 1}` : ''}</small>` : '<span class="muted">Not emailed</span>'}</td>
+        <td><button type="button" class="btn ghost" data-open="${esc(r.id)}">Open</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No saved reports match. Reports appear here after Save Report or an email send.</p>';
+    } catch (e) { list.innerHTML = `<p class="err">${esc((e as Error).message)}</p>`; }
+  };
+  form.addEventListener('input', () => void load()); form.addEventListener('submit', (e) => { e.preventDefault(); void load(); });
+  m.el.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-close]') || t === m.el) { m.close(); return; }
+    const id = t.closest<HTMLElement>('[data-open]')?.dataset.open; if (id) { m.close(); void openSavedReport(ctx, id); }
+  });
+  await load();
+  (form.querySelector('input') as HTMLInputElement).focus();
+}
+
+export function openEmailDialog(ctx: ReportsCtx, reportId: string, externalHtml: string) {
+  const cfg = ctx.config();
+  const em = cfg?.email; const crm = cfg?.crm;
+  const emailState = !em ? 'Saved work is unavailable, so email cannot be sent.' : !em.configured ? `Email is not configured on the server, so Send will be logged as "not sent". Needs ${esc(em.needs ?? '')}.` : em.fixture ? 'FIXTURE outbox: the message is written on the server and not delivered to anyone.' : `Sends through ${esc(em.provider ?? '')} from ${esc(em.from ?? '')}.`;
+  const m = modal(`<div class="modal-head"><h2>Email report</h2><button type="button" class="btn ghost" data-close>Close</button></div>
+    <p class="notice${em?.configured && !em.fixture ? '' : ' warn'}">${emailState}</p>
+    <p class="muted small">Recipients receive the <strong>external version</strong>: no private Drive links, staff notes, RG contract or dispo prices, or internal offer guidance.</p>
+    <div class="email-grid"><div class="email-form">
+      <label>Recipient email <input type="email" name="to" autocomplete="off" required placeholder="name@example.com"></label>
+      <div class="crm"><label>Or choose a CRM contact <input type="search" name="crm" placeholder="${crm?.configured ? `Search ${crm.fixture ? 'FIXTURE contacts' : 'HighLevel contacts'}` : 'CRM not connected'}"${crm?.configured ? '' : ' disabled'}></label>
+        ${crm?.configured ? '' : `<p class="muted small">CRM lookup needs ${esc(crm?.needs ?? 'server configuration')}. Enter the email manually.</p>`}<ul class="crm-results" role="listbox"></ul></div>
+      <label>Subject <input type="text" name="subject" value="Comparable properties report"></label>
+      <label>Message <textarea name="message" rows="4">Here are the comparable properties we reviewed.</textarea></label>
+      <div class="email-check" aria-live="polite"></div>
+      <div class="modal-actions"><button type="button" class="btn ghost" data-review>Review before sending</button><button type="button" class="btn" data-send disabled>Send</button></div>
+    </div><div class="email-preview"><span class="label">Preview of what the recipient gets</span><iframe title="External report preview" sandbox="" srcdoc="${esc(`<!doctype html><meta charset="utf-8"><style>body{font:13px system-ui;margin:12px;color:#16181c}img{max-width:100%}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:3px;font-size:11px;text-align:left}.pin{display:none}.report-brand{font-weight:700;color:#444}.logo{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:4px;border-radius:5px;background:#4c8dff;color:#fff;font-size:10px}</style>${externalHtml}`)}"></iframe></div></div>`, 'Email report');
+  const q = (n: string) => m.el.querySelector(`[name="${n}"]`) as HTMLInputElement;
+  let contact: { id: string; name: string } | null = null;
+  const sendBtn = m.el.querySelector('[data-send]') as HTMLButtonElement;
+  const check = m.el.querySelector('.email-check') as HTMLElement;
+  const reset = () => { sendBtn.disabled = true; check.innerHTML = ''; };
+  m.el.addEventListener('input', (e) => { if ((e.target as HTMLElement).getAttribute('name') !== 'crm') reset(); });
+  q('to').addEventListener('input', () => { contact = null; });
+  let t: ReturnType<typeof setTimeout>;
+  q('crm')?.addEventListener('input', () => { clearTimeout(t); t = setTimeout(async () => {
+    const box = m.el.querySelector('.crm-results') as HTMLElement;
+    try { const r = await apiGet<{ contacts: { id: string; name: string; email: string }[]; error?: string; fixture?: boolean }>(`/api/contacts?q=${encodeURIComponent(q('crm').value)}`);
+      box.innerHTML = r.error ? `<li class="err">${esc(r.error)}</li>` : r.contacts.map((c) => `<li role="option"><button type="button" data-contact="${esc(c.id)}" data-email="${esc(c.email)}" data-name="${esc(c.name)}">${esc(c.name)} <small>${esc(c.email)}${r.fixture ? ' · fixture' : ''}</small></button></li>`).join('') || '<li class="muted">No contacts match.</li>';
+    } catch (e) { box.innerHTML = `<li class="err">${esc((e as Error).message)}</li>`; }
+  }, 250); });
+  m.el.addEventListener('click', async (e) => {
+    const tEl = e.target as HTMLElement;
+    if (tEl.closest('[data-close]')) { m.close(); return; }
+    const c = tEl.closest<HTMLElement>('[data-contact]');
+    if (c) { q('to').value = c.dataset.email!; contact = { id: c.dataset.contact!, name: c.dataset.name! }; reset(); (m.el.querySelector('.crm-results') as HTMLElement).innerHTML = ''; return; }
+    if (tEl.closest('[data-review]')) {
+      const to = q('to').value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { check.innerHTML = '<p class="err">Enter a valid recipient email.</p>'; return; }
+      check.innerHTML = `<div class="confirm"><p><strong>To:</strong> ${esc(to)}${contact ? ` (${esc(contact.name)}, CRM)` : ' (entered manually)'}</p><p><strong>Subject:</strong> ${esc(q('subject').value)}</p><p><strong>Report:</strong> saved version ${esc(reportId)}, external content shown at right.</p></div>`;
+      sendBtn.disabled = false; sendBtn.focus(); return;
+    }
+    if (tEl.closest('[data-send]') && !sendBtn.disabled) {
+      sendBtn.disabled = true; check.insertAdjacentHTML('beforeend', '<p>Sending…</p>');
+      try {
+        const r = await apiPost<SendRecord>(`/api/reports/${encodeURIComponent(reportId)}/send`, { to: q('to').value.trim(), subject: q('subject').value, message: (m.el.querySelector('[name="message"]') as HTMLTextAreaElement).value, contactId: contact?.id ?? null, contactName: contact?.name ?? null });
+        check.innerHTML = `<p class="${r.status === 'accepted' || r.status === 'delivered' ? 'ok' : 'warn'}"><strong>${esc(statusLabel[r.status] ?? r.status)}.</strong> ${esc(r.detail)} Logged on the report.</p>`;
+      } catch (err) {
+        const b = (err as { body?: SendRecord }).body;
+        check.innerHTML = `<p class="err"><strong>${esc(b?.status ? statusLabel[b.status] ?? b.status : 'Not sent')}.</strong> ${esc(b?.detail ?? (err as Error).message)} The attempt is logged on the report.</p>`;
+      }
+    }
+  });
+  q('to').focus();
+}

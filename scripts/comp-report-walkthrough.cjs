@@ -43,9 +43,9 @@ const AMBIGUOUS = process.env.SUBJECT_AMBIGUOUS || '200 E Main St';
     await page.waitForFunction(() => document.body.classList.contains('ready'));
     await idle(1000);
     const subjectSearch = async (q) => {
-      await page.click('.search-kind [data-kind="subject"]');
-      await page.fill('#subject', q);
-      await page.press('#subject', 'Enter');
+      // One search box: an address not on file goes to the geocoder on Enter.
+      await page.fill('#search', q);
+      await page.press('#search', 'Enter');
     };
     return { ctx, page, shot, idle, workset, picks, subjectSearch, viewport };
   }
@@ -60,27 +60,29 @@ const AMBIGUOUS = process.env.SUBJECT_AMBIGUOUS || '200 E Main St';
 
     // ---- 1. Address not on file.
     await s.subjectSearch(ABSENT);
-    await page.waitForFunction(() => document.querySelector('.subject-pin') || document.querySelector('#subject-suggest li[data-i]') || /No address|unavailable/.test(document.querySelector('#subject-suggest')?.textContent ?? ''), null, { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector('.subject-pin') || document.querySelector('#suggest li[data-i]') || /No address|unavailable/.test(document.querySelector('#suggest')?.textContent ?? ''), null, { timeout: 20000 });
     if (!(await page.$('.subject-pin'))) {
       // More than one candidate: confirm the first geocoder (not on-file) result.
-      const opts = await page.$$eval('#subject-suggest li[data-i]', (li) => li.map((x) => x.textContent));
+      const opts = await page.$$eval('#suggest li[data-i]', (li) => li.map((x) => x.textContent));
       check('absent address: candidates offered', opts.length > 0, opts.join(' / '));
       const i = opts.findIndex((t) => !t.startsWith('On file'));
-      await page.click(`#subject-suggest li[data-i="${i}"]`);
+      await page.click(`#suggest li[data-i="${i}"]`);
     }
     await page.waitForSelector('.subject-pin'); await idle(800);
     let w = await workset();
     check('absent address: subject set from geocoder, not a record', w.subject && w.subject.provider !== 'record', `${w.subject?.label} via ${w.subject?.provider}, ZIP ${w.subject?.zip}, zone ${w.subject?.zoneName ?? 'none'}`);
     const panel1 = await page.textContent('#panel-body');
-    check('absent address: panel shows ZIP and zone status', /ZIP/.test(panel1) && (/Outside mapped zones|Open zone/.test(panel1)), panel1.slice(0, 160).replace(/\s+/g, ' '));
+    check('absent address: panel shows ZIP and zone status', /ZIP/.test(panel1) && (/Outside mapped zones|Offer zone/.test(panel1)), panel1.slice(0, 160).replace(/\s+/g, ' '));
     const nearby = await page.$$eval('#panel-body .list.evidence li.pickable', (li) => li.map((x) => x.textContent.replace(/\s+/g, ' ')));
     check('absent address: nearby comps with distance', nearby.length > 0 && nearby.every((t) => / mi\b/.test(t)), `${nearby.length} comps, first: ${nearby[0]}`);
     const compCount = await page.evaluate(async () => (await window.__map.getSource('comps').getData()).features.length);
     await shot('subject-absent-address');
 
     // ---- 2. Select two comps from the list.
-    const listBtns = await page.$$('#panel-body .list.evidence li.pickable .pick');
-    await listBtns[0].click(); await listBtns[1].click();
+    // Requirements default to 2 mi; widen when fewer than two candidates are nearby.
+    while ((await page.$$('#panel-body .list.evidence li.pickable .pick')).length < 2) { await page.click('#ws-comps .notice [data-action="req-widen"]'); await page.waitForTimeout(250); }
+    await page.click('#panel-body .list.evidence li.pickable:nth-child(1) .pick'); await page.waitForTimeout(200);
+    await page.click('#panel-body .list.evidence li.pickable:nth-child(2) .pick');
     const fromList = await picks();
     check('list: two comps selected', fromList.length === 2, fromList.join(', '));
     check('list: buttons show selected state', (await page.$$eval('#panel-body .pick[aria-pressed="true"]', (b) => b.length)) >= 2);
@@ -127,14 +129,14 @@ const AMBIGUOUS = process.env.SUBJECT_AMBIGUOUS || '200 E Main St';
 
     // ---- 5. Ambiguous address, then keep the comp set, landing outside a mapped zone if possible.
     await s.subjectSearch(AMBIGUOUS);
-    await page.waitForSelector('#subject-suggest .sg-status', { timeout: 20000 });
-    await page.waitForFunction(() => /possible matches|No address|unavailable/.test(document.querySelector('#subject-suggest').textContent), null, { timeout: 20000 });
-    const amb = await page.$$eval('#subject-suggest li[data-i]', (li) => li.map((x) => x.textContent.replace(/\s+/g, ' ')));
-    check('ambiguous: staff must confirm among matches', amb.length > 1 && /possible matches/.test(await page.textContent('#subject-suggest')), amb.join(' / '));
+    await page.waitForSelector('#suggest .sg-status', { timeout: 20000 });
+    await page.waitForFunction(() => /possible matches|No address|unavailable/.test(document.querySelector('#suggest').textContent), null, { timeout: 20000 });
+    const amb = await page.$$eval('#suggest li[data-i]', (li) => li.map((x) => x.textContent.replace(/\s+/g, ' ')));
+    check('ambiguous: staff must confirm among matches', amb.length > 1 && /possible matches/.test(await page.textContent('#suggest')), amb.join(' / '));
     await shot('subject-ambiguous-list');
     // Braxton (ZIP 39044) is in the metro but outside the mapped offer zones.
     const bi = amb.findIndex((t) => /Braxton/.test(t));
-    await page.click(`#subject-suggest li[data-i="${bi >= 0 ? bi : amb.length - 1}"]`);
+    await page.click(`#suggest li[data-i="${bi >= 0 ? bi : amb.length - 1}"]`);
     await page.waitForSelector('.modal');
     check('subject change asks keep or clear', /Keep comps/.test(await page.textContent('.modal')));
     await shot('keep-or-clear');
@@ -144,15 +146,15 @@ const AMBIGUOUS = process.env.SUBJECT_AMBIGUOUS || '200 E Main St';
     check('keep: comp set unchanged after subject change', JSON.stringify(w.picks.map((p) => p.id)) === JSON.stringify(before));
     const panel2 = await page.textContent('#panel-body');
     check('outside zone: stated clearly', /Outside the mapped offer zones/.test(panel2), `${w.subject.label} · zone ${w.subject.zoneName ?? 'none'}`);
-    check('outside zone: still lists nearby comps', (await page.$$('#panel-body .list.evidence li.pickable')).length > 0);
+    check('outside zone: nearby comps listed, or Widen offered when none are in range', (await page.$$('#panel-body .list.evidence li.pickable')).length > 0 || !!(await page.$('#ws-comps .notice [data-action="req-widen"]')));
     await shot('subject-outside-zone');
 
     // ---- 6. Geocoder unavailable: error, subject and comps preserved.
     const keep = JSON.stringify(await workset());
     await page.route('**/api/geocode*', (r) => r.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"Geocoder unavailable","unavailable":true}' }));
     await s.subjectSearch('4500 Somewhere Ln, Jackson');
-    await page.waitForSelector('#subject-suggest [role="alert"]');
-    check('geocoder down: clear error', /unavailable/.test(await page.textContent('#subject-suggest [role="alert"]')));
+    await page.waitForSelector('#suggest [role="alert"]');
+    check('geocoder down: clear error', /unavailable/.test(await page.textContent('#suggest [role="alert"]')));
     check('geocoder down: subject and comps preserved', JSON.stringify(await workset()) === keep);
     await shot('geocoder-unavailable');
     await page.unroute('**/api/geocode*');
@@ -160,8 +162,8 @@ const AMBIGUOUS = process.env.SUBJECT_AMBIGUOUS || '200 E Main St';
 
     // ---- 7. Back to the in-zone subject (keep), add a note, open the report.
     await s.subjectSearch(ABSENT);
-    await page.waitForFunction(() => document.querySelector('.modal') || document.querySelector('#subject-suggest li[data-i]'), null, { timeout: 20000 });
-    if (!(await page.$('.modal'))) { const opts = await page.$$eval('#subject-suggest li[data-i]', (li) => li.map((x) => x.textContent)); await page.click(`#subject-suggest li[data-i="${opts.findIndex((t) => !t.startsWith('On file'))}"]`); await page.waitForSelector('.modal'); }
+    await page.waitForFunction(() => document.querySelector('.modal') || document.querySelector('#suggest li[data-i]'), null, { timeout: 20000 });
+    if (!(await page.$('.modal'))) { const opts = await page.$$eval('#suggest li[data-i]', (li) => li.map((x) => x.textContent)); await page.click(`#suggest li[data-i="${opts.findIndex((t) => !t.startsWith('On file'))}"]`); await page.waitForSelector('.modal'); }
     await page.click('.modal [data-k="keep"]'); await idle(800);
     await page.click('#tray .tray-toggle');
     const note = 'Similar lot, needs roof. Weight this one higher.';
@@ -169,7 +171,7 @@ const AMBIGUOUS = process.env.SUBJECT_AMBIGUOUS || '200 E Main St';
     check('tray: count and numbered items', (await page.textContent('#tray .tray-count')).trim() === '3' && (await page.$$('#tray .tray-list > li')).length === 3);
     await shot('tray-open');
     const selected = await picks();
-    await page.click('#tray [data-tray-print]');
+    await page.click('#tray [data-tray-print]'); await page.waitForSelector('[data-g="go"], #report', { timeout: 15000 }); if (await page.$('[data-g="go"]')) await page.click('[data-g="go"]');
     await page.waitForSelector('#report .report-map, #report .report-map-host p.muted:not(:has-text("Rendering"))', { timeout: 30000 });
     const ids = await page.$$eval('#report [data-report-comp]', (s) => s.map((x) => x.dataset.reportComp));
     check('report: exactly the selected comps, in order', JSON.stringify(ids) === JSON.stringify(selected), ids.join(', '));
@@ -205,7 +207,7 @@ const AMBIGUOUS = process.env.SUBJECT_AMBIGUOUS || '200 E Main St';
       await page.evaluate((id) => { const k = Object.keys(sessionStorage).find((x) => x.startsWith('rgmaps.workset.')); const j = JSON.parse(sessionStorage.getItem(k)); j.picks.push({ id, note: '', addedAt: Date.now() }); sessionStorage.setItem(k, JSON.stringify(j)); }, photoComp);
       await page.reload(); await page.waitForFunction(() => document.body.classList.contains('ready'));
       await page.click('#tray .tray-toggle');
-      await page.click('#tray [data-tray-print]');
+      await page.click('#tray [data-tray-print]'); await page.waitForSelector('[data-g="go"], #report', { timeout: 15000 }); if (await page.$('[data-g="go"]')) await page.click('[data-g="go"]');
       await page.waitForSelector(`#report [data-report-comp="${photoComp}"] .photo-missing`, { timeout: 15000 }).catch(() => {});
       const sec = await page.$eval(`#report [data-report-comp="${photoComp}"]`, (x) => ({ missing: x.querySelectorAll('.photo-missing').length, drive: /drive\.google\.com/.test(x.innerHTML) }));
       check('photo failure: placeholder plus private folder link', sec.missing > 0 && sec.drive, `${photoComp}: ${sec.missing} placeholders`);
@@ -217,8 +219,8 @@ const AMBIGUOUS = process.env.SUBJECT_AMBIGUOUS || '200 E Main St';
 
     // ---- 8. Change subject and clear the comp set.
     await s.subjectSearch(AMBIGUOUS);
-    await page.waitForFunction(() => /possible matches/.test(document.querySelector('#subject-suggest').textContent), null, { timeout: 20000 });
-    await page.click('#subject-suggest li[data-i="0"]');
+    await page.waitForFunction(() => /possible matches/.test(document.querySelector('#suggest').textContent), null, { timeout: 20000 });
+    await page.click('#suggest li[data-i="0"]');
     await page.waitForSelector('.modal');
     await page.click('.modal [data-k="clear"]'); await idle(500);
     check('clear: subject change can clear the comp set', (await picks()).length === 0 && (await workset()).subject.label);
@@ -231,16 +233,17 @@ const AMBIGUOUS = process.env.SUBJECT_AMBIGUOUS || '200 E Main St';
     const s = await session('mobile', true);
     const { page, shot, idle, picks } = s;
     await s.subjectSearch(ABSENT);
-    await page.waitForFunction(() => document.querySelector('.subject-pin') || document.querySelector('#subject-suggest li[data-i]'), null, { timeout: 20000 });
-    if (!(await page.$('.subject-pin'))) { const opts = await page.$$eval('#subject-suggest li[data-i]', (li) => li.map((x) => x.textContent)); await page.click(`#subject-suggest li[data-i="${opts.findIndex((t) => !t.startsWith('On file'))}"]`); }
+    await page.waitForFunction(() => document.querySelector('.subject-pin') || document.querySelector('#suggest li[data-i]'), null, { timeout: 20000 });
+    if (!(await page.$('.subject-pin'))) { const opts = await page.$$eval('#suggest li[data-i]', (li) => li.map((x) => x.textContent)); await page.click(`#suggest li[data-i="${opts.findIndex((t) => !t.startsWith('On file'))}"]`); }
     await page.waitForSelector('.subject-pin'); await idle(800);
     await shot('subject');
-    const btns = await page.$$('#panel-body .list.evidence li.pickable .pick');
-    await btns[0].tap(); await btns[1].tap();
+    await page.tap('.sheet-handle'); await page.waitForTimeout(400); // open the drawer fully
+    while ((await page.$$('#panel-body .list.evidence li.pickable .pick')).length < 2) { await page.tap('#ws-comps .notice [data-action="req-widen"]'); await page.waitForTimeout(250); }
+    for (const n of [1, 2]) { await page.$eval(`#panel-body .list.evidence li.pickable:nth-child(${n}) .pick`, (e) => e.scrollIntoView({ block: 'center' })); await page.tap(`#panel-body .list.evidence li.pickable:nth-child(${n}) .pick`); await page.waitForTimeout(200); }
     check('mobile: picks from list', (await picks()).length === 2);
     await page.tap('#tray .tray-toggle');
     await shot('tray');
-    await page.tap('#tray [data-tray-print]');
+    await page.tap('#tray [data-tray-print]'); await page.waitForSelector('[data-g="go"], #report', { timeout: 15000 }); if (await page.$('[data-g="go"]')) await page.click('[data-g="go"]');
     await page.waitForSelector('#report .report-map, #report .report-map-host p.muted:not(:has-text("Rendering"))', { timeout: 30000 });
     check('mobile: report has the 2 comps', (await page.$$('#report [data-report-comp]')).length === 2);
     await shot('report');

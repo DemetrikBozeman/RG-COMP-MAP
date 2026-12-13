@@ -39,3 +39,20 @@ export async function charcoalStyle(): Promise<StyleSpecification> {
   }
   return style;
 }
+
+/** OpenFreeMap "liberty" (light): green land cover, blue water, readable street names. */
+export async function lightStyle(): Promise<StyleSpecification> {
+  const style: StyleSpecification = await fetch('https://tiles.openfreemap.org/styles/liberty').then((r) => r.json());
+  const paint = (id: string, key: string, value: unknown) => {
+    const l = style.layers.find((x) => x.id === id) as (LayerSpecification & { paint?: Record<string, unknown> }) | undefined;
+    if (l) (l.paint ||= {})[key] = value;
+  };
+  paint('background', 'background-color', '#eef1e7');
+  paint('water', 'fill-color', '#9ec7ea');
+  for (const l of style.layers) {
+    if (l.type !== 'symbol' || !l.id.startsWith('highway-name')) continue;
+    const p = ((l as { paint?: Record<string, unknown> }).paint ||= {});
+    p['text-color'] = '#2c3038'; p['text-halo-color'] = '#ffffff'; p['text-halo-width'] = 1.5;
+  }
+  return style;
+}

@@ -1,0 +1,390 @@
+{
+  "at": "2026-12-13T00:42:56.478Z",
+  "checks": [
+    {
+      "kind": "real",
+      "name": "one search box (no separate subject field)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "no subject: zone browser",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "ZIP suggestion",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "record suggestion shows city and ZIP, before streets",
+      "ok": true,
+      "detail": "On file689 Ralde Circle, Ridgeland, MS 39157Atlas · set as subject | StreetRalde Circle1 record on this street | FindLook up address “Ralde”Any address · US Census geocoder, then OpenStreetMap"
+    },
+    {
+      "kind": "real",
+      "name": "address not on file offers “Look up address”",
+      "ok": true,
+      "detail": "FindLook up address “1263 Plantation Blvd”Any address · US Census geocoder, then OpenStreetMap"
+    },
+    {
+      "kind": "real",
+      "name": "Census match: 1263 Plantation Blvd, Jackson, MS 39211",
+      "ok": true,
+      "detail": "S 1263 Plantation Blvd, Jackson, MS 39211Temporary subject · not saved as a property · Northeast Jackson"
+    },
+    {
+      "kind": "real",
+      "name": "temporary subject until saved",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "order: Subject Details → Offer Guidance → Nearby Comps",
+      "ok": true,
+      "detail": "ws-details,ws-guidance,ws-comps"
+    },
+    {
+      "kind": "real",
+      "name": "subject in Northeast Jackson (39211)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "no record on file: details blank, marked unknown",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "edited details kept with source “staff”",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "Review needed: no verified closings (what, why, actions)",
+      "ok": true,
+      "detail": " Review needed No verified closings near here What: 0 verified as-is buyer exits at Medium rehab within 2 mi. Asking prices and Sold badges are not counted.Why "
+    },
+    {
+      "kind": "real",
+      "name": "band stays Draft before approval",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "date basis labelled",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "90-day window (listings observed 2026-12-11)",
+      "ok": true,
+      "detail": "2 → 2"
+    },
+    {
+      "kind": "real",
+      "name": "custom window excludes everything; widen notice shown",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "kind": "real",
+      "name": "Widen search adds candidates",
+      "ok": true,
+      "detail": "2 → 5 at 3 mi"
+    },
+    {
+      "kind": "real",
+      "name": "record drawer shows details and private pictures link before selecting",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "Open pictures in Drive opens the exact folder URL in a new tab",
+      "ok": true,
+      "detail": "https://drive.google.com/drive/folders/…"
+    },
+    {
+      "kind": "real",
+      "name": "two comps selected and kept",
+      "ok": true,
+      "detail": "usaph:5850-deer-trl-jackson, atlas:689-ralde-cir-ridgeland"
+    },
+    {
+      "kind": "real",
+      "name": "selected comps numbered on the map",
+      "ok": true,
+      "detail": "4 features"
+    },
+    {
+      "kind": "real",
+      "name": "Comp set count and Preview Report above the list",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "selected comps hidden by filters are listed, not dropped",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "“Show them” brings selected comps back",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "light map: view, subject and selections preserved",
+      "ok": true,
+      "detail": "{\"water\":\"#9ec7ea\",\"picked\":4}"
+    },
+    {
+      "kind": "real",
+      "name": "draft range saved; still Draft",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "Approved range shows reviewer, date and rationale",
+      "ok": true,
+      "detail": "Approved range · Medium rehab$40K–$60K Approved by acq@rgbuyshomes.test on 2026-12-13: “Approved for walkthrough: matches the formula cross-"
+    },
+    {
+      "kind": "real",
+      "name": "range history kept (propose, approve)",
+      "ok": true,
+      "detail": "propose,approve"
+    },
+    {
+      "kind": "real",
+      "name": "gap check before printing names missing verified sale",
+      "ok": true,
+      "detail": "Two asking prices selected. Add a verified sale to support a resale estimate.Select an RG closing or a comp with a verif"
+    },
+    {
+      "kind": "real",
+      "name": "preview has exactly the 2 selected comps",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "preview alone creates no history",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "external version: no Drive links, staff notes or internal guidance",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "print / PDF rendered",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "Save Report stores version 1",
+      "ok": true,
+      "detail": "RPT-20261213-45144a1ae8"
+    },
+    {
+      "kind": "real",
+      "name": "correction shown with original kept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "saved report snapshot unchanged after the edit",
+      "ok": true,
+      "detail": "sqft in snapshot: none"
+    },
+    {
+      "kind": "real",
+      "name": "reopened saved report shows the original values",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "Use as starting point: workspace marked as revision",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "new linked version (v2 → v1), v1 kept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "v2 carries the corrected value",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "fixture",
+      "name": "email dialog says it is a fixture outbox",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "fixture",
+      "name": "CRM contact fills the recipient",
+      "ok": true,
+      "detail": "buyer.one@example.test"
+    },
+    {
+      "kind": "real",
+      "name": "Send disabled until reviewed",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "review shows recipient, subject and report",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "recipient preview is the external version (no Drive links, no RG figures)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "fixture",
+      "name": "send logged with honest status",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "fixture",
+      "name": "message written to the server outbox",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "fixture",
+      "name": "Past reports filter by email status",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "unmapped record stays searchable, marked “not on map”",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "unmapped record card explains there is no pin",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "pin correction proposed, original kept, awaiting approval",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "approved pin applied; approval logged",
+      "ok": true,
+      "detail": "on map: true"
+    },
+    {
+      "kind": "real",
+      "name": "signed out: reports and data refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "write without the request header refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "fixture",
+      "name": "Dispo closing update: first applies, repeat is a no-op",
+      "ok": true,
+      "detail": "200 then 208"
+    },
+    {
+      "kind": "fixture",
+      "name": "offer update: repeat is a no-op",
+      "ok": true,
+      "detail": "200 then 208"
+    },
+    {
+      "kind": "real",
+      "name": "wrong hook secret refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "on-file record prefills details with their source",
+      "ok": true,
+      "detail": "{\"beds\":3,\"baths\":1,\"sqft\":1008,\"yearBuilt\":1967,\"condition\":\"Roof and HVAC ages unknown. Seller reports no roof leaks or known foundation problems. Wood and tile flooring. HVAC, plumbing and electrical described as working.\"}"
+    },
+    {
+      "kind": "real",
+      "name": "unknown facts stay blank",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "non-approver sees “approver only” instead of Approve",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "non-approver approval refused by the server",
+      "ok": true,
+      "detail": "Only an approver can do this. Approvers are listed in RG_MAPS_APPROVERS on the server."
+    },
+    {
+      "kind": "real",
+      "name": "Past reports are staff-wide (other user sees them)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "mobile email dialog: recipient, review and preview usable",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "no page errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}

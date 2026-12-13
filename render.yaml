@@ -23,3 +23,31 @@ services:
         value: "1"
       - key: RG_MAPS_TRUST_PROXY
         value: "1"
+      # ---- Underwriting features (all optional; each one says in the app what it is missing).
+      - key: RG_MAPS_APPROVERS
+        sync: false          # comma-separated staff emails allowed to approve offer ranges and pin corrections
+      - key: RG_MAPS_HOOK_SECRET
+        generateValue: true  # shared secret for Dispo closing / offer / estimate webhooks (X-RG-Hook-Secret)
+      - key: RG_MAPS_EMAIL_PROVIDER
+        sync: false          # "resend" to send report emails (needs RESEND_API_KEY + RG_MAPS_EMAIL_FROM)
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RG_MAPS_EMAIL_FROM
+        sync: false          # e.g. "RG Investment Group <reports@your-verified-domain>"
+      - key: RG_MAPS_CRM_PROVIDER
+        sync: false          # "ghl" for HighLevel contact lookup (needs GHL_API_TOKEN + GHL_LOCATION_ID)
+      - key: GHL_API_TOKEN
+        sync: false
+      - key: GHL_LOCATION_ID
+        sync: false
+      - key: RG_MAPS_SHEET_PROVIDER
+        sync: false          # "google" to sync offers/estimates to RG's offer-tracking sheet
+      - key: GOOGLE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: RG_MAPS_OFFER_SHEET_ID
+        sync: false
+      - key: RG_MAPS_SELLER_FUNNEL_URL
+        sync: false          # where "Get My Offer" on the Seller Proof map links to
+    # Saved reports, reviews, offers and corrections are files under RG_MAPS_DATA_DIR. The free plan's
+    # disk is wiped on every deploy and restart, so history is NOT kept. To keep it, use a paid instance,
+    # add a disk mounted at /var/data, and set RG_MAPS_DATA_DIR=/var/data and RG_MAPS_STORE_DURABLE=1.

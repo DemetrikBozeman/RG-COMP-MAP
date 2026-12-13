@@ -2,21 +2,28 @@ import maplibregl, { type Map as MLMap, type GeoJSONSource, type MapLayerMouseEv
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 import './workset.css';
+import './workspace.css';
 import {
   loadData, loadLiveData, STATUS, STATUS_ORDER, TIERS, TIER_LABEL, SOURCE_LABEL, k, range, money, esc, shortDate, miles, zoneRangeText, bandText, bandLabel, dealPrice, opt,
   COMP_SOURCES, COMP_COLOR, COMP_SOURCE_LABEL, compSource,
   type Dataset, type Deal, type Comp, type Zone, type Tier, type DealStatus, type DriveLink, type SourceId,
 } from './data';
-import { charcoalStyle, FONT_BOLD, FONT_REGULAR } from './basemap';
+import { charcoalStyle, lightStyle, FONT_BOLD, FONT_REGULAR } from './basemap';
 import { createDealLayer, type DealLayer } from './deal-layer';
 import { dealPhotos, PHOTO_CAPTIONS } from './photos';
 import { fly, fit, ease, reducedMotion } from './motion';
 import { createSheet } from './sheet';
-import { createSearch, type SearchHit } from './search';
 import { createCompSet, type CompSet, type Subject } from './compset';
-import { createSubjectSearch, type SubjectCandidate } from './subject';
-import { openReport, snapshotReport, type ReportRow } from './report';
+import type { SubjectCandidate } from './subject';
+import { snapshotReport, type ReportRow, type ReportSnapshot } from './report';
 import type { StyleSpecification } from 'maplibre-gl';
+import { loadStore, reloadCol, apiGet, apiPost, type StoreState, type RangeRecord, type ReportSummary, type PropertyRecord } from './api';
+import { applyOverlay, groupProperties, addressKey, type PropertyGroup } from './overlay';
+import { computeGuidance, gapCheck, exitPrice, type Guidance } from './guidance';
+import { DEFAULT_REQ, matches, widen, type Requirements, type PriceType, type Condition } from './requirements';
+import { workspaceView, SUBJECT_FIELDS } from './workspace';
+import { previewReport, openPastReports, type ReportsCtx } from './reports-ui';
+import { createUnifiedSearch, type Hit } from './unified-search';
 
 type Mode = 'deals' | 'offers';
 interface SearchResult { label: string; deals: Deal[]; comps: Comp[]; point?: [number, number] }
@@ -33,8 +40,16 @@ const state = {
   photo: 0,
   statuses: new Set<DealStatus>(STATUS_ORDER),
   search: null as SearchResult | null,
-  /** Panel shows the subject property and its nearby comps. */
+  /** Panel shows the subject workspace (details → guidance → comps). "Browse zones" turns it off. */
   subjectOpen: false,
+  /** Comp requirements for the subject's candidate list. */
+  req: { ...DEFAULT_REQ } as Requirements,
+  reqOpen: false,
+  theme: 'dark' as 'dark' | 'light',
+  /** Waiting for a map click: move the subject pin, or propose a corrected pin for a record. */
+  pinMode: null as null | { kind: 'subject' } | { kind: 'comp'; id: string; reason: string },
+  /** Saved reports for the current subject address (null until loaded). */
+  pastCount: null as number | null,
 };
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -51,6 +66,9 @@ let workset: CompSet;
 let baseStyle: StyleSpecification;
 let who: { email: string; via: string } | null = null;
 let subjectMarker: maplibregl.Marker | null = null;
+let store: StoreState;
+let groups = new Map<string, PropertyGroup>();
+let lightP: Promise<StyleSpecification> | null = null;
 let pickPopup: maplibregl.Popup | null = null;
 const sheet = createSheet($('#panel'), () => syncPadding());
 
@@ -101,8 +119,12 @@ async function session(): Promise<{ email: string; via: string } | null> {
 
 async function boot() {
   who = await session();
+  // Dialogs must sit above the report overlay, which is a direct child of <body>.
+  document.body.append($('#dialog-host'));
   const [d, style] = await Promise.all([DEMO ? loadData() : loadLiveData(), charcoalStyle()]);
   data = d; baseStyle = JSON.parse(JSON.stringify(style));
+  store = await loadStore();
+  refreshOverlay();
   workset = createCompSet(DEMO ? 'demo' : 'live');
   workset.prune(new Set(data.comps.map((c) => c.id)));
   renderIdentity(who);
@@ -134,12 +156,10 @@ async function boot() {
   wirePanel();
   wireKeys();
   wireTray();
-  wireSearchKind();
-  createSubjectSearch($('#subject') as HTMLInputElement, $('#subject-suggest'), data, (c, q) => { void confirmSubject(c, q); });
   workset.onChange(onWorksetChange);
-  if (workset.subject) placeSubjectMarker(workset.subject);
+  if (workset.subject) { placeSubjectMarker(workset.subject); state.subjectOpen = initial.mode === 'offers' && !initial.zip && !initial.comp; void loadPastCount(); }
   // Deep-link state, applied before the first render.
-  if (initial.tier) state.tier = initial.tier;
+  if (initial.tier) state.tier = initial.tier; else if (workset.subject?.tier) state.tier = workset.subject.tier;
   syncTierControls(); (map.getSource('zone-labels') as GeoJSONSource).setData(zoneLabelData());
   if (initial.statuses.length) { state.statuses = new Set(initial.statuses); dealLayer.setDeals(visibleDeals()); }
   setMode(initial.mode, false);
@@ -150,6 +170,7 @@ async function boot() {
   if (initial.mode === 'deals' && initial.deal && data.deals.some((x) => x.id === initial.deal)) selectDeal(initial.deal, { fly: true });
   urlReady = true; syncUrl();
   renderTray();
+  try { if (localStorage.getItem('rgmaps.theme') === 'light') void toggleStyle(); } catch { /* ignore */ }
   document.body.classList.add('ready');
 }
 
@@ -160,7 +181,7 @@ function renderIdentity(who: { email: string; via: string } | null) {
   $('#data-mode').innerHTML = DEMO
     ? `<span class="mode-chip demo" title="Seeded sample records on real streets">Demo · sample data</span><a href="${esc(other)}">Live data</a>`
     : `<span class="mode-chip live">Live data</span><a href="${esc(other)}" title="Seeded sample records for demos and training">Demo</a>`;
-  $('#account').innerHTML = who ? `<span class="who" title="Signed in via ${esc(who.via)}">${esc(who.email)}</span><form method="post" action="/logout"><button type="submit">Sign out</button></form>` : '';
+  $('#account').innerHTML = who ? `<span class="who" title="Signed in via ${esc(who.via)}">${esc(who.email)}${store?.config?.approver ? ' <span class="role-chip" title="Can approve offer ranges and pin corrections">Approver</span>' : ''}</span><form method="post" action="/logout"><button type="submit">Sign out</button></form>` : '';
   const note = $('#data-note');
   note.textContent = DEMO
     ? 'Demo mode: sample comps & deals on real streets'
@@ -188,10 +209,9 @@ function zoneLabelData(): GeoJSON.FeatureCollection {
   return { ...data.zoneLabels, features: data.zoneLabels.features.map((f: GeoJSON.Feature) => ({ ...f, properties: { ...f.properties, range: zoneRangeText(data.zones[f.properties!.zip], state.tier) } })) };
 }
 function addZoneLayers() {
-  // Muted hatch for zones without approved pricing.
-  const c = document.createElement('canvas'); c.width = c.height = 12; const g = c.getContext('2d')!;
-  g.strokeStyle = 'rgba(160,166,178,0.35)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, 12); g.lineTo(12, 0); g.moveTo(-3, 3); g.lineTo(3, -3); g.moveTo(9, 15); g.lineTo(15, 9); g.stroke();
-  map.addImage('hatch', { width: 12, height: 12, data: new Uint8Array(g.getImageData(0, 0, 12, 12).data.buffer) });
+  // Muted hatch for zones without approved pricing (re-added after a basemap switch).
+  addHatch();
+  map.on('styleimagemissing', (e) => { if (e.id === 'hatch') addHatch(); });
 
   map.addSource('zones', { type: 'geojson', data: data.zonesGeo });
   map.addSource('zone-labels', { type: 'geojson', data: zoneLabelData() });
@@ -229,6 +249,7 @@ function addZoneLayers() {
   });
   map.on('mouseleave', 'zones-fill', () => { map.getCanvas().style.cursor = ''; setHoverZone(null); tip.hidden = true; });
   map.on('click', (e) => {
+    if (state.pinMode) { void onPinClick(e.lngLat.lng, e.lngLat.lat); return; }
     if (state.mode !== 'offers') return;
     const comp = map.queryRenderedFeatures(e.point, { layers: ['comps-picked', 'comps-dots'] })[0];
     if (comp) { selectComp(comp.properties!.id, { scroll: true }); showPickPopup(comp.properties!.id); return; }
@@ -304,9 +325,15 @@ function addCompLayers() {
   map.addSource('comps', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'comps-halo', type: 'circle', source: 'comps', filter: ['==', ['get', 'id'], ''], paint: { 'circle-radius': 17, 'circle-color': '#ffffff', 'circle-opacity': 0.25, 'circle-blur': 0.35 } });
   map.addLayer({ id: 'comps-dots', type: 'circle', source: 'comps', paint: {
-    'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 5, 15, 8], 'circle-color': ['get', 'fill'], 'circle-stroke-color': ['get', 'stroke'], 'circle-stroke-width': 2.5,
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, ['case', ['==', ['get', 'cand'], 1], 5, 3.5], 15, ['case', ['==', ['get', 'cand'], 1], 8, 5.5]],
+    'circle-color': ['get', 'fill'], 'circle-stroke-color': ['get', 'stroke'], 'circle-stroke-width': ['case', ['==', ['get', 'cand'], 1], 2.5, 1],
+    'circle-opacity': ['case', ['==', ['get', 'cand'], 1], 1, 0.35], 'circle-stroke-opacity': ['case', ['==', ['get', 'cand'], 1], 1, 0.35],
   } });
-  map.addLayer({ id: 'comps-label', type: 'symbol', source: 'comps', minzoom: 12.5, layout: {
+  // Candidates for the current subject: a light ring so they read apart from other records.
+  map.addLayer({ id: 'comps-cand', type: 'circle', source: 'comps', filter: ['all', ['==', ['get', 'cand'], 1], ['==', ['get', 'ws'], 1], ['==', ['get', 'pick'], 0]], paint: {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 8, 15, 12], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#dbe6ff', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.8,
+  } }, 'comps-dots');
+  map.addLayer({ id: 'comps-label', type: 'symbol', source: 'comps', minzoom: 12.5, filter: ['==', ['get', 'cand'], 1], layout: {
     'text-field': ['get', 'price'], 'text-font': FONT_BOLD, 'text-size': 12, 'text-offset': [0, 1.2], 'text-anchor': 'top',
   }, paint: { 'text-color': '#dbe6ff', 'text-halo-color': '#121418', 'text-halo-width': 1.6 } });
   // Selected comps: white ring and their number in the comp set (kept through pans, zooms and filters).
@@ -325,10 +352,24 @@ function updateComps() {
   // Picked comps stay on the map whatever the filter or zone.
   const ids = new Set(shown.map((c) => c.id));
   const list = state.mode !== 'offers' ? [] : [...shown, ...data.comps.filter((c) => c.lon != null && workset.has(c.id) && !ids.has(c.id))];
-  (map.getSource('comps') as GeoJSONSource).setData({ type: 'FeatureCollection', features: list.map((c) => {
+  // Workspace open: candidates (meet the requirements) at full strength, other records dimmed.
+  const ws = workspaceActive();
+  const cand = ws ? new Set(candidates().list.flatMap((x) => x.group)) : null;
+  // One pin per property: several source records at one address share the pin of the record that is
+  // selected, else the strongest record (RG closing, then verified, then listing).
+  const listIds = new Set(list.map((c) => c.id)); const seen = new Set<string>();
+  const features = [];
+  for (const c of list) {
+    const g = groupOf(c);
+    if (g && g.ids.length > 1) {
+      const rep = g.ids.find((x) => workset.has(x) && listIds.has(x)) ?? g.ids.find((x) => listIds.has(x));
+      if (c.id !== rep || seen.has(g.key)) continue; seen.add(g.key);
+    }
     const src = compSource(c); const p = compPrice(c);
-    return { type: 'Feature', properties: { id: c.id, source: src, pick: workset.number(c.id), price: p == null ? '' : k(p), fill: data.live ? COMP_COLOR[src] : '#dbe6ff', stroke: data.live ? '#121418' : '#4c8dff' }, geometry: { type: 'Point', coordinates: [c.lon!, c.lat!] } };
-  }) });
+    const isCand = !cand || cand.has(c.id) || workset.has(c.id);
+    features.push({ type: 'Feature' as const, properties: { id: c.id, source: src, pick: workset.number(c.id), cand: isCand ? 1 : 0, ws: ws ? 1 : 0, n: g?.ids.length ?? 1, price: p == null ? '' : k(p), fill: data.live ? COMP_COLOR[src] : '#dbe6ff', stroke: data.live ? (state.theme === 'light' ? '#ffffff' : '#121418') : '#4c8dff' }, geometry: { type: 'Point' as const, coordinates: [c.lon!, c.lat!] } });
+  }
+  (map.getSource('comps') as GeoJSONSource).setData({ type: 'FeatureCollection', features });
   highlightComp(state.comp);
 }
 function highlightComp(id: string | null) {
@@ -408,7 +449,7 @@ function setMode(mode: Mode, animate = true) {
   for (const b of document.querySelectorAll<HTMLButtonElement>('.modes button')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
   syncUrl();
   const zoneVis = mode === 'offers' ? 'visible' : 'none';
-  for (const id of ['zones-fill', 'zones-hatch', 'zones-line', 'zones-line-review', 'zones-glow', 'zones-active', 'zones-label', 'comps-halo', 'comps-dots', 'comps-label', 'comps-picked', 'comps-picked-num']) map.setLayoutProperty(id, 'visibility', zoneVis);
+  for (const id of ['zones-fill', 'zones-hatch', 'zones-line', 'zones-line-review', 'zones-glow', 'zones-active', 'zones-label', 'comps-halo', 'comps-cand', 'comps-dots', 'comps-label', 'comps-picked', 'comps-picked-num']) map.setLayoutProperty(id, 'visibility', zoneVis);
   dealLayer.setVisible(mode === 'deals');
   tip.hidden = true;
   if (mode === 'offers') { if (state.deal) selectDeal(null); }
@@ -420,6 +461,7 @@ function setMode(mode: Mode, animate = true) {
 }
 function setTier(t: Tier) {
   state.tier = t; if (!data.live) state.comp = null;
+  if (workset?.subject && workset.subject.tier !== t) workset.patchSubject({ tier: t });
   syncUrl();
   syncTierControls();
   (map.getSource('zone-labels') as GeoJSONSource).setData(zoneLabelData());
@@ -445,6 +487,7 @@ function renderLegend() {
     legend.innerHTML = `<div class="legend-title">Offer zones</div>
       <div class="legend-item static"><span class="swatch approved"></span>${anyApproved ? 'Offer band (Draft / Approved)' : 'Offer band · Draft'}</div>
       <div class="legend-item static"><span class="swatch review"></span>Review needed</div>
+      ${workspaceActive() ? `<div class="ws-legend"><div class="legend-title sub">Subject workspace</div><div class="legend-item static"><span class="dot subj"></span>Subject (temporary pin)</div><div class="legend-item static"><span class="dot cand"></span>Candidate (meets requirements)</div><div class="legend-item static"><span class="dot picked">1</span>Selected comp (numbered)</div><div class="legend-item static"><span class="dot dim"></span>Other records (dimmed)</div></div>` : ''}
       ${data.live ? `<div class="legend-title sub">Comps by source</div>${COMP_SOURCES.map((src) => `<button type="button" class="legend-item" data-comp-source="${src}" aria-pressed="${state.compSources.has(src)}"><span class="dot" style="--c:${COMP_COLOR[src]}"></span>${COMP_SOURCE_LABEL[src]}<span class="count">${data.comps.filter((c) => compSource(c) === src).length}</span></button>`).join('')}` : '<div class="legend-item static"><span class="dot comp"></span>Comp (evidence)</div>'}`;
   }
 }
@@ -456,9 +499,9 @@ function renderPanel(opts: { animateFrom?: boolean } = {}) {
   if (state.search) html = searchView(state.search);
   else if (state.mode === 'deals') html = state.deal ? dealView(data.deals.find((d) => d.id === state.deal)!) : dealListView();
   else if (data.live && state.comp) html = compView(data.comps.find((c) => c.id === state.comp)!);
-  else if (state.subjectOpen && workset.subject) html = subjectView(workset.subject);
+  else if (state.subjectOpen && workset.subject) html = workspaceHtml();
   else html = state.zone ? zoneView(data.zones[state.zone]) : zoneListView();
-  panelBody.innerHTML = html;
+  panelBody.innerHTML = (state.pinMode ? pinBanner() : '') + html;
   sheet.setPeekLabel(panelBody.querySelector('.panel-head h2')?.textContent ?? '');
   if (opts.animateFrom) { panelBody.scrollTop = scrollKeep; animateNumbers(); }
   else panelBody.scrollTop = 0;
@@ -543,7 +586,7 @@ function zoneListView() {
 }
 function subjectCard() {
   const s = workset.subject; if (!s) return '';
-  return `<button type="button" class="subject-card" data-action="subject"><span class="subject-badge" aria-hidden="true">S</span><span><span class="row-title">Subject: ${esc(s.label)}</span><span class="row-sub">${s.zoneName ? esc(s.zoneName) : 'Outside the mapped offer zones'} · ${workset.picks.length} comp${workset.picks.length === 1 ? '' : 's'} selected</span></span></button>`;
+  return `<button type="button" class="subject-card" data-action="subject"><span class="subject-badge" aria-hidden="true">S</span><span><span class="row-title">Back to subject: ${esc(s.label)}</span><span class="row-sub">${s.zoneName ? esc(s.zoneName) : 'Outside the mapped offer zones'} · ${workset.picks.length} comp${workset.picks.length === 1 ? '' : 's'} selected</span></span></button>`;
 }
 function offerZoneRefs() {
   const refs = data.offerZoneReferences ?? [];
@@ -552,18 +595,6 @@ function offerZoneRefs() {
     <p class="muted small">From the workbook's Offer Zones tab. Pricing reference only: these are not mapped areas and not approved bands.</p>
     <table class="ref-table"><thead><tr><th>Approximate zone</th><th>Screenshot cap</th><th>Status</th><th>Basis</th></tr></thead><tbody>
     ${refs.map((r) => `<tr><td>${esc(r.zone)}</td><td>${esc(r.cap ?? '')}</td><td>${esc(r.status ?? '')}</td><td>${esc(r.basis ?? '')}</td></tr>`).join('')}</tbody></table></details>`;
-}
-function wireSearchKind() {
-  const kinds = document.querySelectorAll<HTMLButtonElement>('.search-kind [data-kind]');
-  const set = (kind: string, focus = true) => {
-    kinds.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.kind === kind)));
-    document.querySelectorAll<HTMLElement>('.search-field').forEach((f) => { f.hidden = f.dataset.field !== kind; });
-    if (focus) ($(kind === 'subject' ? '#subject' : '#search') as HTMLInputElement).focus();
-  };
-  kinds.forEach((b) => {
-    b.addEventListener('click', () => set(b.dataset.kind!));
-    b.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const nx = b.dataset.kind === 'map' ? 'subject' : 'map'; set(nx); (document.querySelector(`.search-kind [data-kind="${nx}"]`) as HTMLElement).focus(); } });
-  });
 }
 
 function zoneView(z: Zone) {
@@ -679,7 +710,7 @@ function compView(c: Comp) {
     return `${head}<div class="pick-bar">${pickBtn}${dist}</div>${unpinned}${flags}${conflictsTable(c.conflicts)}
     <section class="stats"><div><span>Agreement (RG buy)</span><strong>${m(c.soldPrice)}</strong></div><div><span>Dispo price</span><strong>${m(c.dispoPrice)}</strong></div>
       <div><span>Rehab tier</span><strong>${c.tier ? TIER_LABEL[c.tier] : '—'}</strong></div><div><span>Beds / baths</span><strong>${opt(c.beds)} / ${opt(c.baths)}</strong></div></section>
-    ${picturesSection(c.drive)}
+    ${picturesSection(c.drive)}${recordTools(c)}
     <section class="crosslink"><div><span class="muted">RG closing ${esc(c.dealId)}</span><strong>Full deal record</strong></div><button type="button" class="btn ghost" data-action="deal" data-deal="${esc(c.dealId)}">Open in Deal Map</button></section>`;
   }
   const gallery = c.photos?.gallery?.length
@@ -714,7 +745,7 @@ function compView(c: Comp) {
     ${c.summary ? `<section class="notes"><div><span>Listing summary</span><p>${esc(c.summary)}</p></div></section>` : ''}
     ${c.conditionNotes ? `<section class="notes"><div><span>Condition notes</span><p>${esc(c.conditionNotes)}</p></div></section>` : ''}
     ${c.notes ? `<section class="notes"><div><span>Source notes</span><p>${esc(c.notes)}</p></div></section>` : ''}
-    ${picturesSection(c.drive)}
+    ${picturesSection(c.drive)}${recordTools(c)}
     ${c.listingUrl ? `<p><a class="btn ghost" href="${esc(c.listingUrl)}" target="_blank" rel="noopener noreferrer">Open listing</a></p>` : ''}
     ${also}
     ${obs.length ? `<h3>Source observations <span class="muted">(${obs.length})</span></h3><ul class="obs">${obs.map((o) => `<li>${o.observedDate ? shortDate(o.observedDate) : 'Undated'}${o.pdfPage ? ` · packet p.${esc(o.pdfPage)}` : o.siteOnly ? ' · site only' : ''} · packet status ${esc(o.statusPacket ?? '—')} / site ${esc(o.statusSite ?? '—')} · packet ${opt(o.packetPosted, k)} / live ${opt(o.livePosted, k)}<small>${esc((o.origins ?? [o.file]).map((f) => (f.startsWith('workbook/') ? 'workbook tab' : 'packet export')).join(' + '))}</small></li>`).join('')}</ul>` : ''}
@@ -748,8 +779,11 @@ function markList(kind: 'deal' | 'zone' | 'comp', id: string | null) {
 // ---------------------------------------------------------------- wiring
 function wirePanel() {
   panelBody.addEventListener('click', (e) => {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-action],[data-status],[data-tier]'); if (!el) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-action],[data-status],[data-tier],[data-subject-tier],[data-req-days]'); if (!el) return;
     if (el.dataset.tier) { setTier(el.dataset.tier as Tier); return; }
+    if (el.dataset.subjectTier) { workset.patchSubject({ tier: el.dataset.subjectTier as Tier }); setTier(el.dataset.subjectTier as Tier); return; }
+    if (el.dataset.reqDays) { state.req = { ...state.req, days: Number(el.dataset.reqDays) as Requirements['days'] }; rerenderWorkspace(); return; }
+    if (workspaceAction(el)) return;
     if (el.dataset.status && !el.dataset.action) { toggleStatus(el.dataset.status as DealStatus); return; }
     switch (el.dataset.action) {
       case 'deal': { const id = el.dataset.deal!; if (state.mode !== 'deals') setMode('deals', false); const fromSearch = !!state.search; state.search = fromSearch ? state.search : null; if (fromSearch) { state.search = null; setSearchHits([]); } selectDeal(id, { fly: fromSearch }); break; }
@@ -758,8 +792,8 @@ function wirePanel() {
       case 'back': if (state.mode === 'deals') selectDeal(null); else if (data.live && state.comp) { selectLiveComp(null); pickPopup?.remove(); } else { selectZone(null); fit(map, metroBounds, { padding: FIT }); } break;
       case 'comp-source': toggleCompSource(el.dataset.src as SourceId); break;
       case 'pick': workset.toggle(el.dataset.comp!); break;
-      case 'subject': state.subjectOpen = true; state.comp = null; if (state.zone) selectZone(null); state.subjectOpen = true; renderPanel(); flyToSubject(); break;
-      case 'subject-back': state.subjectOpen = false; renderPanel(); break;
+      case 'subject': state.subjectOpen = true; state.comp = null; if (state.zone) selectZone(null); state.subjectOpen = true; renderPanel(); updateComps(); renderLegend(); fitComps(); break;
+      case 'subject-back': state.subjectOpen = false; renderPanel(); updateComps(); renderLegend(); break;
       case 'subject-clear': clearSubject(); break;
       case 'photo': state.photo = Number(el.dataset.idx); renderPanel({ animateFrom: true }); break;
       case 'clear-search': clearSearch(); break;
@@ -778,6 +812,8 @@ function wirePanel() {
     if (el.dataset.zone) { setHoverZone(null); tip.hidden = true; }
     if (el.dataset.comp) highlightComp(state.comp);
   };
+  panelBody.addEventListener('change', onPanelChange);
+  panelBody.addEventListener('toggle', (e) => { if ((e.target as HTMLElement).matches?.('details.req')) state.reqOpen = (e.target as HTMLDetailsElement).open; }, true);
   panelBody.addEventListener('mouseover', hoverHandler); panelBody.addEventListener('focusin', hoverHandler);
   panelBody.addEventListener('mouseout', leaveHandler); panelBody.addEventListener('focusout', leaveHandler);
   legend.addEventListener('click', (e) => {
@@ -797,7 +833,8 @@ function wireTopbar() {
   for (const b of document.querySelectorAll<HTMLButtonElement>('.modes button')) b.addEventListener('click', () => { if (state.search) clearSearch(false); setMode(b.dataset.mode as Mode); });
   const top = $('.top-tier'); top.innerHTML = tierButtons();
   top.addEventListener('click', (e) => { const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tier]')?.dataset.tier; if (t) setTier(t as Tier); });
-  createSearch($('#search') as HTMLInputElement, $('#suggest'), data, onSearchPick, onFreeSearch);
+  createUnifiedSearch($('#search') as HTMLInputElement, $('#suggest'), () => data, () => ({ properties: store.properties, neighborhoods: store.neighborhoods }), { onHit, mode: () => state.mode });
+  $('#style-toggle').addEventListener('click', () => { void toggleStyle(); });
   const mt = $('#motion-toggle');
   mt.addEventListener('click', () => { const r = document.documentElement.dataset.motion === 'reduced'; document.documentElement.dataset.motion = r ? '' : 'reduced'; mt.textContent = `Motion: ${r ? 'system' : 'reduced'}`; });
   window.addEventListener('resize', () => { syncPadding(); });
@@ -805,6 +842,7 @@ function wireTopbar() {
 function wireKeys() {
   window.addEventListener('keydown', (e) => {
     if ((e.target as HTMLElement).matches('input, textarea')) return;
+    if (e.key === 'Escape' && state.pinMode) { state.pinMode = null; map.getCanvas().style.cursor = ''; renderPanel({ animateFrom: true }); return; }
     if (e.key === 'Escape') { if (state.search) clearSearch(); else if (state.deal) selectDeal(null); else if (data.live && state.comp) selectLiveComp(null); else if (state.zone) { selectZone(null); fit(map, metroBounds, { padding: FIT }); } }
     if (state.mode === 'offers' && ['1', '2', '3'].includes(e.key)) setTier(TIERS[Number(e.key) - 1]);
     if (e.key === '/') { e.preventDefault(); ($('#search') as HTMLInputElement).focus(); }
@@ -812,27 +850,16 @@ function wireKeys() {
 }
 
 // ---------------------------------------------------------------- search
-function onSearchPick(hit: SearchHit) {
+function onHit(hit: Hit, query: string) {
   tip.hidden = true;
+  if (hit.kind === 'address') { void confirmSubject(hit.c, query); return; }
   if (hit.kind === 'zone') { state.search = null; setSearchHits([]); if (state.mode !== 'offers') setMode('offers', false); selectZone(hit.zip); return; }
   if (hit.kind === 'deal') { state.search = null; setSearchHits([]); if (state.mode !== 'deals') setMode('deals', false); selectDeal(hit.id, { fly: true }); return; }
-  if (hit.kind === 'comp') { state.search = null; setSearchHits([]); selectComp(hit.id, { fly: true, scroll: true }); return; }
-  // Street: show every matching record and frame them.
+  if (hit.kind === 'neighborhood') { openNeighborhood(hit.id); return; }
+  if (hit.kind === 'record') { state.search = null; setSearchHits([]); selectComp(hit.id, { fly: true, scroll: true }); return; }
   const deals = data.deals.filter((d) => d.street === hit.street);
   const comps = data.comps.filter((c) => !c.dealId && c.street === hit.street && compVisible(c));
   showSearch({ label: hit.street, deals, comps });
-}
-async function onFreeSearch(q: string) {
-  try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=1&lang=en&bbox=-90.75,31.95,-89.75,32.65`;
-    const r = await fetch(url).then((x) => x.json());
-    const f = r.features?.[0];
-    if (!f) { showSearch({ label: `“${q}”`, deals: [], comps: [] }); return; }
-    const p = f.geometry.coordinates as [number, number];
-    const near = <T extends { lon: number | null; lat: number | null }>(arr: T[]) => arr.filter((x) => x.lon != null && miles(p, [x.lon, x.lat!]) <= 0.75).sort((a, b) => miles(p, [a.lon!, a.lat!]) - miles(p, [b.lon!, b.lat!]));
-    const label = [f.properties.housenumber, f.properties.street ?? f.properties.name].filter(Boolean).join(' ') || q;
-    showSearch({ label, deals: near(data.deals), comps: near(data.comps.filter((c) => !c.dealId && compVisible(c))), point: p });
-  } catch { showSearch({ label: `“${q}”`, deals: [], comps: [] }); }
 }
 function showSearch(s: SearchResult) {
   if (state.deal) { state.deal = null; dealLayer.setSelected(null); }
@@ -901,8 +928,11 @@ async function confirmSubject(c: SubjectCandidate, query: string) {
   const s: Subject = {
     query, label: c.label, lon: c.lon, lat: c.lat, zip: c.zip ?? zoneZip, zoneZip: zone ? zoneZip : null, zoneName: zone?.name ?? null,
     provider: c.provider, precision: c.precision, recordId: c.recordId ?? null, recordLabel: c.recordLabel ?? null, confirmedAt: new Date().toISOString(),
+    city: c.label.split(',')[1]?.trim() ?? null, tier: state.tier, propertyId: c.provider === 'saved' ? c.recordId ?? null : null, ...prefill(c),
   };
+  workset.setParentReport(null);
   workset.setSubject(s);
+  state.pastCount = null; void loadPastCount();
   placeSubjectMarker(s);
   if (state.search) clearSearch(false);
   if (state.mode !== 'offers') setMode('offers', false);
@@ -910,42 +940,14 @@ async function confirmSubject(c: SubjectCandidate, query: string) {
   if (state.zone) selectZone(null);
   state.subjectOpen = true;
   if (isMobile()) sheet.set('half');
-  renderPanel();
-  fly(map, { center: [s.lon, s.lat], zoom: 14.5 });
+  renderPanel(); updateComps(); renderLegend();
+  fitComps();
 }
 function clearSubject() {
-  workset.setSubject(null); placeSubjectMarker(null); state.subjectOpen = false;
-  ($('#subject') as HTMLInputElement).value = '';
-  renderPanel();
+  workset.setSubject(null); workset.setParentReport(null); placeSubjectMarker(null); state.subjectOpen = false; state.pastCount = null;
+  ($('#search') as HTMLInputElement).value = '';
+  renderPanel(); updateComps(); renderLegend();
 }
-/** Comps near the subject (visible sources), nearest first. Pinned records only. */
-function nearbyComps(s: Subject) {
-  const all = data.comps.filter((c) => c.lon != null && (data.live ? compVisible(c) : true))
-    .map((c) => ({ c, mi: miles([s.lon, s.lat], [c.lon!, c.lat!]) })).sort((a, b) => a.mi - b.mi);
-  const close = all.filter((x) => x.mi <= 2);
-  return close.length >= 3 ? close.slice(0, 25) : all.slice(0, 10);
-}
-function subjectView(s: Subject) {
-  const zone = s.zoneZip ? data.zones[s.zoneZip] : null;
-  const near = nearbyComps(s);
-  const radius = near.length && near[near.length - 1].mi > 2 ? 'nearest on file' : 'within 2 mi';
-  const located = s.provider === 'record' ? `On-file record (${esc(s.recordLabel ?? '')})` : s.provider === 'census' ? 'US Census geocoder' : 'OpenStreetMap (Photon)';
-  return `<div class="panel-head"><button type="button" class="back" data-action="subject-back" aria-label="Back to zones">←</button>
-      <div><h2>${esc(s.label)}</h2><p class="muted">Subject property · working selection only, not saved as a comp</p></div><span class="subject-badge" aria-hidden="true">S</span></div>
-    <section class="facts">
-      <div><span>ZIP</span><strong>${esc(s.zip ?? 'Unknown')}</strong></div>
-      <div><span>Offer zone</span><strong>${zone ? esc(zone.name) : 'Outside mapped zones'}</strong></div>
-      <div><span>Located by</span><strong>${located}${s.precision === 'street' ? ' · street level' : ''}</strong></div>
-    </section>
-    ${zone ? `<section class="crosslink"><div><span class="muted">${esc(zone.name)} · ${TIER_LABEL[state.tier]} rehab · ${zone.approved ? bandLabel(zone) : 'Review needed'}</span><strong>${zoneRangeText(zone, state.tier)}</strong></div><button type="button" class="btn ghost" data-action="zone" data-zone="${zone.zip}">Open zone</button></section>`
-      : `<p class="flag outside-zone"><strong>Outside the mapped offer zones.</strong> No offer band applies here. Nearby comps are still listed below.</p>`}
-    ${s.precision === 'street' ? '<p class="flag">The geocoder matched the street but not the house number: the pin is approximate.</p>' : ''}
-    <div class="subject-actions"><button type="button" class="btn ghost" data-action="subject-clear">Clear subject</button></div>
-    <h3>Nearby comps <span class="muted">(${near.length}, ${radius}${data.live && state.compSources.size < COMP_SOURCES.length ? ', filtered sources' : ''})</span></h3>
-    <p class="muted small">Nearby comps are not added to the report. Use Select Comp on each one you want.</p>
-    <ul class="list evidence">${near.map(({ c, mi }, i) => compRow(c, i, ` · <strong>${mi.toFixed(2)} mi</strong>`)).join('') || '<li class="empty"><p>No pinned comps in the visible sources.</p></li>'}</ul>`;
-}
-
 // ---------------------------------------------------------------- comp set (tray, map popup)
 function showPickPopup(id: string) {
   const c = data.comps.find((x) => x.id === id); if (!c || c.lon == null) return;
@@ -964,6 +966,8 @@ function showPickPopup(id: string) {
 }
 function onWorksetChange() {
   updateComps();
+  // Selecting or removing a comp changes the gap check and guidance: re-render the workspace in place.
+  if (workspaceActive() && !state.comp) { rerenderWorkspace(); }
   // Update Select buttons in place so scroll position and focus are kept.
   for (const b of document.querySelectorAll<HTMLButtonElement>('#panel-body .pick[data-comp]')) {
     const id = b.dataset.comp!; const on = workset.has(id);
@@ -990,9 +994,9 @@ function renderTray() {
   }).join('');
   tray.innerHTML = `<button type="button" class="tray-toggle" aria-expanded="${open}" aria-controls="tray-body"><span class="tray-count">${picks.length}</span>Comp set${s ? ` · ${esc(s.label.split(',')[0])}` : ''}</button>
     <div id="tray-body" class="tray-body" ${open ? '' : 'hidden'}>
-      <p class="tray-subject">${s ? `Subject: <strong>${esc(s.label)}</strong>` : 'No subject set. Use <em>Subject address</em> in the search bar.'}</p>
+      <p class="tray-subject">${s ? `Subject: <strong>${esc(s.label)}</strong>${workset.parentReportId ? ' · revising a saved report' : ''}` : 'No subject set. Search an address and choose it to set the subject.'}</p>
       ${picks.length ? `<ol class="tray-list">${rows}</ol>` : '<p class="muted small">No comps selected. Use <strong>Select Comp</strong> on a pin or in a list.</p>'}
-      <div class="tray-actions"><button type="button" class="btn" data-tray-print ${picks.length ? '' : 'disabled'}>Print Comp Report</button>${picks.length ? '<button type="button" class="btn ghost" data-tray-clear>Clear</button>' : ''}</div>
+      <div class="tray-actions"><button type="button" class="btn" data-tray-print ${picks.length ? '' : 'disabled'}>Preview Report</button><button type="button" class="btn ghost" data-tray-past>Past reports</button>${picks.length ? '<button type="button" class="btn ghost" data-tray-clear>Clear</button>' : ''}</div>
     </div>`;
   tray.classList.toggle('has-picks', picks.length > 0);
 }
@@ -1005,21 +1009,443 @@ function wireTray() {
     const op = t.closest<HTMLElement>('[data-tray-open]');
     if (op) { const id = op.dataset.trayOpen!; if (state.search) clearSearch(false); if (data.live) selectLiveComp(id, { fly: true }); else selectComp(id, { fly: true }); return; }
     if (t.closest('[data-tray-clear]')) { if (confirm(`Clear all ${workset.picks.length} selected comps?`)) workset.clear(); return; }
-    if (t.closest('[data-tray-print]')) openCompReport();
+    if (t.closest('[data-tray-print]')) void openCompReport();
+    if (t.closest('[data-tray-past]')) void openPastReports(rctx(), { q: workset.subject?.label.split(',')[0] ?? '' });
   });
   tray.addEventListener('input', (e) => { const ta = (e.target as HTMLElement).closest<HTMLTextAreaElement>('[data-tray-note]'); if (ta) workset.setNote(ta.dataset.trayNote!, ta.value); });
 }
-/** Snapshot the subject and exactly the selected comps, then open the print preview. */
-function openCompReport() {
+
+// ---------------------------------------------------------------- staff corrections & property grouping
+let groupById = new Map<string, PropertyGroup>();
+function refreshOverlay() {
+  applyOverlay(data, store);
+  groups = groupProperties(data.comps);
+  groupById = new Map([...groups.values()].flatMap((g) => g.ids.map((id) => [id, g] as [string, PropertyGroup])));
+}
+const groupOf = (c: Comp) => groupById.get(c.id) ?? null;
+const compById = (id: string) => data.comps.find((x) => x.id === id) ?? null;
+async function reloadAndApply(...cols: ('ranges' | 'locations' | 'overrides' | 'properties' | 'deals' | 'offers' | 'estimates' | 'neighborhoods' | 'proofmaps')[]) {
+  await Promise.all(cols.map((c) => reloadCol(store, c)));
+  refreshOverlay(); updateComps(); renderPanel({ animateFrom: true });
+}
+function toast(msg: string, bad = false) {
+  let el = document.getElementById('toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.append(el); }
+  el.className = `toast${bad ? ' bad' : ''}`; el.textContent = msg; el.hidden = false;
+  clearTimeout((el as unknown as { _t?: number })._t);
+  (el as unknown as { _t?: number })._t = window.setTimeout(() => { el!.hidden = true; }, 6000);
+}
+
+// ---------------------------------------------------------------- subject workspace
+const workspaceActive = () => state.mode === 'offers' && !!workset?.subject && state.subjectOpen && !state.search;
+const sourcesForReq = () => (data.live ? state.compSources : new Set<SourceId>(COMP_SOURCES));
+/** Candidates for the subject: records that meet the requirements, one row per property (source
+ *  records at the same address grouped), nearest first. Selected comps hidden by the requirements
+ *  are reported, never dropped. */
+function candidates() {
+  const s = workset.subject!;
+  const ctx = { at: [s.lon, s.lat] as [number, number], zip: s.zoneZip ?? s.zip, sources: sourcesForReq(), today: new Date().toISOString().slice(0, 10) };
+  const byKey = new Map<string, { c: Comp; mi: number | null; group: string[] }>();
+  const hidden: { c: Comp; why: string[] }[] = [];
+  for (const c of data.comps) {
+    const m = matches(c, state.req, ctx);
+    if (!m.ok) { if (workset.has(c.id)) hidden.push({ c, why: m.why }); continue; }
+    const key = groupOf(c)?.key ?? c.id;
+    const cur = byKey.get(key);
+    if (!cur) byKey.set(key, { c, mi: m.mi, group: [c.id] });
+    else { cur.group.push(c.id); if (workset.has(c.id) && !workset.has(cur.c.id)) cur.c = c; }
+  }
+  return { list: [...byKey.values()].sort((a, b) => (a.mi ?? 99) - (b.mi ?? 99)), hidden };
+}
+function guidanceFor(): Guidance {
+  const s = workset.subject!;
+  return computeGuidance(data, {
+    subject: s, zip: s.zoneZip, tier: state.tier, selected: workset.picks.map((p) => compById(p.id)).filter((c): c is Comp => !!c), ranges: store.ranges,
+    radiusMi: state.req.radius, approver: !!store.config?.approver, locationPrecision: s.precision, factConflicts: s.conflicts ?? [],
+  });
+}
+function workspaceHtml() {
+  const s = workset.subject!;
+  const { list, hidden } = candidates();
+  const types = [...new Set(data.comps.map((c) => c.propertyType ?? 'Unknown'))].sort();
+  return workspaceView({
+    subject: s, tier: state.tier, guidance: guidanceFor(), req: state.req, reqOpen: state.reqOpen, sources: sourcesForReq(), types, candidates: list, hiddenPicked: hidden,
+    picks: workset.picks.length, approver: !!store.config?.approver, isPicked: (id) => workset.has(id), pickNumber: (id) => workset.number(id), pastReports: state.pastCount,
+    savedProperty: !!s.propertyId, offline: store.offline, zoneName: s.zoneName, neighborhood: null, revising: workset.parentReportId,
+  });
+}
+/** Re-render in place, keeping scroll and the focused control. */
+function rerenderWorkspace() {
+  const a = document.activeElement as HTMLElement | null;
+  const sel = a && panelBody.contains(a) ? (a.dataset.req ? `[data-req="${a.dataset.req}"]${(a as HTMLInputElement).type === 'checkbox' ? `[value="${CSS.escape((a as HTMLInputElement).value)}"]` : ''}` : a.dataset.subjectField ? `[data-subject-field="${a.dataset.subjectField}"]` : a.dataset.reqDays ? `[data-req-days="${a.dataset.reqDays}"]` : a.dataset.action ? `[data-action="${a.dataset.action}"]` : null) : null;
+  renderPanel({ animateFrom: true });
+  updateComps();
+  if (sel) (panelBody.querySelector(sel) as HTMLElement | null)?.focus({ preventScroll: true });
+}
+async function loadPastCount() {
+  const s = workset.subject; if (!s || store.offline) { state.pastCount = null; return; }
+  try {
+    const rows = await apiGet<ReportSummary[]>(`/api/reports?q=${encodeURIComponent(s.label.split(',')[0])}`);
+    if (workset.subject !== s && workset.subject?.label !== s.label) return;
+    state.pastCount = rows.length;
+    const b = panelBody.querySelector<HTMLElement>('[data-action="past-reports"]'); if (b) b.textContent = `Past reports${rows.length ? ` (${rows.length})` : ''}`;
+  } catch { state.pastCount = null; }
+}
+/** Subject facts from every on-file record at the same address (or the saved property). Unknowns stay
+ *  blank; disagreements between records are listed for review. */
+function prefill(c: SubjectCandidate): Partial<Subject> {
+  const details: Record<string, string | number | null> = {}; const src: Record<string, string> = {}; const conflicts: string[] = [];
+  if (c.provider === 'saved') {
+    const p = store.properties.find((x) => x.id === c.recordId);
+    for (const f of SUBJECT_FIELDS) { const v = p?.details?.[f.key] as string | number | null | undefined; if (v != null && v !== '') { details[f.key] = v; src[f.key] = 'saved property'; } }
+    return { details, detailSource: src, conflicts };
+  }
+  const [addr, city] = c.label.split(',').map((x) => x.trim());
+  const base = c.recordId ? compById(c.recordId) : null;
+  const deal = c.recordId && !base ? data.deals.find((x) => x.id === c.recordId) : null;
+  const key = base?.propertyKey ?? (deal ? addressKey(deal.address, deal.city) : addressKey(addr ?? c.label, city));
+  const recs: { label: string; v: Record<string, unknown> }[] = [];
+  for (const x of data.comps) if (x.propertyKey === key) recs.push({ label: x.sourceLabel ?? COMP_SOURCE_LABEL[compSource(x)], v: { propertyType: x.propertyType, beds: x.beds, baths: x.baths, sqft: x.sqft, yearBuilt: x.yearBuilt, condition: x.conditionNotes ?? x.rehab ?? null } });
+  for (const d of data.deals) if (addressKey(d.address, d.city) === key && !data.comps.some((x) => x.dealId === d.id)) recs.push({ label: d.source === 'sample' ? 'RG deal (sample)' : 'RG deal sheet', v: { propertyType: d.propertyType || null, beds: d.beds, baths: d.baths, sqft: d.sqft, yearBuilt: d.yearBuilt } });
+  for (const f of SUBJECT_FIELDS) {
+    const vals = recs.filter((r) => r.v[f.key] != null && r.v[f.key] !== '');
+    if (!vals.length) continue;
+    details[f.key] = vals[0].v[f.key] as string | number; src[f.key] = vals[0].label;
+    if (f.kind !== 'text' && new Set(vals.map((r) => String(r.v[f.key]))).size > 1) conflicts.push(`${f.label}: ${vals.map((r) => `${r.v[f.key]} (${r.label})`).join(' vs ')}. Prefilled with the first; correct it if wrong.`);
+  }
+  return { details, detailSource: src, conflicts };
+}
+function onPanelChange(e: Event) {
+  const t = e.target as HTMLInputElement;
+  const rk = t.dataset.req;
+  if (rk) {
+    if (rk === 'source') { toggleCompSource(t.value as SourceId); return; }
+    const r = { ...state.req } as Requirements & Record<string, unknown>;
+    if (rk === 'types') { const set = new Set(r.types); if (t.checked) set.add(t.value); else set.delete(t.value); r.types = [...set]; }
+    else if (rk === 'conditions') { const set = new Set(r.conditions); if (t.checked) set.add(t.value as Condition); else set.delete(t.value as Condition); r.conditions = [...set]; }
+    else if (rk === 'priceTypes') { const set = new Set(r.priceTypes); if (t.checked) set.add(t.value as PriceType); else set.delete(t.value as PriceType); r.priceTypes = [...set]; }
+    else if (rk === 'sameZone' || rk === 'verifiedOnly' || rk === 'includeUndated') r[rk] = t.checked;
+    else if (rk === 'radius') r.radius = Number(t.value);
+    else if (rk === 'from' || rk === 'to') r[rk] = t.value || null;
+    else r[rk] = t.value === '' ? null : Number(t.value);
+    state.req = r; rerenderWorkspace(); return;
+  }
+  const f = t.dataset.subjectField;
+  if (f && workset.subject) {
+    const s = workset.subject; const def = SUBJECT_FIELDS.find((x) => x.key === f);
+    const raw = (t as HTMLInputElement).value.trim();
+    const v = raw === '' ? null : def?.kind === 'number' ? Number(raw) : raw;
+    workset.patchSubject({ details: { ...(s.details ?? {}), [f]: v }, detailSource: { ...(s.detailSource ?? {}), [f]: 'staff' }, conflicts: (s.conflicts ?? []).filter((c) => !c.startsWith(`${def?.label}:`)) });
+    rerenderWorkspace();
+  }
+}
+function workspaceAction(el: HTMLElement): boolean {
+  const s = workset.subject;
+  switch (el.dataset.action) {
+    case 'browse-zones': state.subjectOpen = false; renderPanel(); updateComps(); renderLegend(); fit(map, metroBounds, { padding: FIT }); return true;
+    case 'subject-save': void saveProperty(); return true;
+    case 'fit-comps': fitComps(); return true;
+    case 'tray-open': { const tray = $('#tray'); tray.dataset.open = 'true'; renderTray(); (tray.querySelector('.tray-toggle') as HTMLElement | null)?.focus(); return true; }
+    case 'preview-report': void openCompReport(); return true;
+    case 'past-reports': void openPastReports(rctx(), { q: s?.label.split(',')[0] ?? '' }); return true;
+    case 'req-reset': state.req = { ...DEFAULT_REQ }; rerenderWorkspace(); return true;
+    case 'req-widen': state.req = widen(state.req); state.reqOpen = true; rerenderWorkspace(); toast(`Search widened to ${state.req.radius} mi; size and same-ZIP limits removed.`); return true;
+    case 'req-verified': state.req = { ...state.req, verifiedOnly: true }; state.reqOpen = true; rerenderWorkspace(); return true;
+    case 'req-show-picked': {
+      if (!s) return true;
+      const far = Math.max(0, ...workset.picks.map((p) => compById(p.id)).filter((c): c is Comp => !!c && c.lon != null).map((c) => miles([s.lon, s.lat], [c.lon!, c.lat!])));
+      state.req = { ...DEFAULT_REQ, radius: [0.5, 1, 2, 3, 5, 10, 25].find((m) => m >= far) ?? 25 };
+      for (const p of workset.picks) { const c = compById(p.id); if (c) state.compSources.add(compSource(c)); }
+      renderLegend(); rerenderWorkspace(); return true;
+    }
+    case 'range-propose': openRangeDialog(el.dataset.scope === 'neighborhood' ? 'neighborhood' : 'zip', el.dataset.key ?? '', (el.dataset.rtier as Tier) ?? state.tier); return true;
+    case 'range-approve': openApproveDialog(el.dataset.id ?? ''); return true;
+    case 'deal-add': openDealDialog(); return true;
+    case 'subject-research': { const i = $('#search') as HTMLInputElement; i.value = s?.query || s?.label || ''; i.focus(); i.dispatchEvent(new Event('input')); return true; }
+    case 'subject-move': state.pinMode = { kind: 'subject' }; map.getCanvas().style.cursor = 'crosshair'; renderPanel({ animateFrom: true }); return true;
+    case 'subject-edit': (panelBody.querySelector('[data-subject-field]') as HTMLElement | null)?.focus(); return true;
+    case 'fix-details': openOverrideDialog(el.dataset.comp!); return true;
+    case 'flag-location': openLocationDialog(el.dataset.comp!); return true;
+    case 'loc-approve': case 'loc-reject': void decideLocation(el.dataset.comp!, el.dataset.action === 'loc-approve'); return true;
+    case 'pin-cancel': state.pinMode = null; map.getCanvas().style.cursor = ''; renderPanel({ animateFrom: true }); return true;
+  }
+  return false;
+}
+function fitComps() {
+  const s = workset.subject; if (!s) return;
+  const pts: [number, number][] = [[s.lon, s.lat]];
+  if (workspaceActive()) for (const x of candidates().list.slice(0, 15)) if (x.c.lon != null) pts.push([x.c.lon, x.c.lat!]);
+  for (const p of workset.picks) { const c = compById(p.id); if (c?.lon != null) pts.push([c.lon, c.lat!]); }
+  if (pts.length === 1) { fly(map, { center: pts[0], zoom: 15 }); return; }
+  const b = new maplibregl.LngLatBounds(pts[0], pts[0]); for (const p of pts) b.extend(p);
+  fit(map, b, { padding: FIT, maxZoom: 15.5 });
+}
+function pinBanner() {
+  const pm = state.pinMode!;
+  return `<div class="pin-banner" role="status"><strong>${pm.kind === 'subject' ? 'Click the map where the subject property is.' : 'Click the map where this property actually is.'}</strong> ${pm.kind === 'subject' ? 'The subject pin moves now (it is temporary until saved).' : 'This proposes a corrected pin; an approver must approve it. The original location is kept.'} <button type="button" class="btn ghost" data-action="pin-cancel">Cancel</button></div>`;
+}
+async function onPinClick(lon: number, lat: number) {
+  const pm = state.pinMode!; state.pinMode = null; map.getCanvas().style.cursor = '';
+  if (pm.kind === 'subject') {
+    const s = workset.subject; if (!s) return;
+    const zoneZip = zoneAt(lon, lat); const zone = zoneZip ? data.zones[zoneZip] : null;
+    workset.patchSubject({ lon, lat, zoneZip: zone ? zoneZip : null, zoneName: zone?.name ?? null, precision: 'staff-placed', zip: s.zip ?? zoneZip }, true);
+    placeSubjectMarker(workset.subject); renderPanel({ animateFrom: true }); updateComps();
+    toast('Subject pin moved. Distances and the offer zone now use the new location.');
+    return;
+  }
+  const c = compById(pm.id); if (!c) return;
+  try {
+    await apiPost('/api/locations', { compId: c.id, reason: pm.reason, lon, lat, original: { lon: c.locationOriginal?.lon ?? c.lon, lat: c.locationOriginal?.lat ?? c.lat } });
+    await reloadAndApply('locations');
+    toast('Pin correction proposed. The map keeps the original pin until an approver approves it.');
+  } catch (e) { toast(`Not saved: ${(e as Error).message}`, true); renderPanel({ animateFrom: true }); }
+}
+async function decideLocation(id: string, approve: boolean) {
+  const note = prompt(approve ? 'Approval note (what confirms the new location?)' : 'Why is this correction rejected?') ?? '';
+  try { await apiPost(`/api/locations/${encodeURIComponent(id)}/${approve ? 'approve' : 'reject'}`, { note }); await reloadAndApply('locations'); toast(approve ? 'Pin correction approved. The original location is kept in the history.' : 'Pin correction rejected.'); }
+  catch (e) { toast((e as Error).message, true); }
+}
+async function saveProperty() {
+  const s = workset.subject; if (!s) return;
+  try {
+    const r = await apiPost<PropertyRecord>('/api/properties', { address: s.label, zip: s.zip, lon: s.lon, lat: s.lat, details: s.details ?? {} });
+    workset.patchSubject({ propertyId: r.id });
+    await reloadCol(store, 'properties');
+    renderPanel({ animateFrom: true });
+    toast('Saved as a property. It now appears first in search.');
+  } catch (e) { toast(`Not saved: ${(e as Error).message}`, true); }
+}
+function openNeighborhood(id: string) {
+  const n = store.neighborhoods.find((x) => x.id === id); if (!n || !n.polygon.length) return;
+  if (state.mode !== 'offers') setMode('offers', false);
+  const b = new maplibregl.LngLatBounds(n.polygon[0], n.polygon[0]); for (const p of n.polygon) b.extend(p);
+  fit(map, b, { padding: FIT, maxZoom: 15 });
+}
+let openDealDialog = () => toast('Adding closed RG deals is part of Deal history (next milestone).');
+
+/** Source records, staff corrections and location review for a record's drawer. */
+function recordTools(c: Comp) {
+  if (!data.live) return '';
+  const g = groupOf(c);
+  const others = g && g.ids.length > 1 ? `<section class="src-records"><span class="label">Source records for this property (${g.ids.length})</span><ul>${g.ids.map((id) => { const x = compById(id)!; return `<li${id === c.id ? ' aria-current="true"' : ''}><button type="button" class="linkish" data-action="comp" data-comp="${esc(id)}">${esc(x.sourceLabel ?? COMP_SOURCE_LABEL[compSource(x)])}</button> · ${esc(x.status ?? 'status not stated')} · ${opt(compPrice(x), k)}</li>`; }).join('')}</ul>${g.ambiguous ? `<p class="flag">${esc(g.ambiguous)}</p>` : ''}</section>` : '';
+  const corr = c.corrections?.length ? `<section class="corrections"><span class="label">Staff corrections · originals kept</span><table><thead><tr><th>Field</th><th>Original</th><th>Corrected</th><th>By</th></tr></thead><tbody>${c.corrections.map((x) => `<tr><td>${esc(x.field)}</td><td>${esc(x.from == null ? '—' : String(x.from))}</td><td>${esc(x.to == null ? '—' : String(x.to))}</td><td>${esc(x.by)}<small>${esc(x.at.slice(0, 10))}</small></td></tr>`).join('')}</tbody></table></section>` : '';
+  const loc = store.locations.find((l) => l.id === c.id);
+  const pt = (p: { lon: number | null; lat: number | null } | null | undefined) => (p && p.lon != null && p.lat != null ? `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}` : 'no pin');
+  const locHtml = loc ? `<section class="loc-status"><span class="label">Location review · ${esc(loc.status)}</span><p>${esc(loc.reason)} <span class="muted">(flagged by ${esc(loc.flaggedBy)})</span></p>
+    ${loc.proposed ? `<p>Proposed pin ${pt(loc.proposed)} · original ${pt(loc.original)}</p>` : ''}
+    ${loc.status === 'proposed' ? (store.config?.approver ? `<div class="rv-actions"><button type="button" class="btn" data-action="loc-approve" data-comp="${esc(c.id)}">Approve pin move</button><button type="button" class="btn ghost" data-action="loc-reject" data-comp="${esc(c.id)}">Reject</button></div>` : '<p class="muted small">Waiting for an approver. The map keeps the original pin until then.</p>') : ''}
+    ${loc.status === 'flagged' ? '<p class="muted small">Flagged for review. Use “Flag location / propose pin” to suggest where it should be.</p>' : ''}
+    ${loc.status === 'approved' ? `<p class="muted small">Moved after approval by ${esc(loc.approvedBy ?? '')} on ${esc((loc.approvedAt ?? '').slice(0, 10))}. Original location: ${pt(loc.original)}.</p>` : ''}</section>` : '';
+  const off = store.offline ? ' disabled title="Saved work is unavailable in this session"' : '';
+  return `${others}${corr}${locHtml}<div class="record-tools"><button type="button" class="btn ghost" data-action="fix-details" data-comp="${esc(c.id)}"${off}>Correct details</button><button type="button" class="btn ghost" data-action="flag-location" data-comp="${esc(c.id)}"${off}>Flag location / propose pin</button></div>`;
+}
+
+// ---------------------------------------------------------------- dialogs
+function formDialog(opts: { title: string; body: string; submit: string; onSubmit: (f: HTMLFormElement, submitter: string) => Promise<void>; extraSubmit?: { id: string; label: string } }) {
+  const host = $('#dialog-host');
+  const prev = document.activeElement as HTMLElement | null;
+  host.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="fd-title"><form class="modal-card form-card" novalidate><h2 id="fd-title">${esc(opts.title)}</h2>${opts.body}
+    <p class="fd-err err" role="alert"></p><div class="modal-actions"><button type="submit" class="btn" value="main">${esc(opts.submit)}</button>${opts.extraSubmit ? `<button type="submit" class="btn ghost" value="${opts.extraSubmit.id}">${esc(opts.extraSubmit.label)}</button>` : ''}<button type="button" class="btn ghost" data-cancel>Cancel</button></div></form></div>`;
+  const form = host.querySelector('form') as HTMLFormElement;
+  const close = () => { host.innerHTML = ''; prev?.focus?.(); };
+  host.querySelector('[data-cancel]')!.addEventListener('click', close);
+  host.querySelector('.modal')!.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') { e.stopPropagation(); close(); } });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const sub = ((e as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? 'main';
+    const btns = form.querySelectorAll<HTMLButtonElement>('[type=submit]'); btns.forEach((b) => { b.disabled = true; });
+    try { await opts.onSubmit(form, sub); close(); } catch (err) { (form.querySelector('.fd-err') as HTMLElement).textContent = (err as Error).message; btns.forEach((b) => { b.disabled = false; }); }
+  });
+  (form.querySelector('input:not([type=hidden]),select,textarea') as HTMLElement | null)?.focus();
+}
+const fval = (f: HTMLFormElement, n: string) => ((f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim();
+
+function openRangeDialog(scope: 'zip' | 'neighborhood', key: string, tier: Tier) {
+  if (store.offline) { toast(store.offline, true); return; }
+  const g = workset.subject ? guidanceFor() : null;
+  const existing = store.ranges.find((r) => r.id === `${scope}:${key}:${tier}`);
+  const sug = existing ? [existing.low, existing.high] : g?.compOffer ?? (g?.formula.available && (g.formula.high ?? 0) > 0 ? [Math.max(0, g.formula.low ?? 0), g.formula.high!] : [null, null]);
+  const ev = [...new Map([...(g?.exits ?? []).map((x) => [x.id, `${x.address} · ${k(x.price)} ${x.basis}`]), ...workset.picks.map((p) => { const c = compById(p.id); return [p.id, c ? `${c.address} · selected comp` : p.id]; })] as [string, string][]).entries()];
+  const zoneName = scope === 'zip' ? data.zones[key]?.name ?? `ZIP ${key}` : store.neighborhoods.find((n) => n.id === key)?.name ?? key;
+  formDialog({
+    title: existing ? 'Revise draft range' : 'Propose a draft range',
+    body: `<p class="muted">${esc(zoneName)} · ${TIER_LABEL[tier]} rehab. This saves a <strong>Draft</strong>: it is shown as research, not approved for quoting sellers, until an approver approves it.</p>
+      <div class="fd-row"><label>Low offer <input name="low" type="number" min="0" step="500" required value="${sug[0] ?? ''}"></label><label>High offer <input name="high" type="number" min="0" step="500" required value="${sug[1] ?? ''}"></label></div>
+      <label>Rationale <textarea name="rationale" rows="3" required placeholder="What evidence supports this range? e.g. three verified buyer exits within 1 mi, last 12 months">${esc(existing?.rationale ?? '')}</textarea></label>
+      ${ev.length ? `<fieldset><legend>Evidence</legend>${ev.map(([id, label]) => `<label class="chk"><input type="checkbox" name="ev" value="${esc(id)}" checked>${esc(label)}</label>`).join('')}</fieldset>` : '<p class="notice">No verified exits or selected comps to cite. Select comps first if you have evidence.</p>'}`,
+    submit: 'Save draft range',
+    onSubmit: async (f) => {
+      const low = Number(fval(f, 'low')), high = Number(fval(f, 'high'));
+      if (!fval(f, 'low') || !fval(f, 'high') || low > high) throw new Error('Enter a low and a high offer (low ≤ high).');
+      if (!fval(f, 'rationale')) throw new Error('Add a rationale: what evidence supports this range?');
+      const evidence = [...f.querySelectorAll<HTMLInputElement>('input[name=ev]:checked')].map((x) => x.value);
+      await apiPost<RangeRecord>('/api/ranges', { scope, key, tier, low, high, rationale: fval(f, 'rationale'), evidence });
+      await reloadAndApply('ranges');
+      toast('Draft range saved. An approver can now review it.');
+    },
+  });
+}
+function openApproveDialog(id: string) {
+  const r = store.ranges.find((x) => x.id === id);
+  if (!r) { toast('No draft range to approve yet. Propose one first.', true); return; }
+  if (!store.config?.approver) { toast('Only approvers can approve ranges. Ask an approver to review this draft.', true); return; }
+  formDialog({
+    title: 'Approve range',
+    body: `<p><strong>${k(r.low)}–${k(r.high)}</strong> · ${esc(r.key)} · ${esc(r.tier)} rehab</p><p class="muted small">Proposed by ${esc(r.proposedBy)} on ${esc(r.proposedAt.slice(0, 10))}: “${esc(r.rationale)}”${r.evidence.length ? ` · ${r.evidence.length} evidence record${r.evidence.length === 1 ? '' : 's'}` : ''}</p>
+      <label>Reviewer rationale <textarea name="rationale" rows="3" required placeholder="Why this range is (or is not) supported"></textarea></label>
+      <p class="muted small">Your name, the date and this rationale are recorded in the range history.</p>`,
+    submit: 'Approve range', extraSubmit: { id: 'reject', label: 'Reject' },
+    onSubmit: async (f, sub) => {
+      if (!fval(f, 'rationale')) throw new Error('Add the reviewer rationale.');
+      await apiPost(`/api/ranges/${encodeURIComponent(id)}/${sub === 'reject' ? 'reject' : 'approve'}`, { rationale: fval(f, 'rationale') });
+      await reloadAndApply('ranges');
+      toast(sub === 'reject' ? 'Range rejected.' : 'Range approved. It now shows as Approved with your name, date and rationale.');
+    },
+  });
+}
+const OVERRIDE_UI: { key: string; label: string; kind: 'number' | 'text' }[] = [
+  { key: 'beds', label: 'Beds', kind: 'number' }, { key: 'baths', label: 'Baths', kind: 'number' }, { key: 'sqft', label: 'Sq ft', kind: 'number' }, { key: 'yearBuilt', label: 'Year built', kind: 'number' },
+  { key: 'propertyType', label: 'Property type', kind: 'text' }, { key: 'conditionNotes', label: 'Condition notes', kind: 'text' }, { key: 'zip', label: 'ZIP', kind: 'text' },
+];
+function openOverrideDialog(id: string) {
+  const c = compById(id); if (!c) return;
+  const cur = c as unknown as Record<string, unknown>;
+  formDialog({
+    title: 'Correct details',
+    body: `<p class="muted">${esc(c.address)} · ${esc(c.sourceLabel ?? '')}. Corrections are layered over the imported record; the original values are kept and shown. Saved reports keep the values they were saved with.</p>
+      <div class="fd-grid">${OVERRIDE_UI.map((f) => `<label>${f.label}<input name="${f.key}" type="${f.kind}" value="${esc(cur[f.key] == null ? '' : String(cur[f.key]))}"></label>`).join('')}</div>
+      <label>Source of the correction <input name="note" required placeholder="e.g. county assessor record, site visit 12/10"></label>`,
+    submit: 'Save correction',
+    onSubmit: async (f) => {
+      if (!fval(f, 'note')) throw new Error('Say where the corrected values come from.');
+      const fields: Record<string, string | number | null> = {};
+      for (const x of OVERRIDE_UI) { const v = fval(f, x.key); const old = cur[x.key] == null ? '' : String(cur[x.key]); if (v !== old) fields[x.key] = v === '' ? '' : x.kind === 'number' ? Number(v) : v; }
+      if (!Object.keys(fields).length) throw new Error('Nothing changed.');
+      await apiPost(`/api/overrides/${encodeURIComponent(id)}`, { fields, note: fval(f, 'note') });
+      await reloadAndApply('overrides');
+      toast('Correction saved. The original values are kept in the record history.');
+    },
+  });
+}
+function openLocationDialog(id: string) {
+  const c = compById(id); if (!c) return;
+  formDialog({
+    title: 'Flag location',
+    body: `<p class="muted">${esc(c.address)}. ${c.lon == null ? 'This record has no pin.' : 'The current pin stays until an approver approves a correction.'}</p>
+      <label>What is wrong? <textarea name="reason" rows="2" required placeholder="e.g. pin is on the wrong block; house is at the corner of Maria and Hemlock"></textarea></label>
+      <fieldset><legend>Next step</legend><label class="chk"><input type="radio" name="next" value="pick" checked>Propose a corrected pin: click the map after saving</label><label class="chk"><input type="radio" name="next" value="flag">Flag only (someone else will place it)</label></fieldset>`,
+    submit: 'Continue',
+    onSubmit: async (f) => {
+      const reason = fval(f, 'reason'); if (!reason) throw new Error('Say what is wrong with the location.');
+      if ((f.querySelector('input[name=next]:checked') as HTMLInputElement).value === 'pick') { state.pinMode = { kind: 'comp', id, reason }; map.getCanvas().style.cursor = 'crosshair'; renderPanel({ animateFrom: true }); return; }
+      await apiPost('/api/locations', { compId: id, reason, original: { lon: c.lon, lat: c.lat } });
+      await reloadAndApply('locations');
+      toast('Location flagged for review.');
+    },
+  });
+}
+
+// ---------------------------------------------------------------- reports
+function rctx(style?: StyleSpecification): ReportsCtx {
+  return {
+    config: () => store.config, offline: () => store.offline, style: () => style ?? baseStyle,
+    onSaved: () => { void loadPastCount(); },
+    useAsStart: (snap, reportId) => {
+      const ok = snap.rows.filter((r) => compById(r.comp.id));
+      workset.load(snap.subject, ok.map((r) => ({ id: r.comp.id, note: r.note })), reportId);
+      if (snap.subject) { if (snap.subject.tier) { state.tier = snap.subject.tier; syncTierControls(); } placeSubjectMarker(snap.subject); }
+      if (state.mode !== 'offers') setMode('offers', false);
+      state.comp = null; if (state.zone) selectZone(null); state.subjectOpen = true;
+      renderPanel(); updateComps(); renderLegend(); fitComps(); void loadPastCount();
+      toast(`Working from the saved report. Saving creates a new linked version; the saved one stays unchanged.${ok.length < snap.rows.length ? ` ${snap.rows.length - ok.length} comp(s) no longer on file were left out.` : ''}`);
+    },
+  };
+}
+function confirmGaps(gaps: { text: string; fix: string }[]): Promise<boolean> {
+  return new Promise((resolve) => {
+    const host = $('#dialog-host');
+    host.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="gap-title"><div class="modal-card">
+      <h2 id="gap-title">Check before printing: ${gaps.length} evidence gap${gaps.length === 1 ? '' : 's'}</h2>
+      <ul class="gap-list">${gaps.map((g) => `<li><strong>${esc(g.text)}</strong><span class="muted">${esc(g.fix)}</span></li>`).join('')}</ul>
+      <p class="muted small">You can still preview, print or save. The report lists these gaps so readers see them.</p>
+      <div class="modal-actions"><button type="button" class="btn" data-g="go">Preview with gaps disclosed</button><button type="button" class="btn ghost" data-g="back">Back to comps</button></div></div></div>`;
+    const done = (v: boolean) => { host.innerHTML = ''; resolve(v); };
+    host.querySelector('.modal')!.addEventListener('click', (e) => { const g = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g; if (g) done(g === 'go'); });
+    host.querySelector('.modal')!.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') done(false); });
+    (host.querySelector('[data-g="go"]') as HTMLElement).focus();
+  });
+}
+/** Snapshot the subject and exactly the selected comps, run the gap check, then open the preview. */
+async function openCompReport() {
   const s = workset.subject;
   const rows: ReportRow[] = workset.picks.map((p, i) => {
-    const c = data.comps.find((x) => x.id === p.id)!;
-    return { n: i + 1, comp: c, note: p.note, distanceMi: s && c.lon != null ? miles([s.lon, s.lat], [c.lon, c.lat!]) : null };
+    const c = compById(p.id)!;
+    return { n: i + 1, comp: c, note: p.note, distanceMi: s && c && c.lon != null ? miles([s.lon, s.lat], [c.lon, c.lat!]) : null };
   }).filter((r) => r.comp);
+  if (!rows.length) { toast('Select at least one comp first.', true); return; }
   const zone = s?.zoneZip ? data.zones[s.zoneZip] : null;
-  const snap = snapshotReport({
+  const gaps = gapCheck(rows, s);
+  const g = s ? guidanceFor() : null;
+  const snap: ReportSnapshot = snapshotReport({
     createdAt: new Date().toISOString(), preparedBy: who?.email ?? null, live: data.live, dataAsOf: data.dataAsOf ?? null,
     subject: s, zone: zone ? { name: zone.name, zip: zone.zip, band: `${zoneRangeText(zone, state.tier)} (${TIER_LABEL[state.tier]} rehab)`, status: zone.approved ? bandLabel(zone) : 'Review needed' } : null, rows,
+    gaps, parentId: workset.parentReportId,
+    guidance: g ? {
+      scope: g.scopeLabel, tier: TIER_LABEL[g.tier], status: g.status === 'approved' ? 'Approved' : g.status === 'draft' ? 'Draft' : 'Review needed',
+      formula: g.formula.available ? ((g.formula.high ?? 0) <= 0 ? 'No formula spread' : `${k(g.formula.low!)}–${k(g.formula.high!)}`) : 'Not available (no approved ARV range)',
+      compBased: g.compOffer ? `${k(g.compOffer[0])}–${k(g.compOffer[1])} from ${g.exits.length} verified exit${g.exits.length === 1 ? '' : 's'}` : 'No verified exits in the selection',
+      approved: g.range?.status === 'approved' ? `${k(g.range.low)}–${k(g.range.high)} approved by ${g.range.approvedBy} on ${(g.range.approvedAt ?? '').slice(0, 10)}` : null,
+      review: g.review.filter((r) => r.tone !== 'info').map((r) => r.title),
+    } : null,
   });
-  openReport(snap, baseStyle, () => ($('#tray .tray-toggle') as HTMLElement | null)?.focus());
+  if (gaps.length && !(await confirmGaps(gaps))) return;
+  const light = await (lightP ??= lightStyle()).catch(() => baseStyle);
+  await previewReport(rctx(light), snap, () => ($('#tray .tray-toggle') as HTMLElement | null)?.focus());
+}
+
+// ---------------------------------------------------------------- dark / light map
+function addHatch() {
+  if (map.hasImage('hatch')) return;
+  const L = state.theme === 'light';
+  const c = document.createElement('canvas'); c.width = c.height = 12; const g = c.getContext('2d')!;
+  g.strokeStyle = L ? 'rgba(90,96,108,0.45)' : 'rgba(160,166,178,0.35)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, 12); g.lineTo(12, 0); g.moveTo(-3, 3); g.lineTo(3, -3); g.moveTo(9, 15); g.lineTo(15, 9); g.stroke();
+  map.addImage('hatch', { width: 12, height: 12, data: new Uint8Array(g.getImageData(0, 0, 12, 12).data.buffer) });
+}
+/** Switch basemaps without losing the view, filters, subject, selections or the open panel. */
+async function toggleStyle() {
+  const btn = $('#style-toggle') as HTMLButtonElement;
+  const next = state.theme === 'dark' ? 'light' : 'dark';
+  btn.disabled = true;
+  let target: StyleSpecification; let current: StyleSpecification;
+  try { const light = await (lightP ??= lightStyle()); target = next === 'light' ? light : baseStyle; current = state.theme === 'light' ? light : baseStyle; }
+  catch { lightP = null; toast('The light map could not be loaded. Staying on the dark map.', true); btn.disabled = false; return; }
+  const baseSources = new Set(Object.keys(current.sources));
+  const under = new Set(['zones-fill', 'zones-hatch', 'zones-line', 'zones-line-review']);
+  state.theme = next;
+  map.once('style.load', () => { addHatch(); restoreFeatureStates(); applyThemePaint(); btn.disabled = false; });
+  map.setStyle(JSON.parse(JSON.stringify(target)), { diff: false, transformStyle: (prev, nx) => {
+    const custom = Object.fromEntries(Object.entries(prev!.sources).filter(([id]) => !baseSources.has(id)));
+    const mine = prev!.layers.filter((l) => 'source' in l && typeof l.source === 'string' && l.source in custom);
+    const layers = [...nx.layers]; const firstSym = layers.findIndex((l) => l.type === 'symbol');
+    layers.splice(firstSym < 0 ? layers.length : firstSym, 0, ...mine.filter((l) => under.has(l.id)));
+    return { ...nx, sources: { ...nx.sources, ...custom }, layers: [...layers, ...mine.filter((l) => !under.has(l.id))] };
+  } });
+  btn.setAttribute('aria-pressed', String(next === 'light')); btn.textContent = next === 'light' ? 'Dark map' : 'Light map';
+  document.body.classList.toggle('theme-light', next === 'light');
+  try { localStorage.setItem('rgmaps.theme', next); } catch { /* ignore */ }
+}
+function restoreFeatureStates() {
+  for (const z of Object.keys(data.zones)) map.setFeatureState({ source: 'zones', id: +z }, { dim: !!state.zone && z !== state.zone, selected: z === state.zone });
+}
+function applyThemePaint() {
+  const L = state.theme === 'light';
+  const set = (id: string, key: string, v: unknown) => { if (map.getLayer(id)) map.setPaintProperty(id, key, v); };
+  set('zones-label', 'text-color', ['case', ['get', 'approved'], L ? '#173a7a' : '#e8eefc', L ? '#4a4f59' : '#9aa0aa']);
+  set('zones-label', 'text-halo-color', L ? '#ffffff' : '#121418');
+  set('zones-line-review', 'line-color', L ? '#5d636e' : '#8a909b');
+  set('comps-label', 'text-color', L ? '#1d2a44' : '#dbe6ff'); set('comps-label', 'text-halo-color', L ? '#ffffff' : '#121418');
+  set('comps-cand', 'circle-stroke-color', L ? '#1d2a44' : '#dbe6ff');
+  for (const l of map.getStyle().layers) if (l.type === 'symbol' && /-labels$/.test(l.id) && !l.id.startsWith('zones')) { set(l.id, 'text-color', L ? '#1d2230' : '#f1f3f6'); set(l.id, 'text-halo-color', L ? '#ffffff' : '#15171a'); }
+  updateComps(); highlightComp(state.comp);
 }

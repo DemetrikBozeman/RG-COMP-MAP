@@ -13,12 +13,12 @@
   {
    "name": "absent address: panel shows ZIP and zone status",
    "ok": true,
-   "detail": "← 1200 N State St, Jackson, MS 39202Subject property · working selection only, not saved as a compS ZIP39202 Offer zoneBelhaven / Fondren"
+   "detail": "S 1200 N State St, Jackson, MS 39202Temporary subject · not saved as a property · Belhaven / Fondren Save as property Fit comps Bro"
   },
   {
    "name": "absent address: nearby comps with distance",
    "ok": true,
-   "detail": "10 comps, first:  1243 Pittsburg St ! USA Property Hunters · Closed · 1.83 mi 3 bd · 1 ba · — sqft $34KadvertisedSelect Comp"
+   "detail": "1 comps, first:  1243 Pittsburg St 1.83 mi · USA Property Hunters · Closed Dec 11, 2026 (listing observation date) type not stated · 3 bd · 1 ba · — sqft · condition not recorded $34Kadvertised Select Comp"
   },
   {
    "name": "list: two comps selected",
@@ -33,7 +33,7 @@
   {
    "name": "map: popup Select adds comp",
    "ok": true,
-   "detail": "usaph:3772-edwards-ab-jackson"
+   "detail": "RG-005"
   },
   {
    "name": "map: popup and drawer stay in sync",
@@ -96,7 +96,7 @@
    "detail": "200 E Main St, Braxton, MS 39044 · zone none"
   },
   {
-   "name": "outside zone: still lists nearby comps",
+   "name": "outside zone: nearby comps listed, or Widen offered when none are in range",
    "ok": true,
    "detail": ""
   },
@@ -118,7 +118,7 @@
   {
    "name": "report: exactly the selected comps, in order",
    "ok": true,
-   "detail": "usaph:1243-pittsburg-st-jackson, RG-003, usaph:3772-edwards-ab-jackson"
+   "detail": "usaph:1243-pittsburg-st-jackson, RG-003, RG-005"
   },
   {
    "name": "report: numbered map pins",
@@ -138,7 +138,7 @@
   {
    "name": "report: date, subject and zone in header",
    "ok": true,
-   "detail": " RG RG Comp Report1200 N State St, Jackson, MS 39202 Belhaven / Fondren · ZIP 39202 · offer band $47K–$192K (Medium rehab) Draft Report dateDecember 11, 2026Prepared byacq@rgbuyshomes.testDataLive rec"
+   "detail": " RG RG Comp Report1200 N State St, Jackson, MS 39202 Belhaven / Fondren · ZIP 39202 · offer band $47K–$192K (Medium rehab) Draft Report dateDecember 13, 2026Prepared byacq@rgbuyshomes.testDataRecords "
   },
   {
    "name": "report: side-by-side table",
@@ -163,7 +163,7 @@
   {
    "name": "print: PDF written",
    "ok": true,
-   "detail": "573 KB"
+   "detail": "430 KB"
   },
   {
    "name": "report closes",
