@@ -56,7 +56,7 @@ const DESKTOP = { width: 1440, height: 900 };
     const { page, shot, idle, rendered } = s;
     await s.signIn('/map?view=deals&status=closed');
     check('dispo: Deal Map tab active', await page.getAttribute('#tab-deals', 'aria-selected') === 'true');
-    check('dispo: only Closed filter on', await page.evaluate(() => [...document.querySelectorAll('.legend-item[data-status]')].map((b) => `${b.dataset.status}:${b.getAttribute('aria-pressed')}`).join(',')) === 'offer_made:false,under_contract:false,marketing:false,assigned:false,closed:true');
+    check('dispo: only Closed filter on', await page.evaluate(() => [...document.querySelectorAll('.legend-item[data-status]')].map((b) => `${b.dataset.status}:${b.getAttribute('aria-pressed')}`).join(',')) === 'offer_made:false,under_contract:false,marketing:false,assigned:false,closed:true,fell_through:false');
     check('dispo: live data chip', await page.textContent('#data-mode'), await page.textContent('#data-mode'));
     await shot('metro-closed');
     for (let i = 0; i < 5; i++) {

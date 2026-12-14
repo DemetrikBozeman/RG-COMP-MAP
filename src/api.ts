@@ -15,11 +15,11 @@ export interface PropertyRecord { id: string; address: string; zip: string | nul
 export interface DealRecord {
   id: string; source: string; status: string; address: string; city?: string; zip?: string; lon?: number; lat?: number; originalOffer?: number; counterOffers?: number[];
   contractPrice?: number; dispoPrice?: number; assignmentFee?: number; closeDate?: string; contractDate?: string; tier?: string; condition?: string; propertyType?: string;
-  beds?: number; baths?: number; sqft?: number; leadSource?: string; whyItWorked?: string; doDifferently?: string; verified?: boolean; dealId?: string; history: HistoryEntry[]; createdBy: string; updatedAt: string;
+  beds?: number; baths?: number; sqft?: number; leadSource?: string; transactionSource?: string; whyItWorked?: string; doDifferently?: string; verified?: boolean; verifiedBy?: string | null; verifiedAt?: string | null; verifyNote?: string | null; dealId?: string; propertyId?: string; history: HistoryEntry[]; createdBy: string; createdAt: string; updatedAt: string;
 }
 export interface OfferRecord {
   id: string; source: string; status: string; amount: number | null; originalAmount: number | null; address: string | null; city: string | null; zip: string | null; lon: number | null; lat: number | null;
-  zone: string | null; propertyType: string | null; beds: number | null; baths: number | null; sqft: number | null; tier: string | null; dealId: string | null; reportId: string | null; estimateId: string | null; leadRef: string | null;
+  zone: string | null; propertyType: string | null; beds: number | null; baths: number | null; sqft: number | null; tier: string | null; dealId: string | null; propertyId?: string | null; emailStatus?: string | null; sendId?: string | null; reportId: string | null; estimateId: string | null; leadRef: string | null;
   sentAt: string | null; createdAt: string; updatedAt: string; createdBy: string; history: HistoryEntry[]; sync?: { status: string; detail: string; at: string };
 }
 export interface EstimateRecord {
@@ -30,7 +30,7 @@ export interface EstimateRecord {
 export interface NeighborhoodRecord { id: string; name: string; zip: string | null; polygon: [number, number][]; status: 'candidate' | 'active'; createdBy: string; updatedAt: string; history: HistoryEntry[] }
 export interface ProofMapRecord { id: string; draft?: { title: string; items: Record<string, unknown>[]; cta: { label: string; url: string | null } }; published: unknown; publishedAt?: string; publishedBy?: string; history: HistoryEntry[] }
 export interface ReportSummary { id: string; family: string; version: number; parentId: string | null; createdAt: string; createdBy: string; title: string | null; address: string | null; zip: string | null; compCount: number; gaps: number; email: { status: string; to: string; at: string; count: number } | null }
-export interface SendRecord { id: string; reportId: string; to: string; toSource: string; contactName: string | null; subject: string; provider: string | null; status: string; providerId: string | null; detail: string; attemptedAt: string; by: string }
+export interface SendRecord { id: string; offerId?: string; reportId: string; to: string; toSource: string; contactName: string | null; subject: string; provider: string | null; status: string; providerId: string | null; detail: string; attemptedAt: string; by: string }
 
 async function handle<T>(r: Response): Promise<T> {
   const j = await r.json().catch(() => ({}));

@@ -1,0 +1,1 @@
+{ "transactionId": "FIX-DISPO-0003", "address": "FIXTURE 200 Example Cv", "city": "Jackson", "zip": "39211", "lon": -90.1362, "lat": 32.3907, "status": "fell_through", "contractDate": "2026-10-15", "contractPrice": 47000, "tier": "medium", "leadSource": "FIXTURE lead source" }

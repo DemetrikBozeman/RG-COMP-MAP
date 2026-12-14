@@ -2,15 +2,23 @@ export type Tier = 'light' | 'medium' | 'heavy';
 export const TIERS: Tier[] = ['light', 'medium', 'heavy'];
 export const TIER_LABEL: Record<Tier, string> = { light: 'Light', medium: 'Medium', heavy: 'Heavy' };
 
-export type DealStatus = 'offer_made' | 'under_contract' | 'marketing' | 'assigned' | 'closed';
+export type DealStatus = 'offer_made' | 'under_contract' | 'marketing' | 'assigned' | 'closed' | 'fell_through';
 export const STATUS: Record<DealStatus, { label: string; color: string }> = {
   offer_made: { label: 'Offer Made', color: '#a78bfa' },
   under_contract: { label: 'Under Contract', color: '#fbbf24' },
   marketing: { label: 'Marketing', color: '#2dd4bf' },
   assigned: { label: 'Assigned', color: '#4ade80' },
   closed: { label: 'Closed', color: '#f472b6' },
+  fell_through: { label: 'Fell Through', color: '#8a909b' },
 };
-export const STATUS_ORDER: DealStatus[] = ['offer_made', 'under_contract', 'marketing', 'assigned', 'closed'];
+export const STATUS_ORDER: DealStatus[] = ['offer_made', 'under_contract', 'marketing', 'assigned', 'closed', 'fell_through'];
+/** Deal Map views: Closed, Active (anything still in progress) and Fell Through are separate views. */
+export const DEAL_VIEWS: { id: 'all' | 'closed' | 'active' | 'fell_through'; label: string; statuses: DealStatus[] }[] = [
+  { id: 'all', label: 'All', statuses: STATUS_ORDER },
+  { id: 'closed', label: 'Closed', statuses: ['closed'] },
+  { id: 'active', label: 'Active', statuses: ['offer_made', 'under_contract', 'marketing', 'assigned'] },
+  { id: 'fell_through', label: 'Fell Through', statuses: ['fell_through'] },
+];
 
 export type SourceId = 'rg' | 'atlas' | 'usaph' | 'sample';
 export const SOURCE_LABEL: Record<SourceId, string> = { rg: 'RG closing', atlas: 'Atlas', usaph: 'USA Property Hunters', sample: 'Sample' };

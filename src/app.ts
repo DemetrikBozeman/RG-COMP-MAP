@@ -3,9 +3,10 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 import './workset.css';
 import './workspace.css';
+import './history.css';
 import {
   loadData, loadLiveData, STATUS, STATUS_ORDER, TIERS, TIER_LABEL, SOURCE_LABEL, k, range, money, esc, shortDate, miles, zoneRangeText, bandText, bandLabel, dealPrice, opt,
-  COMP_SOURCES, COMP_COLOR, COMP_SOURCE_LABEL, compSource,
+  COMP_SOURCES, COMP_COLOR, COMP_SOURCE_LABEL, compSource, DEAL_VIEWS,
   type Dataset, type Deal, type Comp, type Zone, type Tier, type DealStatus, type DriveLink, type SourceId,
 } from './data';
 import { charcoalStyle, lightStyle, FONT_BOLD, FONT_REGULAR } from './basemap';
@@ -24,6 +25,12 @@ import { DEFAULT_REQ, matches, widen, type Requirements, type PriceType, type Co
 import { workspaceView, SUBJECT_FIELDS } from './workspace';
 import { previewReport, openPastReports, type ReportsCtx } from './reports-ui';
 import { createUnifiedSearch, type Hit } from './unified-search';
+import { rgNearSection, replayHtml, dealFormBody, dealFormValues, downloadCsv, dealCsvRows, leadOf, isRgDeal, DEFAULT_NEAR, type NearFilter, type EvidenceKind } from './history';
+import { offersLogHtml, offerCsvRows, filterOffers, offerDetailBody, newOfferBody, estimateBody, addOffersLayer, setOffersLayer, OFFER_COLOR, EMPTY_OFFER_FILTER, type OfferFilter } from './offers-log';
+import { addNeighborhoodLayers, setNeighborhoodLayer, createDrawer, drawBanner, nbhListHtml, nbhDetailHtml, nbhStats, suggestClusters, neighborhoodAt, inRing, type Drawer, type Ring } from './neighborhoods';
+import { trendHtml } from './trends';
+import { geocodeLookup } from './subject';
+import type { DealRecord, OfferRecord, NeighborhoodRecord } from './api';
 
 type Mode = 'deals' | 'offers';
 interface SearchResult { label: string; deals: Deal[]; comps: Comp[]; point?: [number, number] }
@@ -50,6 +57,17 @@ const state = {
   pinMode: null as null | { kind: 'subject' } | { kind: 'comp'; id: string; reason: string },
   /** Saved reports for the current subject address (null until loaded). */
   pastCount: null as number | null,
+  /** "What has RG done near here?" filters. */
+  near: { ...DEFAULT_NEAR } as NearFilter,
+  /** Deal Map lead-source filter (null = all lead sources). */
+  leads: null as Set<string> | null,
+  /** Offer Map side views: the offers log, the neighborhood list, or one neighborhood. */
+  panel: null as null | 'offers' | 'nbh' | `nbh:${string}`,
+  offerFilter: { ...EMPTY_OFFER_FILTER } as OfferFilter,
+  offersLayer: false,
+  nbhPreview: null as null | { polygon: Ring; name: string },
+  /** Neighborhood being re-drawn (null while drawing a new one). */
+  drawEdit: null as string | null,
 };
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -70,11 +88,15 @@ let store: StoreState;
 let groups = new Map<string, PropertyGroup>();
 let lightP: Promise<StyleSpecification> | null = null;
 let pickPopup: maplibregl.Popup | null = null;
+let drawer: Drawer;
 const sheet = createSheet($('#panel'), () => syncPadding());
 
 // ---------------------------------------------------------------- URL (deep links)
 // /map?view=offers[&zip=39209][&tier=light]      Offer Map (Acquisitions)
 // /map?view=deals[&status=closed][&deal=RG-003]  Deal Map (Dispositions); status takes a comma list
+//   status=closed | active | fell_through (Deal Map views) · lead=PPC,Referral (lead sources)
+// /map?view=offers&panel=offers-log | neighborhoods  Offers log / neighborhood zones
+// /map?view=offers&layers=offers-made               Offers Made map layer on
 // &demo=1                                         sample data instead of live records
 const params = new URLSearchParams(location.search);
 const DEMO = params.get('demo') === '1';
@@ -85,7 +107,10 @@ const initial = {
   deal: params.get('deal'),
   comp: params.get('comp'),
   compSources: (params.get('sources') ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x): x is SourceId => (COMP_SOURCES as string[]).includes(x)),
-  statuses: (params.get('status') ?? '').split(',').map((x) => x.trim().toLowerCase().replace(/[\s-]+/g, '_')).filter((x): x is DealStatus => (STATUS_ORDER as string[]).includes(x)),
+  statuses: (params.get('status') ?? '').split(',').map((x) => x.trim().toLowerCase().replace(/[\s-]+/g, '_')).flatMap((x) => DEAL_VIEWS.find((v) => v.id === x && v.id !== 'all')?.statuses ?? [x]).filter((x): x is DealStatus => (STATUS_ORDER as string[]).includes(x)),
+  leads: (params.get('lead') ?? '').split(',').map((x) => x.trim()).filter(Boolean),
+  panel: params.get('panel') === 'offers-log' ? 'offers' as const : params.get('panel') === 'neighborhoods' ? 'nbh' as const : null,
+  offersLayer: (params.get('layers') ?? '').split(',').includes('offers-made'),
 };
 let urlReady = false;
 function syncUrl() {
@@ -93,13 +118,16 @@ function syncUrl() {
   const q = new URLSearchParams();
   q.set('view', state.mode);
   if (state.mode === 'deals') {
-    if (state.statuses.size < STATUS_ORDER.length) q.set('status', STATUS_ORDER.filter((s) => state.statuses.has(s)).join(','));
+    if (state.statuses.size < STATUS_ORDER.length) { const v = currentDealView(); q.set('status', v && v !== 'all' ? v : STATUS_ORDER.filter((s) => state.statuses.has(s)).join(',')); }
+    if (state.leads) q.set('lead', [...state.leads].join(','));
     if (state.deal) q.set('deal', state.deal);
   } else {
     q.set('tier', state.tier);
     if (state.zone) q.set('zip', state.zone);
     if (data?.live && state.compSources.size < COMP_SOURCES.length) q.set('sources', COMP_SOURCES.filter((x) => state.compSources.has(x)).join(','));
     if (data?.live && state.comp) q.set('comp', state.comp);
+    if (state.panel === 'offers') q.set('panel', 'offers-log'); else if (state.panel) q.set('panel', 'neighborhoods');
+    if (state.offersLayer) q.set('layers', 'offers-made');
   }
   if (DEMO) q.set('demo', '1');
   history.replaceState(null, '', `${location.pathname}?${q.toString().replace(/%2C/g, ',')}`);
@@ -146,6 +174,9 @@ async function boot() {
   addZoneLayers();
   addCompLayers();
   addSearchLayer();
+  addNeighborhoodLayers(map);
+  addOffersLayer(map);
+  drawer = createDrawer(map, () => { if (drawer.active) renderPanel({ animateFrom: true }); });
   dealLayer = createDealLayer(map, data.deals, {
     onSelect: (deal) => selectDeal(deal.id),
     onHover: (deal) => markList('deal', deal?.id ?? null),
@@ -161,7 +192,11 @@ async function boot() {
   // Deep-link state, applied before the first render.
   if (initial.tier) state.tier = initial.tier; else if (workset.subject?.tier) state.tier = workset.subject.tier;
   syncTierControls(); (map.getSource('zone-labels') as GeoJSONSource).setData(zoneLabelData());
-  if (initial.statuses.length) { state.statuses = new Set(initial.statuses); dealLayer.setDeals(visibleDeals()); }
+  if (initial.leads.length) state.leads = new Set(initial.leads);
+  if (initial.statuses.length) state.statuses = new Set(initial.statuses);
+  dealLayer.setDeals(visibleDeals());
+  state.panel = initial.panel; state.offersLayer = initial.offersLayer;
+  if (state.panel) state.subjectOpen = false;
   setMode(initial.mode, false);
   if (initial.compSources.length) state.compSources = new Set(initial.compSources);
   if (initial.mode === 'offers' && initial.zip && data.zones[initial.zip]) selectZone(initial.zip);
@@ -250,7 +285,10 @@ function addZoneLayers() {
   map.on('mouseleave', 'zones-fill', () => { map.getCanvas().style.cursor = ''; setHoverZone(null); tip.hidden = true; });
   map.on('click', (e) => {
     if (state.pinMode) { void onPinClick(e.lngLat.lng, e.lngLat.lat); return; }
+    if (drawer.active) { drawer.add(e.lngLat.lng, e.lngLat.lat); return; }
     if (state.mode !== 'offers') return;
+    const off = state.offersLayer ? map.queryRenderedFeatures(e.point, { layers: ['offers-made'] })[0] : null;
+    if (off) { openOfferDialog(off.properties!.id); return; }
     const comp = map.queryRenderedFeatures(e.point, { layers: ['comps-picked', 'comps-dots'] })[0];
     if (comp) { selectComp(comp.properties!.id, { scroll: true }); showPickPopup(comp.properties!.id); return; }
     const z = map.queryRenderedFeatures(e.point, { layers: ['zones-fill'] })[0];
@@ -419,7 +457,27 @@ function setSearchHits(points: [number, number][]) {
 }
 
 // ---------------------------------------------------------------- deals
-function visibleDeals() { return data.deals.filter((d) => state.statuses.has(d.status)); }
+function visibleDeals() { return data.deals.filter((d) => state.statuses.has(d.status) && (!state.leads || state.leads.has(leadOf(d)))); }
+/** The Deal Map view (All / Closed / Active / Fell Through) the status filter matches, if any. */
+function currentDealView() { return DEAL_VIEWS.find((v) => v.statuses.length === state.statuses.size && v.statuses.every((x) => state.statuses.has(x)))?.id ?? null; }
+function setDealView(id: string) {
+  const v = DEAL_VIEWS.find((x) => x.id === id); if (!v) return;
+  state.statuses = new Set(v.statuses); dealLayer.setDeals(visibleDeals()); syncUrl(); renderLegend(); renderPanel({ animateFrom: true });
+}
+function toggleLead(l: string) {
+  const all = [...new Set(data.deals.filter(isRgDeal).map(leadOf))];
+  const cur = state.leads ?? new Set(all);
+  if (state.leads == null) state.leads = new Set([l]); else if (cur.has(l)) cur.delete(l); else cur.add(l);
+  if (state.leads && (state.leads.size === 0 || state.leads.size === all.length)) state.leads = null;
+  dealLayer.setDeals(visibleDeals()); syncUrl(); renderPanel({ animateFrom: true });
+}
+/** Neighborhood outlines and the Offers Made layer show on the Offer Map only. */
+function syncOverlayLayers() {
+  if (!map?.getSource('nbh')) return;
+  const offers = state.mode === 'offers';
+  setNeighborhoodLayer(map, store.neighborhoods, state.nbhPreview, offers);
+  setOffersLayer(map, store.offers, offers && state.offersLayer);
+}
 function selectDeal(id: string | null, opts: { fly?: boolean } = {}) {
   state.deal = id; state.photo = 0;
   queueMicrotask(syncUrl);
@@ -451,6 +509,7 @@ function setMode(mode: Mode, animate = true) {
   const zoneVis = mode === 'offers' ? 'visible' : 'none';
   for (const id of ['zones-fill', 'zones-hatch', 'zones-line', 'zones-line-review', 'zones-glow', 'zones-active', 'zones-label', 'comps-halo', 'comps-cand', 'comps-dots', 'comps-label', 'comps-picked', 'comps-picked-num']) map.setLayoutProperty(id, 'visibility', zoneVis);
   dealLayer.setVisible(mode === 'deals');
+  syncOverlayLayers();
   tip.hidden = true;
   if (mode === 'offers') { if (state.deal) selectDeal(null); }
   else if (state.zone) { selectZone(null); }
@@ -488,6 +547,7 @@ function renderLegend() {
       <div class="legend-item static"><span class="swatch approved"></span>${anyApproved ? 'Offer band (Draft / Approved)' : 'Offer band · Draft'}</div>
       <div class="legend-item static"><span class="swatch review"></span>Review needed</div>
       ${workspaceActive() ? `<div class="ws-legend"><div class="legend-title sub">Subject workspace</div><div class="legend-item static"><span class="dot subj"></span>Subject (temporary pin)</div><div class="legend-item static"><span class="dot cand"></span>Candidate (meets requirements)</div><div class="legend-item static"><span class="dot picked">1</span>Selected comp (numbered)</div><div class="legend-item static"><span class="dot dim"></span>Other records (dimmed)</div></div>` : ''}
+      ${data.live ? `<div class="legend-title sub">Overlays</div><button type="button" class="legend-item" data-legend-offers aria-pressed="${state.offersLayer}"><span class="dot" style="--c:${OFFER_COLOR.sent}"></span>Offers Made<span class="count">${store.offers.length}</span></button>${store.neighborhoods.length ? `<div class="legend-item static"><span class="swatch nbh"></span>Neighborhood (dashed = candidate)</div>` : ''}` : ''}
       ${data.live ? `<div class="legend-title sub">Comps by source</div>${COMP_SOURCES.map((src) => `<button type="button" class="legend-item" data-comp-source="${src}" aria-pressed="${state.compSources.has(src)}"><span class="dot" style="--c:${COMP_COLOR[src]}"></span>${COMP_SOURCE_LABEL[src]}<span class="count">${data.comps.filter((c) => compSource(c) === src).length}</span></button>`).join('')}` : '<div class="legend-item static"><span class="dot comp"></span>Comp (evidence)</div>'}`;
   }
 }
@@ -499,9 +559,10 @@ function renderPanel(opts: { animateFrom?: boolean } = {}) {
   if (state.search) html = searchView(state.search);
   else if (state.mode === 'deals') html = state.deal ? dealView(data.deals.find((d) => d.id === state.deal)!) : dealListView();
   else if (data.live && state.comp) html = compView(data.comps.find((c) => c.id === state.comp)!);
+  else if (state.panel) html = sidePanelHtml();
   else if (state.subjectOpen && workset.subject) html = workspaceHtml();
   else html = state.zone ? zoneView(data.zones[state.zone]) : zoneListView();
-  panelBody.innerHTML = (state.pinMode ? pinBanner() : '') + html;
+  panelBody.innerHTML = (state.pinMode ? pinBanner() : '') + (drawer?.active ? drawBanner(drawer.points.length, state.drawEdit ? store.neighborhoods.find((n) => n.id === state.drawEdit)?.name ?? null : null) : '') + html;
   sheet.setPeekLabel(panelBody.querySelector('.panel-head h2')?.textContent ?? '');
   if (opts.animateFrom) { panelBody.scrollTop = scrollKeep; animateNumbers(); }
   else panelBody.scrollTop = 0;
@@ -512,7 +573,13 @@ function dealListView() {
   const c = map.getCenter();
   const list = visibleDeals().filter((d) => b.contains([d.lon, d.lat])).sort((a, z) => miles([c.lng, c.lat], [a.lon, a.lat]) - miles([c.lng, c.lat], [z.lon, z.lat]));
   const total = visibleDeals().length;
-  return `<div class="panel-head"><div><h2>Deals in view</h2><p class="muted">${list.length} of ${total} ${data.live ? 'records' : 'sample deals'}${state.statuses.size < STATUS_ORDER.length ? ` · ${STATUS_ORDER.filter((s) => state.statuses.has(s)).map((s) => STATUS[s].label).join(', ')}` : ''}</p></div></div>
+  const view = currentDealView();
+  const leads = [...new Set(data.deals.filter(isRgDeal).map(leadOf))].sort();
+  const n = (id: string) => { const v = DEAL_VIEWS.find((x) => x.id === id)!; return data.deals.filter((d) => v.statuses.includes(d.status) && (!state.leads || state.leads.has(leadOf(d)))).length; };
+  return `<div class="panel-head"><div><h2>Deals in view</h2><p class="muted">${list.length} of ${total} ${data.live ? 'records' : 'sample deals'}${state.statuses.size < STATUS_ORDER.length ? ` · ${STATUS_ORDER.filter((s) => state.statuses.has(s)).map((s) => STATUS[s].label).join(', ')}` : ''}${state.leads ? ` · lead: ${esc([...state.leads].join(', '))}` : ''}</p></div></div>
+    <div class="seg deal-views" role="radiogroup" aria-label="Deal Map view">${DEAL_VIEWS.map((v) => `<button type="button" role="radio" data-action="deal-view" data-view="${v.id}" aria-checked="${view === v.id}">${v.label} <span class="count">${n(v.id)}</span></button>`).join('')}</div>
+    <div class="chips lead-chips" role="group" aria-label="Filter by lead source"><span class="chips-label">Lead source</span>${leads.map((l) => `<button type="button" class="chip" data-action="lead" data-lead="${esc(l)}" aria-pressed="${!state.leads || state.leads.has(l)}">${esc(l)}</button>`).join('')}</div>
+    <div class="record-tools"><button type="button" class="btn ghost" data-action="deals-export"${total ? '' : ' disabled'}>Export CSV (${total})</button>${data.live ? `<button type="button" class="btn ghost" data-action="deal-add"${store.offline ? ' disabled' : ''}>Add a closed RG deal</button>` : ''}</div>
     <div class="chips" role="group" aria-label="Filter by status">${STATUS_ORDER.map((s) => `<button type="button" class="chip" data-status="${s}" aria-pressed="${state.statuses.has(s)}"><span class="dot" style="--c:${STATUS[s].color}"></span>${STATUS[s].label}</button>`).join('')}</div>
     ${list.length ? `<ul class="list">${list.slice(0, 80).map((d) => dealRow(d)).join('')}</ul>` : `<div class="empty"><p>No deals in this view. Zoom out or clear filters.</p></div>`}`;
 }
@@ -556,6 +623,7 @@ function dealView(d: Deal) {
       <div class="thumbs">${photos.map((p, i) => `<button type="button" data-action="photo" data-idx="${i}" aria-label="Photo ${i + 1}" aria-current="${i === state.photo}" style="background-image:url('${p}')"></button>`).join('')}</div>
     </figure>
     <section class="stats">${stats}</section>
+    ${isRgDeal(d) ? replayHtml(d, d.txId ? store.deals.find((t) => t.id === d.txId) ?? null : null, store.offers, { approver: !!store.config?.approver, offline: store.offline }) : ''}
     ${conflictsTable(d.conflicts)}
     ${picturesSection(d.drive)}
     <section class="facts">
@@ -579,6 +647,7 @@ function zoneListView() {
       <span class="zone-swatch"></span><span class="row-main"><span class="row-title">${esc(z.name)}</span><span class="row-sub">ZIP ${z.zip} · ${z.approved ? `${bandLabel(z)} · ${evidenceText(z.guidance[state.tier].evidence)}` : `no pricing inputs${data.live && z.guidance[state.tier].evidence ? ` · ${evidenceText(z.guidance[state.tier].evidence)}` : ''}`}</span></span>
       <span class="row-price ${z.approved ? '' : 'muted'}">${zoneRangeText(z, state.tier)}</span></button></li>`;
   return `<div class="panel-head"><div><h2>Offer zones</h2><p class="muted">Hover or focus a zone to preview, select to lock it.</p></div></div>
+    ${data.live ? `<div class="record-tools side-links"><button type="button" class="btn ghost" data-action="open-offers-log">Offers log (${store.offers.length})</button><button type="button" class="btn ghost" data-action="open-nbh">Neighborhoods (${store.neighborhoods.length})</button></div>` : ''}
     ${subjectCard()}<div class="tier-control panel-tier" role="radiogroup" aria-label="Rehab tier">${tierButtons()}</div>
     <h3>Offer bands <span class="tag draft">Draft until approved</span></h3><ul class="list">${zones.filter((z) => z.approved).map(row).join('')}</ul>
     <h3>Review needed</h3><ul class="list">${zones.filter((z) => !z.approved).map(row).join('')}</ul>
@@ -818,6 +887,7 @@ function wirePanel() {
   panelBody.addEventListener('mouseout', leaveHandler); panelBody.addEventListener('focusout', leaveHandler);
   legend.addEventListener('click', (e) => {
     const src = (e.target as HTMLElement).closest<HTMLElement>('[data-comp-source]'); if (src) { toggleCompSource(src.dataset.compSource as SourceId); return; }
+    if ((e.target as HTMLElement).closest('[data-legend-offers]')) { state.offersLayer = !state.offersLayer; syncOverlayLayers(); syncUrl(); renderLegend(); if (state.panel === 'offers') renderPanel({ animateFrom: true }); return; }
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-status]'); if (el) toggleStatus(el.dataset.status as DealStatus);
   });
 }
@@ -842,6 +912,7 @@ function wireTopbar() {
 function wireKeys() {
   window.addEventListener('keydown', (e) => {
     if ((e.target as HTMLElement).matches('input, textarea')) return;
+    if (e.key === 'Escape' && drawer?.active) { drawer.clear(); state.drawEdit = null; renderPanel({ animateFrom: true }); return; }
     if (e.key === 'Escape' && state.pinMode) { state.pinMode = null; map.getCanvas().style.cursor = ''; renderPanel({ animateFrom: true }); return; }
     if (e.key === 'Escape') { if (state.search) clearSearch(); else if (state.deal) selectDeal(null); else if (data.live && state.comp) selectLiveComp(null); else if (state.zone) { selectZone(null); fit(map, metroBounds, { padding: FIT }); } }
     if (state.mode === 'offers' && ['1', '2', '3'].includes(e.key)) setTier(TIERS[Number(e.key) - 1]);
@@ -1026,7 +1097,7 @@ const groupOf = (c: Comp) => groupById.get(c.id) ?? null;
 const compById = (id: string) => data.comps.find((x) => x.id === id) ?? null;
 async function reloadAndApply(...cols: ('ranges' | 'locations' | 'overrides' | 'properties' | 'deals' | 'offers' | 'estimates' | 'neighborhoods' | 'proofmaps')[]) {
   await Promise.all(cols.map((c) => reloadCol(store, c)));
-  refreshOverlay(); updateComps(); renderPanel({ animateFrom: true });
+  refreshOverlay(); updateComps(); dealLayer.setDeals(visibleDeals()); syncOverlayLayers(); renderPanel({ animateFrom: true });
 }
 function toast(msg: string, bad = false) {
   let el = document.getElementById('toast');
@@ -1062,8 +1133,11 @@ function guidanceFor(): Guidance {
   return computeGuidance(data, {
     subject: s, zip: s.zoneZip, tier: state.tier, selected: workset.picks.map((p) => compById(p.id)).filter((c): c is Comp => !!c), ranges: store.ranges,
     radiusMi: state.req.radius, approver: !!store.config?.approver, locationPrecision: s.precision, factConflicts: s.conflicts ?? [],
+    neighborhood: (() => { const n = subjectNeighborhood(); return n ? { id: n.id, name: n.name } : null; })(),
   });
 }
+/** Active neighborhood containing the subject (ZIP → neighborhood → subject). */
+function subjectNeighborhood(): NeighborhoodRecord | null { const s = workset.subject; return s ? neighborhoodAt(s.lon, s.lat, store.neighborhoods) : null; }
 function workspaceHtml() {
   const s = workset.subject!;
   const { list, hidden } = candidates();
@@ -1071,7 +1145,8 @@ function workspaceHtml() {
   return workspaceView({
     subject: s, tier: state.tier, guidance: guidanceFor(), req: state.req, reqOpen: state.reqOpen, sources: sourcesForReq(), types, candidates: list, hiddenPicked: hidden,
     picks: workset.picks.length, approver: !!store.config?.approver, isPicked: (id) => workset.has(id), pickNumber: (id) => workset.number(id), pastReports: state.pastCount,
-    savedProperty: !!s.propertyId, offline: store.offline, zoneName: s.zoneName, neighborhood: null, revising: workset.parentReportId,
+    savedProperty: !!s.propertyId, offline: store.offline, zoneName: s.zoneName, neighborhood: subjectNeighborhood()?.name ?? null, revising: workset.parentReportId,
+    rgNear: data.live ? rgNearSection(data, store, [s.lon, s.lat], state.near, { offline: store.offline }) : undefined,
   });
 }
 /** Re-render in place, keeping scroll and the focused control. */
@@ -1117,6 +1192,7 @@ function prefill(c: SubjectCandidate): Partial<Subject> {
 }
 function onPanelChange(e: Event) {
   const t = e.target as HTMLInputElement;
+  if (m2Change(t)) return;
   const rk = t.dataset.req;
   if (rk) {
     if (rk === 'source') { toggleCompSource(t.value as SourceId); return; }
@@ -1141,6 +1217,7 @@ function onPanelChange(e: Event) {
 }
 function workspaceAction(el: HTMLElement): boolean {
   const s = workset.subject;
+  if (m2Action(el)) return true;
   switch (el.dataset.action) {
     case 'browse-zones': state.subjectOpen = false; renderPanel(); updateComps(); renderLegend(); fit(map, metroBounds, { padding: FIT }); return true;
     case 'subject-save': void saveProperty(); return true;
@@ -1160,7 +1237,6 @@ function workspaceAction(el: HTMLElement): boolean {
     }
     case 'range-propose': openRangeDialog(el.dataset.scope === 'neighborhood' ? 'neighborhood' : 'zip', el.dataset.key ?? '', (el.dataset.rtier as Tier) ?? state.tier); return true;
     case 'range-approve': openApproveDialog(el.dataset.id ?? ''); return true;
-    case 'deal-add': openDealDialog(); return true;
     case 'subject-research': { const i = $('#search') as HTMLInputElement; i.value = s?.query || s?.label || ''; i.focus(); i.dispatchEvent(new Event('input')); return true; }
     case 'subject-move': state.pinMode = { kind: 'subject' }; map.getCanvas().style.cursor = 'crosshair'; renderPanel({ animateFrom: true }); return true;
     case 'subject-edit': (panelBody.querySelector('[data-subject-field]') as HTMLElement | null)?.focus(); return true;
@@ -1222,7 +1298,239 @@ function openNeighborhood(id: string) {
   const b = new maplibregl.LngLatBounds(n.polygon[0], n.polygon[0]); for (const p of n.polygon) b.extend(p);
   fit(map, b, { padding: FIT, maxZoom: 15 });
 }
-let openDealDialog = () => toast('Adding closed RG deals is part of Deal history (next milestone).');
+// ---------------------------------------------------------------- Milestone 2: deal history, offers log, neighborhoods
+function sidePanelHtml() {
+  if (state.panel === 'offers') return offersLogHtml(store.offers, state.offerFilter, { offline: store.offline, layerOn: state.offersLayer, sheet: sheetNote() });
+  if (state.panel === 'nbh') return nbhListHtml(store.neighborhoods, data, suggestions(), { offline: store.offline });
+  const n = store.neighborhoods.find((x) => `nbh:${x.id}` === state.panel);
+  if (!n) { state.panel = 'nbh'; return sidePanelHtml(); }
+  const st = nbhStats(n, data);
+  const offers = store.offers.filter((o) => o.lon != null && inRing([o.lon, o.lat!], n.polygon));
+  return nbhDetailHtml(n, st, store.ranges, { approver: !!store.config?.approver, offline: store.offline, zoneName: n.zip ? data.zones[n.zip]?.name ?? null : null,
+    trend: trendHtml({ closings: st.deals, offers, listings: st.comps }, `Trends in ${n.name}`) });
+}
+function sheetNote() {
+  const sh = store.config?.sheet;
+  return !sh ? 'Offer sheet sync unavailable.' : !sh.configured ? `Offer-tracking sheet not configured (needs ${sh.needs ?? 'server settings'}); offers are kept here only.` : sh.fixture ? 'FIXTURE: offer rows are written to a server outbox, not to Google Sheets.' : 'Each offer is also written to the offer-tracking Google Sheet.';
+}
+let suggCache: { key: string; list: ReturnType<typeof suggestClusters> } | null = null;
+function suggestions() {
+  const key = `${data.comps.length}:${store.neighborhoods.map((n) => n.id + n.updatedAt).join()}`;
+  if (suggCache?.key !== key) suggCache = { key, list: suggestClusters(data, store.neighborhoods, zoneAt) };
+  return suggCache.list;
+}
+function openSide(panel: typeof state.panel) {
+  if (state.mode !== 'offers') setMode('offers', false);
+  if (state.search) clearSearch(false);
+  state.comp = null; if (state.zone) selectZone(null);
+  state.panel = panel; state.nbhPreview = null; syncOverlayLayers(); syncUrl(); renderPanel();
+}
+function fitRing(ring: Ring) { const b = new maplibregl.LngLatBounds(ring[0], ring[0]); for (const p of ring) b.extend(p); fit(map, b, { padding: FIT, maxZoom: 15.5 }); }
+function openReplay(id: string) {
+  const d = data.deals.find((x) => x.id === id); if (!d) { toast(`Deal ${id} is not on file.`, true); return; }
+  if (!state.statuses.has(d.status) || (state.leads && !state.leads.has(leadOf(d)))) { state.statuses = new Set(STATUS_ORDER); state.leads = null; }
+  if (state.mode !== 'deals') setMode('deals', false);
+  dealLayer.setDeals(visibleDeals()); renderLegend();
+  selectDeal(id, { fly: true });
+  requestAnimationFrame(() => panelBody.querySelector('.replay')?.scrollIntoView({ block: 'start' }));
+}
+
+function openDealDialog(existingId?: string) {
+  if (store.offline) { toast(store.offline, true); return; }
+  const d = existingId ? data.deals.find((x) => x.id === existingId) ?? null : null;
+  const s = workset?.subject ?? null;
+  formDialog({
+    title: d ? `Correct deal · ${d.address}` : 'Add a closed RG deal',
+    body: `${dealFormBody(d, { subjectLabel: d ? null : s?.label ?? null })}<datalist id="lead-sources">${[...new Set(data.deals.map((x) => x.leadSource).filter(Boolean))].map((l) => `<option value="${esc(l!)}">`).join('')}</datalist>`,
+    submit: d ? 'Save correction' : 'Add deal',
+    onSubmit: async (f) => {
+      const v = dealFormValues(f);
+      if (!v.note) throw new Error('Say where this information comes from.');
+      if (d) {
+        const txId = d.txId ?? `CORR-${d.id}`;
+        // Send only what changed, so the history shows exactly what was corrected.
+        const cur: Record<string, unknown> = { status: d.status, tier: d.tier, leadSource: d.leadSource ?? undefined, originalOffer: d.originalOffer ?? undefined, counterOffers: d.counterOffers?.length ? d.counterOffers : undefined, contractPrice: d.contractPrice ?? undefined, contractDate: d.contractDate ?? undefined,
+          dispoPrice: d.askingPrice ?? undefined, assignmentFee: d.assignmentFee ?? undefined, closeDate: d.closeDate ?? undefined, propertyType: d.propertyType || undefined, beds: d.beds ?? undefined, baths: d.baths ?? undefined, sqft: d.sqft ?? undefined,
+          condition: d.condition ?? d.rehabLevel ?? undefined, whyItWorked: d.whyItWorked ?? undefined, doDifferently: d.doDifferently ?? undefined };
+        const body: Record<string, unknown> = { note: v.note };
+        for (const [kk, val] of Object.entries(v)) if (kk !== 'note' && kk !== 'address' && kk !== 'city' && kk !== 'zip' && val !== undefined && JSON.stringify(val) !== JSON.stringify(cur[kk])) body[kk] = val;
+        if (Object.keys(body).length === 1) throw new Error('Nothing changed.');
+        // What the record showed before (deal-sheet values are not on the server), for the history.
+        body.previous = Object.fromEntries(Object.keys(body).filter((kk) => kk !== 'note').map((kk) => [kk, cur[kk] ?? null]));
+        if (!d.txId && !d.id.startsWith('TX:')) body.dealId = d.id;
+        await apiPost<DealRecord>(`/api/deals/${encodeURIComponent(txId)}`, body);
+        await reloadAndApply('deals');
+        toast('Deal corrected. The previous values are kept in the record history.');
+        return;
+      }
+      if (!v.address) throw new Error('Enter the property address.');
+      let lon: number | undefined, lat: number | undefined, zip = v.zip;
+      const loc = (f.querySelector('input[name=loc]:checked') as HTMLInputElement | null)?.value ?? 'lookup';
+      if (loc === 'subject' && s) { lon = s.lon; lat = s.lat; zip = zip ?? s.zip ?? undefined; }
+      else {
+        const hits = await geocodeLookup([v.address, v.city, zip].filter(Boolean).join(', '));
+        const best = hits.find((h) => h.precision === 'address' && h.lon != null);
+        if (!best) throw new Error('That address could not be placed on the map. Check it, add the city and ZIP, or set it as the subject first and use the subject pin.');
+        lon = best.lon!; lat = best.lat!; zip = zip ?? best.zip ?? undefined;
+      }
+      const txId = `MAN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+      const rec = await apiPost<DealRecord>(`/api/deals/${txId}`, { ...v, zip, lon, lat, transactionSource: 'manual' });
+      await reloadAndApply('deals');
+      toast(`Added ${rec.address} as Closed · not verified. An approver can verify it in Deal Replay.`);
+    },
+  });
+}
+function openVerifyDialog(id: string, verify: boolean) {
+  const d = data.deals.find((x) => x.id === id); if (!d) return;
+  if (!store.config?.approver) { toast('Only approvers can verify closings.', true); return; }
+  formDialog({
+    title: verify ? 'Verify closing' : 'Withdraw verification',
+    body: `<p><strong>${esc(d.address)}</strong> · bought ${opt(d.contractPrice, money)} · dispo ${opt(d.askingPrice, money)} · closed ${d.closeDate ? shortDate(d.closeDate) : '<em>no close date</em>'}</p>
+      <label>${verify ? 'What confirms this closing?' : 'Why is verification withdrawn?'}<textarea name="note" rows="2" required placeholder="${verify ? 'e.g. settlement statement reviewed; title company confirmation 12/12' : ''}"></textarea></label>
+      <p class="muted small">Your name, the date and this note are recorded on the transaction.</p>`,
+    submit: verify ? 'Verify closing' : 'Withdraw verification',
+    onSubmit: async (f) => {
+      if (!fval(f, 'note')) throw new Error('Add a note.');
+      let txId = d.txId;
+      if (!txId) { // RG deal-sheet record with no transaction yet: create its transaction first (no field changes).
+        txId = `CORR-${d.id}`;
+        await apiPost(`/api/deals/${encodeURIComponent(txId)}`, { dealId: d.id, note: 'Opened to record verification' });
+      }
+      await apiPost(`/api/deals/${encodeURIComponent(txId)}/${verify ? 'verify' : 'unverify'}`, { note: fval(f, 'note'), facts: { status: d.status, closeDate: d.closeDate, contractPrice: d.contractPrice, dispoPrice: d.askingPrice } });
+      await reloadAndApply('deals');
+      toast(verify ? 'Closing verified. It now counts as a verified closing.' : 'Verification withdrawn.');
+    },
+  });
+}
+function openOfferDialog(id: string) {
+  const o = store.offers.find((x) => x.id === id); if (!o) return;
+  const near = data.deals.filter((d) => isRgDeal(d) && (o.lon == null || miles([o.lon, o.lat!], [d.lon, d.lat]) < 1));
+  formDialog({
+    title: `Offer · ${o.address ?? o.id}`, body: offerDetailBody(o, near), submit: 'Save update',
+    onSubmit: async (f) => {
+      const amount = fval(f, 'amount') === '' ? undefined : Number(fval(f, 'amount'));
+      await apiPost<OfferRecord>(`/api/offers/${encodeURIComponent(o.id)}`, { status: fval(f, 'status'), amount, dealId: fval(f, 'dealId') || undefined, note: fval(f, 'note') || undefined });
+      await reloadAndApply('offers');
+      toast('Offer updated. The original amount and every status change are kept.');
+    },
+  });
+}
+function openNewOffer() {
+  if (store.offline) { toast(store.offline, true); return; }
+  const s = workset?.subject ?? null;
+  formDialog({
+    title: 'Log an offer', body: newOfferBody(s?.label ?? null), submit: 'Log offer',
+    onSubmit: async (f) => {
+      const amount = Number(fval(f, 'amount')); if (!fval(f, 'amount') || !(amount > 0)) throw new Error('Enter the offer amount.');
+      const base = s ? { address: s.label.split(',')[0], city: s.city, zip: s.zip, lon: s.lon, lat: s.lat, zone: s.zoneName, tier: s.tier, propertyId: s.propertyId ?? undefined, ...(s.details ?? {}) }
+        : { address: fval(f, 'address'), zip: fval(f, 'zip') || undefined };
+      if (!base.address) throw new Error('Enter the address.');
+      await apiPost<OfferRecord>('/api/offers', { ...base, amount, status: fval(f, 'status'), note: fval(f, 'note') || undefined });
+      await reloadAndApply('offers');
+      toast(fval(f, 'status') === 'sent' ? 'Offer logged as sent.' : 'Offer recorded (not marked sent).');
+    },
+  });
+}
+function openEstimate(id: string) {
+  const e = store.estimates.find((x) => x.id === id); if (!e) return;
+  formDialog({ title: 'Estimate', body: estimateBody(e), submit: 'Close', onSubmit: async () => {} });
+}
+function startDraw(edit: NeighborhoodRecord | null) {
+  if (store.offline) { toast(store.offline, true); return; }
+  if (state.mode !== 'offers') setMode('offers', false);
+  state.drawEdit = edit?.id ?? null; state.nbhPreview = null; syncOverlayLayers();
+  drawer.start(edit?.polygon ?? []);
+  if (edit) fitRing(edit.polygon);
+  renderPanel();
+}
+function saveDrawn() {
+  const pts = drawer.points; if (pts.length < 3) return;
+  const edit = state.drawEdit ? store.neighborhoods.find((n) => n.id === state.drawEdit) ?? null : null;
+  openNbhNameDialog(edit, pts, null);
+}
+function openNbhNameDialog(edit: NeighborhoodRecord | null, polygon: Ring, suggested: string | null) {
+  const c = polygon.reduce((a, p) => [a[0] + p[0] / polygon.length, a[1] + p[1] / polygon.length], [0, 0]);
+  const zip = edit?.zip ?? zoneAt(c[0], c[1]);
+  formDialog({
+    title: edit ? `Save boundary · ${edit.name}` : 'Confirm neighborhood',
+    body: `<p class="muted">${polygon.length}-corner boundary${zip ? ` in ZIP ${esc(zip)}` : ''}. It is saved as a <strong>candidate</strong>${edit ? ' (status unchanged)' : ''}; make it active when the boundary is right. Only active neighborhoods feed offer guidance.</p>
+      <label>Name<input name="name" required value="${esc(edit?.name ?? suggested ?? '')}" placeholder="e.g. Fondren"></label>
+      <label>Note<input name="note" placeholder="What defines this neighborhood?"></label>`,
+    submit: 'Save neighborhood',
+    onSubmit: async (f) => {
+      if (!fval(f, 'name')) throw new Error('Name the neighborhood.');
+      const rec = await apiPost<NeighborhoodRecord>(`/api/neighborhoods${edit ? `/${encodeURIComponent(edit.id)}` : ''}`, { name: fval(f, 'name'), zip, polygon, status: edit?.status ?? 'candidate', note: fval(f, 'note') || undefined });
+      drawer.clear(); state.drawEdit = null; state.nbhPreview = null;
+      state.panel = `nbh:${rec.id}`;
+      await reloadAndApply('neighborhoods');
+      toast(edit ? 'Boundary saved.' : 'Neighborhood saved as a candidate.');
+    },
+  });
+}
+async function setNbhStatus(id: string) {
+  const n = store.neighborhoods.find((x) => x.id === id); if (!n) return;
+  const next = n.status === 'active' ? 'candidate' : 'active';
+  try {
+    await apiPost(`/api/neighborhoods/${encodeURIComponent(id)}`, { name: n.name, zip: n.zip, polygon: n.polygon, status: next, note: next === 'active' ? 'Made active' : 'Returned to candidate' });
+    await reloadAndApply('neighborhoods');
+    toast(next === 'active' ? `${n.name} is active: subjects inside it now use its bands (ZIP guidance where it has none).` : `${n.name} is a candidate again.`);
+  } catch (e) { toast((e as Error).message, true); }
+}
+function renameNbh(id: string) {
+  const n = store.neighborhoods.find((x) => x.id === id); if (!n) return;
+  formDialog({ title: 'Rename neighborhood', body: `<label>Name<input name="name" required value="${esc(n.name)}"></label>`, submit: 'Save', onSubmit: async (f) => {
+    if (!fval(f, 'name')) throw new Error('Name the neighborhood.');
+    await apiPost(`/api/neighborhoods/${encodeURIComponent(id)}`, { name: fval(f, 'name'), zip: n.zip, polygon: n.polygon, status: n.status, note: `Renamed from ${n.name}` });
+    await reloadAndApply('neighborhoods');
+  } });
+}
+/** Panel actions added in Milestone 2. Returns true when handled. */
+function m2Action(el: HTMLElement): boolean {
+  const a = el.dataset.action;
+  switch (a) {
+    case 'deal-replay': openReplay(el.dataset.deal!); return true;
+    case 'deal-add': openDealDialog(); return true;
+    case 'deal-edit': openDealDialog(el.dataset.deal!); return true;
+    case 'deal-verify': case 'deal-unverify': openVerifyDialog(el.dataset.deal!, a === 'deal-verify'); return true;
+    case 'deal-view': setDealView(el.dataset.view!); return true;
+    case 'lead': toggleLead(el.dataset.lead!); return true;
+    case 'deals-export': downloadCsv(`rg-deals-${currentDealView() ?? 'filtered'}-${new Date().toISOString().slice(0, 10)}.csv`, dealCsvRows(visibleDeals())); toast(`Exported ${visibleDeals().length} deals (property facts only; no Drive links).`); return true;
+    case 'offer-open': openOfferDialog(el.dataset.offer!); return true;
+    case 'offer-new': openNewOffer(); return true;
+    case 'estimate-open': openEstimate(el.dataset.estimate!); return true;
+    case 'offers-export': { const rows = filterOffers(store.offers, state.offerFilter); downloadCsv(`rg-offers-${new Date().toISOString().slice(0, 10)}.csv`, offerCsvRows(rows)); toast(`Exported ${rows.length} offers.`); return true; }
+    case 'offers-layer': state.offersLayer = !state.offersLayer; syncOverlayLayers(); syncUrl(); renderLegend(); renderPanel({ animateFrom: true }); return true;
+    case 'open-offers-log': openSide('offers'); void reloadAndApply('offers', 'estimates'); return true;
+    case 'open-nbh': case 'nbh-list': openSide('nbh'); return true;
+    case 'panel-close': state.panel = null; state.nbhPreview = null; syncOverlayLayers(); syncUrl(); renderPanel(); return true;
+    case 'nbh-open': { const n = store.neighborhoods.find((x) => x.id === el.dataset.nbh); if (n) { openSide(`nbh:${n.id}`); fitRing(n.polygon); } return true; }
+    case 'nbh-preview': { const sg = suggestions().find((x) => x.id === el.dataset.sugg); if (sg) { state.nbhPreview = { polygon: sg.polygon, name: sg.name }; syncOverlayLayers(); fitRing(sg.polygon); } return true; }
+    case 'nbh-confirm': { const sg = suggestions().find((x) => x.id === el.dataset.sugg); if (sg) { state.nbhPreview = { polygon: sg.polygon, name: sg.name }; syncOverlayLayers(); fitRing(sg.polygon); openNbhNameDialog(null, sg.polygon, sg.name); } return true; }
+    case 'nbh-draw': startDraw(null); return true;
+    case 'nbh-edit': startDraw(store.neighborhoods.find((x) => x.id === el.dataset.nbh) ?? null); return true;
+    case 'nbh-rename': renameNbh(el.dataset.nbh!); return true;
+    case 'nbh-status': void setNbhStatus(el.dataset.nbh!); return true;
+    case 'draw-save': saveDrawn(); return true;
+    case 'draw-undo': drawer.undo(); return true;
+    case 'draw-cancel': drawer.clear(); state.drawEdit = null; renderPanel({ animateFrom: true }); return true;
+  }
+  return false;
+}
+/** Filter inputs in the near-here section and the offers log. */
+function m2Change(t: HTMLInputElement): boolean {
+  const nk = t.dataset.near;
+  if (nk) {
+    const f = { ...state.near };
+    if (nk === 'radius') f.radius = Number(t.value);
+    else if (nk === 'lead') f.lead = t.value;
+    else if (nk === 'tier') f.tier = t.value as NearFilter['tier'];
+    else if (nk === 'kinds') { const set = new Set(f.kinds); if (t.checked) set.add(t.value as EvidenceKind); else set.delete(t.value as EvidenceKind); f.kinds = [...set]; }
+    state.near = f; rerenderWorkspace(); return true;
+  }
+  const ok = t.dataset.ofilter as keyof OfferFilter | undefined;
+  if (ok) { state.offerFilter = { ...state.offerFilter, [ok]: t.value }; renderPanel({ animateFrom: true }); (panelBody.querySelector(`[data-ofilter="${ok}"]`) as HTMLElement | null)?.focus(); return true; }
+  return false;
+}
 
 /** Source records, staff corrections and location review for a record's drawer. */
 function recordTools(c: Comp) {
@@ -1350,7 +1658,7 @@ function openLocationDialog(id: string) {
 function rctx(style?: StyleSpecification): ReportsCtx {
   return {
     config: () => store.config, offline: () => store.offline, style: () => style ?? baseStyle,
-    onSaved: () => { void loadPastCount(); },
+    onSaved: () => { void loadPastCount(); void reloadAndApply('offers'); },
     useAsStart: (snap, reportId) => {
       const ok = snap.rows.filter((r) => compById(r.comp.id));
       workset.load(snap.subject, ok.map((r) => ({ id: r.comp.id, note: r.note })), reportId);

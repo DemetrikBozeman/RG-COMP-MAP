@@ -88,7 +88,7 @@ const check = (kind, name, ok, detail = '') => { checks.push({ kind, name, ok: !
     check('real', 'Census match: 1263 Plantation Blvd, Jackson, MS 39211', /1263 Plantation Blvd, Jackson, MS 39211/.test(head), head.replace(/\s+/g, ' ').trim());
     check('real', 'temporary subject until saved', /Temporary subject · not saved as a property/.test(head));
     const order = await page.$$eval('#panel-body .ws-section', (s) => s.map((x) => x.id));
-    check('real', 'order: Subject Details → Offer Guidance → Nearby Comps', order.join(',') === 'ws-details,ws-guidance,ws-comps', order.join(','));
+    check('real', 'order: Subject Details → Offer Guidance → (RG near here, M2) → Nearby Comps', /^ws-details,ws-guidance,(ws-rgnear,)?ws-comps$/.test(order.join(',')), order.join(','));
     check('real', 'subject in Northeast Jackson (39211)', /Northeast Jackson/.test(await page.textContent('#ws-details')));
     const blanks = await page.$$eval('#ws-details [data-subject-field]', (els) => els.every((e) => e.value === ''));
     check('real', 'no record on file: details blank, marked unknown', blanks && (await page.$$('#ws-details .src.unknown')).length >= 6);

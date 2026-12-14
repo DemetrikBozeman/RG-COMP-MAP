@@ -1,0 +1,4 @@
+id,transaction_id,address,city,zip,zone,status,evidence,verified_by,verified_at,lead_source,tier,property_type,beds,baths,sqft,original_offer,counter_offers,contract_price,contract_date,dispo_price,assignment_fee,close_date
+RG-002,FIX-DISPO-0001,3534 Mosley Ave,Jackson,39213,North / NW Jackson,Closed,Closed · not verified,,,FIXTURE lead source,light,SFH,3,2,1045,,,31000,2026-09-02,35000,4000,2026-09-30
+TX:FIX-DISPO-0002,FIX-DISPO-0002,FIXTURE 100 Example Dr,Jackson,39211,Northeast Jackson,Closed,Closed · not verified,,,FIXTURE lead source,light,SFH,3,2,1310,,,52000,2026-10-01,61000,9000,2026-10-28
+TX:FIX-DISPO-0003,FIX-DISPO-0003,FIXTURE 200 Example Cv,Jackson,39211,Northeast Jackson,Fell Through,Fell through,,,FIXTURE lead source,medium,,,,,,,47000,2026-10-15,,,

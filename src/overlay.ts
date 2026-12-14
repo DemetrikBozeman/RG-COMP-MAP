@@ -1,13 +1,15 @@
 // Staff corrections layered over the imported records, without touching the import:
 // fact corrections (overrides), approved pin moves (locations), and RG transactions added or
 // corrected by staff or the Dispo closing hook (deals). Originals are kept on each record.
-import { miles, type Comp, type Dataset, type Deal, type Tier } from './data';
+import { miles, STATUS, type Comp, type Dataset, type Deal, type Tier } from './data';
 import type { StoreState } from './api';
 
 export interface Correction { field: string; from: unknown; to: unknown; by: string; at: string }
 declare module './data' {
   interface Comp { corrections?: Correction[]; locationOriginal?: { lon: number | null; lat: number | null } | null; locationStatus?: string | null; propertyKey?: string; txId?: string; closeVerified?: boolean; leadSource?: string | null; condition?: string | null }
-  interface Deal { corrections?: Correction[]; txId?: string; leadSource?: string | null; originalOffer?: number | null; counterOffers?: number[]; whyItWorked?: string | null; doDifferently?: string | null; condition?: string | null; dispoPrice?: number | null }
+  interface Deal { corrections?: Correction[]; txId?: string; leadSource?: string | null; transactionSource?: string | null; originalOffer?: number | null; counterOffers?: number[]; whyItWorked?: string | null; doDifferently?: string | null; condition?: string | null; dispoPrice?: number | null;
+    /** Closing verified by an approver (name, date and note kept on the transaction). */
+    verified?: boolean; verifiedBy?: string | null; verifiedAt?: string | null; verifyNote?: string | null; txSource?: string | null }
 }
 
 const pristine = new WeakMap<object, Record<string, unknown>>();
@@ -37,9 +39,10 @@ export function applyOverlay(data: Dataset, s: StoreState) {
     const known = data.deals.find((d) => d.id === t.dealId || d.txId === t.id);
     const tier = (['light', 'medium', 'heavy'] as Tier[]).includes(t.tier as Tier) ? (t.tier as Tier) : null;
     if (known) {
-      remember(known, ['contractPrice', 'askingPrice', 'closeDate', 'contractDate', 'leadSource', 'originalOffer', 'counterOffers', 'whyItWorked', 'doDifferently', 'condition', 'txId', 'status', 'corrections']);
-      known.txId = t.id;
-      const map: [keyof Deal, unknown][] = [['contractPrice', t.contractPrice], ['askingPrice', t.dispoPrice], ['closeDate', t.closeDate], ['contractDate', t.contractDate], ['leadSource', t.leadSource], ['originalOffer', t.originalOffer], ['counterOffers', t.counterOffers], ['whyItWorked', t.whyItWorked], ['doDifferently', t.doDifferently], ['condition', t.condition]];
+      remember(known, ['contractPrice', 'askingPrice', 'assignmentFee', 'closeDate', 'contractDate', 'leadSource', 'transactionSource', 'originalOffer', 'counterOffers', 'whyItWorked', 'doDifferently', 'condition', 'txId', 'status', 'corrections', 'verified', 'verifiedBy', 'verifiedAt', 'verifyNote', 'txSource']);
+      known.txId = t.id; known.txSource = t.source;
+      known.verified = !!t.verified; known.verifiedBy = t.verifiedBy ?? null; known.verifiedAt = t.verifiedAt ?? null; known.verifyNote = t.verifyNote ?? null;
+      const map: [keyof Deal, unknown][] = [['status', t.status && t.status in STATUS ? t.status : undefined], ['contractPrice', t.contractPrice], ['askingPrice', t.dispoPrice], ['assignmentFee', t.assignmentFee], ['closeDate', t.closeDate], ['contractDate', t.contractDate], ['leadSource', t.leadSource], ['transactionSource', t.transactionSource], ['originalOffer', t.originalOffer], ['counterOffers', t.counterOffers], ['whyItWorked', t.whyItWorked], ['doDifferently', t.doDifferently], ['condition', t.condition]];
       known.corrections = [];
       for (const [kk, v] of map) if (v != null && JSON.stringify(known[kk]) !== JSON.stringify(v)) { known.corrections.push({ field: String(kk), from: known[kk] ?? null, to: v, by: t.history[t.history.length - 1]?.by ?? '', at: t.updatedAt }); (known as unknown as Record<string, unknown>)[kk] = v; }
       const comp = data.comps.find((c) => c.dealId === known.id);
@@ -47,13 +50,14 @@ export function applyOverlay(data: Dataset, s: StoreState) {
       continue;
     }
     if (t.lon == null || t.lat == null) continue; // needs a location before it can be mapped
-    const status = (t.status === 'fell_through' ? 'fell_through' : t.status === 'closed' ? 'closed' : 'under_contract') as Deal['status'];
+    const status = (t.status && t.status in STATUS ? t.status : 'under_contract') as Deal['status'];
     const d: Deal = {
       id: `TX:${t.id}`, txId: t.id, source: 'rg', zip: t.zip ?? '', zone: data.zones[t.zip ?? '']?.name ?? (t.zip ?? ''), address: t.address, street: t.address.replace(/^\S+\s+/, ''), city: t.city ?? '', lon: t.lon, lat: t.lat,
       status, tier: tier ?? 'medium', propertyType: t.propertyType ?? '', units: 1, contractPrice: t.contractPrice ?? null, askingPrice: t.dispoPrice ?? null, assignmentFee: t.assignmentFee ?? null, arv: null, repairEstimate: null,
       sqft: t.sqft ?? null, beds: t.beds ?? null, baths: t.baths ?? null, yearBuilt: null, contractDate: t.contractDate ?? null, closeDate: t.closeDate ?? null, daysToClose: null, rented: null,
       photoSeed: 1, photoCount: 0, public: false, notes: [`Added by ${t.source === 'dispo-hook' ? 'the Dispo closing record' : t.createdBy} (transaction ${t.id}).`],
-      leadSource: t.leadSource ?? null, originalOffer: t.originalOffer ?? null, counterOffers: t.counterOffers ?? [], whyItWorked: t.whyItWorked ?? null, doDifferently: t.doDifferently ?? null, condition: t.condition ?? null,
+      leadSource: t.leadSource ?? null, transactionSource: t.transactionSource ?? null, originalOffer: t.originalOffer ?? null, counterOffers: t.counterOffers ?? [], whyItWorked: t.whyItWorked ?? null, doDifferently: t.doDifferently ?? null, condition: t.condition ?? null,
+      verified: !!t.verified, verifiedBy: t.verifiedBy ?? null, verifiedAt: t.verifiedAt ?? null, verifyNote: t.verifyNote ?? null, txSource: t.source,
     };
     data.deals.push(d);
     if (status === 'closed') data.comps.push({

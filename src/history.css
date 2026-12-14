@@ -1,0 +1,95 @@
+/* Milestone 2: deal history, Deal Replay, offers log, neighborhoods, trends. */
+/* Evidence kinds keep their own colour and always carry a text label. */
+.ev-chip { flex: none; align-self: flex-start; padding: 2px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.01em; border: 1px solid currentColor; white-space: nowrap; }
+.ev-verified { color: #86efac; } .ev-closed { color: #f9a8d4; } .ev-active { color: #fcd34d; } .ev-fell { color: #a3a9b4; } .ev-offer { color: #c4b5fd; } .ev-estimate { color: #7dd3fc; }
+.theme-light .ev-verified { color: #15803d; } .theme-light .ev-closed { color: #be185d; } .theme-light .ev-active { color: #a16207; } .theme-light .ev-fell { color: #4b5563; } .theme-light .ev-offer { color: #6d28d9; } .theme-light .ev-estimate { color: #0369a1; }
+.near-summary { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin: 4px 0 8px; }
+.near-summary .ev b { font-size: 13px; }
+.near-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 8px; }
+.near-filters label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--text-3); }
+.near-filters select, .offer-filters input, .offer-filters select { font: inherit; font-size: 12px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 7px; }
+.near-kinds { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.near-kinds .chk { flex-direction: row; align-items: center; gap: 4px; font-size: 11.5px; }
+.near-row { gap: 8px; align-items: flex-start; }
+.near-row .row-main { min-width: 0; flex: 1; }
+.near-row .row-title, .near-row .row-sub { white-space: normal; }
+.near-price { color: var(--text) !important; font-weight: 650; }
+.near-mi { flex: none; font-size: 12px; color: var(--text-3); }
+.row-price small { display: block; font-weight: 500; color: var(--text-3); font-size: 11px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Deal Map views and lead source */
+.deal-views { margin: 6px 0; }
+.deal-views .count { font-weight: 500; color: var(--text-3); margin-left: 2px; }
+.lead-chips { align-items: center; }
+.chips-label { font-size: 11px; color: var(--text-3); margin-right: 2px; }
+
+/* Deal Replay */
+.replay { margin: 14px 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.replay h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.timeline { list-style: none; margin: 6px 0 10px; padding: 0 0 0 6px; }
+.ms { position: relative; display: flex; gap: 10px; padding: 0 0 10px 0; }
+.ms::before { content: ''; position: absolute; left: 5px; top: 14px; bottom: 0; width: 2px; background: var(--line); }
+.ms:last-child::before { display: none; }
+.ms-dot { flex: none; width: 12px; height: 12px; margin-top: 2px; border-radius: 50%; background: var(--accent); }
+.ms.gap .ms-dot { background: transparent; border: 2px dashed var(--text-3); }
+.ms-label { font-size: 12px; font-weight: 700; }
+.ms-body { font-size: 12.5px; color: var(--text-2); }
+.missing { color: #fcd34d; font-style: italic; }
+.theme-light .missing { color: #a16207; }
+.replay-figs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 10px; }
+.replay-figs div, .lessons div { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--text-3); }
+.replay-figs strong { font-size: 13.5px; color: var(--text); }
+.lessons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.lessons p { margin: 0; font-size: 12.5px; color: var(--text-2); }
+.verify-box { margin: 10px 0 4px; }
+.replay-offers ul, .tx-history ul { margin: 4px 0; padding-left: 16px; font-size: 12px; color: var(--text-2); }
+.tx-history { margin-top: 8px; font-size: 12px; }
+.tx-history li { margin-bottom: 6px; }
+
+/* Offers log */
+.offer-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+.offer-filters label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--text-3); }
+.offer-filters .wide { grid-column: 1 / -1; }
+.sheet-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.offer-sheet { border-collapse: collapse; width: 100%; font-size: 12px; }
+.offer-sheet td small { display: block; color: var(--text-3); font-size: 11px; white-space: nowrap; }
+.offer-sheet td:first-child { white-space: nowrap; }
+.facts strong.wrap { white-space: normal; overflow: visible; text-overflow: clip; font-size: 13px; line-height: 1.3; }
+.offer-sheet th, .offer-sheet td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.offer-sheet th { position: sticky; top: 0; background: var(--surface-2); font-size: 11px; color: var(--text-3); }
+.ostat { display: inline-flex; align-items: center; gap: 5px; }
+.ostat::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.side-links { margin: 4px 0 8px; }
+
+/* Neighborhoods */
+.nbh-vertex { width: 14px; height: 14px; border-radius: 50%; background: #fbbf24; border: 2px solid #15171a; cursor: grab; }
+.swatch.nbh { border: 2px dashed #a78bfa; background: rgba(167, 139, 250, 0.12); }
+.sugg .row { display: flex; align-items: center; gap: 8px; }
+.sugg-actions { display: flex; gap: 4px; flex: none; }
+.band-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.band-table th, .band-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.band-table small { display: block; color: var(--text-3); }
+.draw-banner .draw-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.facts small { display: block; font-size: 11px; color: var(--text-3); }
+
+/* Trends: reference palette slots 1–3 (validated all-pairs), stepped for the dark surface. */
+.trend { --t-closed: #338ced; --t-offers: #e76624; --t-advertised: #00a888; margin: 14px 0; }
+.theme-light .trend { --t-closed: #257de0; --t-offers: #f47230; --t-advertised: #00b894; }
+.trend h4 { margin: 0 0 6px; font-size: 13px; }
+.trend-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--text-2); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.sw-closed { background: var(--t-closed); } .sw-offers { background: var(--t-offers); } .sw-advertised { background: var(--t-advertised); }
+.trend-svg { width: 100%; height: auto; display: block; margin: 6px 0; }
+.trend-svg .grid { stroke: var(--line); stroke-width: 1; }
+.trend-svg .axis { fill: var(--text-3); font-size: 10px; }
+.trend-svg polyline { stroke-width: 2; }
+.trend-svg circle { stroke: var(--surface); stroke-width: 2; cursor: default; }
+.trend-svg circle:focus { outline: none; stroke: var(--text); }
+.trend-svg .s-closed polyline { stroke: var(--t-closed); } .trend-svg .s-closed circle { fill: var(--t-closed); }
+.trend-svg .s-offers polyline { stroke: var(--t-offers); } .trend-svg .s-offers circle { fill: var(--t-offers); }
+.trend-svg .s-advertised polyline { stroke: var(--t-advertised); } .trend-svg .s-advertised circle { fill: var(--t-advertised); }
+.trend-n { list-style: none; padding: 0; margin: 4px 0; font-size: 11.5px; color: var(--text-2); }
+.trend-table table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.trend-table td, .trend-table th { padding: 4px; border-bottom: 1px solid var(--line); text-align: left; }
+@media (max-width: 760px) { .replay-figs { grid-template-columns: 1fr 1fr; } .lessons, .offer-filters { grid-template-columns: 1fr; } }

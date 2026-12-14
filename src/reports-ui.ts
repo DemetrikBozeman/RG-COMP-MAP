@@ -132,6 +132,7 @@ export function openEmailDialog(ctx: ReportsCtx, reportId: string, externalHtml:
         ${crm?.configured ? '' : `<p class="muted small">CRM lookup needs ${esc(crm?.needs ?? 'server configuration')}. Enter the email manually.</p>`}<ul class="crm-results" role="listbox"></ul></div>
       <label>Subject <input type="text" name="subject" value="Comparable properties report"></label>
       <label>Message <textarea name="message" rows="4">Here are the comparable properties we reviewed.</textarea></label>
+      <label>Offer stated in this email <span class="muted">(optional; logged in the Offers log as sent once the email is accepted for delivery)</span><input type="number" name="offer" min="0" step="500" placeholder="e.g. 42000"></label>
       <div class="email-check" aria-live="polite"></div>
       <div class="modal-actions"><button type="button" class="btn ghost" data-review>Review before sending</button><button type="button" class="btn" data-send disabled>Send</button></div>
     </div><div class="email-preview"><span class="label">Preview of what the recipient gets</span><iframe title="External report preview" sandbox="" srcdoc="${esc(`<!doctype html><meta charset="utf-8"><style>body{font:13px system-ui;margin:12px;color:#16181c}img{max-width:100%}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:3px;font-size:11px;text-align:left}.pin{display:none}.report-brand{font-weight:700;color:#444}.logo{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:4px;border-radius:5px;background:#4c8dff;color:#fff;font-size:10px}</style>${externalHtml}`)}"></iframe></div></div>`, 'Email report');
@@ -157,14 +158,14 @@ export function openEmailDialog(ctx: ReportsCtx, reportId: string, externalHtml:
     if (tEl.closest('[data-review]')) {
       const to = q('to').value.trim();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) { check.innerHTML = '<p class="err">Enter a valid recipient email.</p>'; return; }
-      check.innerHTML = `<div class="confirm"><p><strong>To:</strong> ${esc(to)}${contact ? ` (${esc(contact.name)}, CRM)` : ' (entered manually)'}</p><p><strong>Subject:</strong> ${esc(q('subject').value)}</p><p><strong>Report:</strong> saved version ${esc(reportId)}, external content shown at right.</p></div>`;
+      check.innerHTML = `<div class="confirm"><p><strong>To:</strong> ${esc(to)}${contact ? ` (${esc(contact.name)}, CRM)` : ' (entered manually)'}</p><p><strong>Subject:</strong> ${esc(q('subject').value)}</p><p><strong>Report:</strong> saved version ${esc(reportId)}, external content shown at right.</p>${q('offer').value ? `<p><strong>Offer stated:</strong> $${Number(q('offer').value).toLocaleString('en-US')} (will be logged)</p>` : ''}</div>`;
       sendBtn.disabled = false; sendBtn.focus(); return;
     }
     if (tEl.closest('[data-send]') && !sendBtn.disabled) {
       sendBtn.disabled = true; check.insertAdjacentHTML('beforeend', '<p>Sending…</p>');
       try {
-        const r = await apiPost<SendRecord>(`/api/reports/${encodeURIComponent(reportId)}/send`, { to: q('to').value.trim(), subject: q('subject').value, message: (m.el.querySelector('[name="message"]') as HTMLTextAreaElement).value, contactId: contact?.id ?? null, contactName: contact?.name ?? null });
-        check.innerHTML = `<p class="${r.status === 'accepted' || r.status === 'delivered' ? 'ok' : 'warn'}"><strong>${esc(statusLabel[r.status] ?? r.status)}.</strong> ${esc(r.detail)} Logged on the report.</p>`;
+        const r = await apiPost<SendRecord>(`/api/reports/${encodeURIComponent(reportId)}/send`, { to: q('to').value.trim(), subject: q('subject').value, message: (m.el.querySelector('[name="message"]') as HTMLTextAreaElement).value, contactId: contact?.id ?? null, contactName: contact?.name ?? null, offer: q('offer').value ? { amount: Number(q('offer').value) } : null });
+        check.innerHTML = `<p class="${r.status === 'accepted' || r.status === 'delivered' ? 'ok' : 'warn'}"><strong>${esc(statusLabel[r.status] ?? r.status)}.</strong> ${esc(r.detail)} Logged on the report.${r.offerId ? ` Offer logged as <strong>${r.status === 'accepted' || r.status === 'delivered' ? 'sent' : 'recorded (email not delivered, so not marked sent)'}</strong> (${esc(r.offerId)}).` : ''}</p>`; ctx.onSaved();
       } catch (err) {
         const b = (err as { body?: SendRecord }).body;
         check.innerHTML = `<p class="err"><strong>${esc(b?.status ? statusLabel[b.status] ?? b.status : 'Not sent')}.</strong> ${esc(b?.detail ?? (err as Error).message)} The attempt is logged on the report.</p>`;

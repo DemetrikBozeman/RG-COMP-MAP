@@ -1,0 +1,342 @@
+{
+  "at": "2026-12-14T23:11:34.431Z",
+  "checks": [
+    {
+      "kind": "fixture",
+      "name": "Dispo closing for an existing RG deal (stable transaction ID); repeat is a no-op",
+      "ok": true,
+      "detail": "200 then 208"
+    },
+    {
+      "kind": "fixture",
+      "name": "Dispo closing for a new deal and a fell-through transaction accepted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "fixture",
+      "name": "new transaction without a map location refused",
+      "ok": true,
+      "detail": "A new transaction needs a map location (lon and lat): place it on the map or look up the address"
+    },
+    {
+      "kind": "fixture",
+      "name": "malformed close date refused",
+      "ok": true,
+      "detail": "closeDate must be YYYY-MM-DD"
+    },
+    {
+      "kind": "fixture",
+      "name": "website estimate logged (sheet outbox)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "fixture",
+      "name": "hook cannot mark a closing verified",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "deep link /map?view=deals&status=closed opens the Closed view",
+      "ok": true,
+      "detail": "Closed 9"
+    },
+    {
+      "kind": "real",
+      "name": "Fell Through is its own view",
+      "ok": true,
+      "detail": "http://localhost:8080/map?view=deals&status=fell_through"
+    },
+    {
+      "kind": "real",
+      "name": "Active view (offer made, under contract, marketing, assigned)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "lead source filter lists recorded sources and \"Not recorded\"",
+      "ok": true,
+      "detail": "FIXTURE lead source, Not recorded"
+    },
+    {
+      "kind": "real",
+      "name": "lead filter narrows the Deal Map and the URL",
+      "ok": true,
+      "detail": "RG-002, TX:FIX-DISPO-0002, TX:FIX-DISPO-0003"
+    },
+    {
+      "kind": "real",
+      "name": "Deal Map export: filtered rows, evidence column, no Drive links",
+      "ok": true,
+      "detail": "id,transaction_id,address,city,zip,zone,status,evidence,verified_by,verified_at,lead_source,tier,property_type,beds,bath"
+    },
+    {
+      "kind": "real",
+      "name": "Deal Replay labels missing milestones (original offer, dates, lead, lessons)",
+      "ok": true,
+      "detail": "Deal Replay Closed · not verified Missing milestones: original offer, contract date, close date, lead source, what worked, what we'd do differently. Use “Correc"
+    },
+    {
+      "kind": "real",
+      "name": "deal-sheet closing shows as Closed · not verified",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "corrected deal: milestones filled, counters in order",
+      "ok": true,
+      "detail": "Deal Replay Closed · not verified LeadDirect mail Original offer$85,000 Counter offers$88,000 → $90,000 Under contract · Aug 4, 2026RG buy price $92,000 DispositionDispo price $98,000 · assignment $6,"
+    },
+    {
+      "kind": "real",
+      "name": "correction stored on a stable transaction linked to RG-004, with only changed fields",
+      "ok": true,
+      "detail": "CORR-RG-004"
+    },
+    {
+      "kind": "real",
+      "name": "approver verifies: Verified closing with name, date and note",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "changing the buy price withdraws verification; history keeps from → to",
+      "ok": true,
+      "detail": "contractPrice: $92,000 → $91,000Walkthrough: corrected buy price2026-12-14 23:10 · acq@rgbuyshomes.test · verifystatus: closed"
+    },
+    {
+      "kind": "real",
+      "name": "workspace order: Details → Guidance → What has RG done near here? → Comps",
+      "ok": true,
+      "detail": "ws-details,ws-guidance,ws-rgnear,ws-comps"
+    },
+    {
+      "kind": "fixture",
+      "name": "near here (2 mi): fixture closing, fell-through and estimate, each labelled distinctly",
+      "ok": true,
+      "detail": "3 · What has RG done near here? 0 verified closings1 closed · not verified0 in progress1 fell through0 offers1 estimate within 2 mi Within 0.5 mi1 mi2 mi3 mi5 mi10 mi25 mi Lead source AnyDirect mailFIXTURE lead sourceNot"
+    },
+    {
+      "kind": "real",
+      "name": "no real RG closings within 2 mi of the subject (stated, not hidden)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "widen to 25 mi: real RG closings appear, the verified one labelled Verified closing",
+      "ok": true,
+      "detail": "1 verified closing"
+    },
+    {
+      "kind": "real",
+      "name": "evidence-kind filter hides estimates and fell-through",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "lead source filter in near-here",
+      "ok": true,
+      "detail": "RG-004"
+    },
+    {
+      "kind": "fixture",
+      "name": "estimate opens as “Estimate only: not an offer and not a sale”",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "manually added closing appears near here as Closed · not verified",
+      "ok": true,
+      "detail": "3 · What has RG done near here? 0 verified closings2 closed · not verified0 in progress1 fell through0 offers1 estimate within 2 mi Within 0.5 mi1 mi2 mi3 mi5 mi10 mi25 mi Lead source AnyDirect mailFI"
+    },
+    {
+      "kind": "real",
+      "name": "staff cannot set verified directly",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "manual offer logged as Recorded (not sent) with the subject location",
+      "ok": true,
+      "detail": "OFR-20261214-168c76fa8d"
+    },
+    {
+      "kind": "fixture",
+      "name": "offer row written to the sheet outbox",
+      "ok": true,
+      "detail": "Fixture outbox: row written on the server, not to Google Sheets."
+    },
+    {
+      "kind": "real",
+      "name": "review step shows the offer that will be logged",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "fixture",
+      "name": "email (fixture outbox) auto-logs the offer, but not as sent because nothing was delivered",
+      "ok": true,
+      "detail": "Fixture outbox (not delivered). Fixture outbox: written on the server, not delivered to anyone. Logged on the report. Offer logged as recorded (email not delive"
+    },
+    {
+      "kind": "fixture",
+      "name": "auto-logged offer links the saved report and the send",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "deep link state: panel=offers-log in the URL",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "Offers log lists every offer, estimates excluded",
+      "ok": true,
+      "detail": "3 rows"
+    },
+    {
+      "kind": "real",
+      "name": "countered: current amount updated, original kept, status history and deal link recorded",
+      "ok": true,
+      "detail": "41000 → 44000, deal TX:MAN-20261214-KCSP0H"
+    },
+    {
+      "kind": "real",
+      "name": "Offers log status filter",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "Offers export follows the filter and keeps original and current amounts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "Offers Made layer on the map",
+      "ok": true,
+      "detail": "{\"vis\":\"visible\",\"n\":6}"
+    },
+    {
+      "kind": "real",
+      "name": "suggested clusters from on-file records (not saved until confirmed)",
+      "ok": true,
+      "detail": "3 suggestions"
+    },
+    {
+      "kind": "real",
+      "name": "confirmed suggestion saved as a candidate",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "drawing: four corners placed by clicking the map",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "drawn neighborhood saved as candidate with the dragged corner",
+      "ok": true,
+      "detail": "[-90.126331,32.394037]"
+    },
+    {
+      "kind": "real",
+      "name": "neighborhood detail: distinct properties, verified sales, date window, supporting deals",
+      "ok": true,
+      "detail": "←Plantation Blvd (walkthrough)ZIP 39211 · Northeast Jackson → neighborhood · Candidate (not used for guidance yet) Distinct properties22 source recordsVerified sales0Date windowOct 28, 2026 –Nov 15, 2026 Thin evidence: 0"
+    },
+    {
+      "kind": "real",
+      "name": "thin evidence labelled: ZIP-level guidance until a neighborhood band is approved",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "trends: closed prices, offers and advertised prices kept apart with sample sizes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "candidate neighborhood is not used for guidance",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "active neighborhood: hierarchy shown; ZIP guidance labelled while it has no band",
+      "ok": true,
+      "detail": "2 · Offer guidance Draft Northeast Jackson · ZIP 39211 · ZIP-level guidance (Plantation Blvd (walkthrough) has no band at this tier yet) · Medium rehab RG formula (cross-check)$47K–$157K ARV $150K–$30"
+    },
+    {
+      "kind": "real",
+      "name": "neighborhood band saved as Draft for the medium tier",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "neighborhood band approved with reviewer",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "subject inside the active neighborhood uses its approved band",
+      "ok": true,
+      "detail": "2 · Offer guidance Approved Plantation Blvd (walkthrough) (neighborhood band) · Medium rehab Approved range · Medium rehab$38K–$47K Approved by acq@rgbuyshomes.test on 2026-12-14: “Walkthrough approval”. Proposed by acq@"
+    },
+    {
+      "kind": "real",
+      "name": "light map keeps neighborhoods and Offers Made",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "non-approver sees “Verify closing: approver only”, verified RG-004 shown as verified",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "real",
+      "name": "non-approver verification refused by the server",
+      "ok": true,
+      "detail": "Only an approver can do this. Approvers are listed in RG_MAPS_APPROVERS on the server."
+    },
+    {
+      "kind": "real",
+      "name": "deep link opens the Offers log with the layer on (mobile)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "kind": "fixture",
+      "name": "Dispo correction after verification withdraws it and keeps the history",
+      "ok": true,
+      "detail": "create,verify,update,unverify"
+    },
+    {
+      "kind": "real",
+      "name": "no page errors",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "errors": []
+}

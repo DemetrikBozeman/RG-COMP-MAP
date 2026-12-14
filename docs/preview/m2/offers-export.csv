@@ -1,0 +1,2 @@
+offer_id,date,status,original_amount,current_amount,address,city,zip,zone,tier,property_type,beds,baths,sqft,source,deal_id,property_id,report_id,email_status,created_by,updated_at
+FIX-OFR-0001,2026-12-14,sent,39000,39000,FIXTURE 400 Example Dr,,39211,,,,,,,offer-hook,,,,,hook:offer,2026-12-14T23:10:34.155Z

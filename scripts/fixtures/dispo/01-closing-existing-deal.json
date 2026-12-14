@@ -1,0 +1,1 @@
+{ "transactionId": "FIX-DISPO-0001", "dealId": "RG-002", "status": "closed", "contractDate": "2026-09-02", "closeDate": "2026-09-30", "contractPrice": 31000, "dispoPrice": 35000, "assignmentFee": 4000, "leadSource": "FIXTURE lead source" }

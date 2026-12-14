@@ -16,6 +16,8 @@ export interface Guidance {
   formula: { low: number | null; high: number | null; buyPct: number | null; arv: [number | null, number | null]; available: boolean };
   exits: ExitEvidence[]; exitRange: [number, number] | null; compOffer: [number, number] | null;
   range: RangeRecord | null; status: 'approved' | 'draft' | 'none'; disagreement: number | null; review: ReviewItem[];
+  /** Which level the range comes from: a neighborhood band, or the ZIP (also when the subject's neighborhood has no band yet). */
+  level: 'neighborhood' | 'zip';
 }
 
 const quart = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); const q = (p: number) => { const i = (s.length - 1) * p; const lo = Math.floor(i); return s[lo] + (s[Math.ceil(i)] - s[lo]) * (i - lo); }; return s.length < 4 ? [s[0], s[s.length - 1]] as [number, number] : [q(0.25), q(0.75)] as [number, number]; };
@@ -45,13 +47,16 @@ export function computeGuidance(data: Dataset, opts: {
   const exits: ExitEvidence[] = pool.map(({ c, e }) => ({ id: c.id, address: c.address, price: e!.price, mi: dist(c), basis: e!.basis, tier: c.tier, date: c.soldDate ?? null })).sort((a, b) => (a.mi ?? 99) - (b.mi ?? 99));
   const exitRange = exits.length ? quart(exits.map((x) => x.price)) : null;
   const compOffer = exitRange ? [exitRange[0] - FORMULA.assignment - FORMULA.closing, exitRange[1] - FORMULA.assignment - FORMULA.closing] as [number, number] : null;
-  const scope = opts.neighborhood ? `neighborhood:${opts.neighborhood.id}` : `zip:${opts.zip}`;
-  const range = opts.ranges.find((r) => r.id === `${scope}:${tier}` && r.status !== 'rejected') ?? null;
+  const find = (scope: string) => opts.ranges.find((r) => r.id === `${scope}:${tier}` && r.status !== 'rejected') ?? null;
+  const nbRange = opts.neighborhood ? find(`neighborhood:${opts.neighborhood.id}`) : null;
+  const range = nbRange ?? find(`zip:${opts.zip}`);
+  const level: Guidance['level'] = nbRange ? 'neighborhood' : 'zip';
   const status: Guidance['status'] = range?.status === 'approved' ? 'approved' : range || formula.available ? 'draft' : 'none';
   const mid = (a: number | null, b: number | null) => (a == null || b == null ? null : (a + b) / 2);
   const fm = mid(formula.low, formula.high), cm = compOffer ? mid(compOffer[0], compOffer[1]) : null;
   const disagreement = fm != null && cm != null && Math.max(Math.abs(fm), Math.abs(cm)) > 0 ? Math.abs(fm - cm) / Math.max(Math.abs(fm), Math.abs(cm)) : null;
-  const scopeLabel = opts.neighborhood ? `${opts.neighborhood.name} (neighborhood)` : zone ? `${zone.name} · ZIP ${zone.zip}` : opts.zip ? `ZIP ${opts.zip}` : 'Outside the mapped offer zones';
+  const zipLabel = zone ? `${zone.name} · ZIP ${zone.zip}` : opts.zip ? `ZIP ${opts.zip}` : 'Outside the mapped offer zones';
+  const scopeLabel = nbRange ? `${opts.neighborhood!.name} (neighborhood band)` : opts.neighborhood ? `${zipLabel} · ZIP-level guidance (${opts.neighborhood.name} has no band at this tier yet)` : zipLabel;
 
   const review: ReviewItem[] = [];
   const key = opts.neighborhood ? opts.neighborhood.id : opts.zip ?? '';
@@ -59,12 +64,12 @@ export function computeGuidance(data: Dataset, opts: {
   const approveAct: ReviewAction = { label: 'Approve range…', action: 'range-approve', data: { id: range?.id ?? '' }, approverOnly: true };
   if (!opts.zip) review.push({ id: 'no-zone', title: 'Outside the mapped offer zones', what: 'This address is not inside any ZIP zone RG has mapped, so no offer band or formula inputs apply.', why: 'Without an ARV range and repair band the RG formula cannot run; any number here would be a guess.', actions: [{ label: 'Widen comp search', action: 'req-widen' }, { label: 'Add a closed RG deal nearby', action: 'deal-add' }] });
   else if (!formula.available) review.push({ id: 'no-inputs', title: 'Missing pricing inputs', what: `${zone?.name ?? `ZIP ${opts.zip}`} has no approved ARV range in RG's cheat sheet, so the RG formula cannot produce a band.`, why: 'Quoting without an ARV range risks overpaying; the band stays "Review needed" until inputs or a reviewed range exist.', actions: [proposeAct, { label: 'Add evidence: select verified sales', action: 'req-verified' }, ...(range && range.status === 'draft' ? [approveAct] : [])] });
-  if (exits.length < 3) review.push({ id: 'thin', title: exits.length ? `Only ${exits.length} verified closing${exits.length === 1 ? '' : 's'} near here` : 'No verified closings near here', what: `${exits.length} verified as-is buyer exit${exits.length === 1 ? '' : 's'} at ${TIER_LABEL[tier]} rehab ${opts.selected.length ? 'in the selected comps' : `within ${opts.radiusMi ?? 2} mi`}. Asking prices and Sold badges are not counted.`, why: 'Fewer than three closings cannot show a reliable resale range, so the comp-based range is shown for reference only.', actions: [{ label: 'Widen comp search', action: 'req-widen' }, { label: 'Add a closed RG deal', action: 'deal-add' }] });
+  if (exits.length < 3) review.push({ id: 'thin', title: (level === 'zip' && opts.zip ? 'ZIP-level guidance, thin evidence: ' : '') + (exits.length ? `only ${exits.length} verified closing${exits.length === 1 ? '' : 's'} near here` : 'no verified closings near here').replace(/^./, (c) => (level === 'zip' && opts.zip ? c : c.toUpperCase())), what: `${exits.length} verified as-is buyer exit${exits.length === 1 ? '' : 's'} at ${TIER_LABEL[tier]} rehab ${opts.selected.length ? 'in the selected comps' : `within ${opts.radiusMi ?? 2} mi`}. Asking prices and Sold badges are not counted.`, why: 'Fewer than three closings cannot show a reliable resale range, so the comp-based range is shown for reference only.', actions: [{ label: 'Widen comp search', action: 'req-widen' }, { label: 'Add a closed RG deal', action: 'deal-add' }] });
   if (status === 'draft') review.push({ id: 'draft', tone: 'info', title: range ? `Draft range proposed by ${range.proposedBy}` : 'Band is Draft', what: range ? `${k(range.low)}–${k(range.high)} at ${TIER_LABEL[tier]} rehab, proposed ${range.proposedAt.slice(0, 10)}: “${range.rationale}”` : 'The formula band has not been reviewed for this zone and tier.', why: 'Draft bands are research figures, not approved for quoting sellers.', actions: [proposeAct, ...(range ? [approveAct] : [])] });
   if (disagreement != null && disagreement > 0.3) review.push({ id: 'disagree', title: 'Formula and comps disagree', what: `The RG formula suggests ${formula.low != null ? `${k(formula.low)}–${k(formula.high!)}` : '—'}, verified exits suggest ${k(compOffer![0])}–${k(compOffer![1])} (${Math.round(disagreement * 100)}% apart at the midpoints).`, why: 'A gap this large means either the ARV inputs are stale or the comps are not comparable; a reviewer should decide which to trust.', actions: [proposeAct, ...(range ? [approveAct] : [])] });
   if (opts.locationPrecision === 'street') review.push({ id: 'geo', title: 'Uncertain location', what: 'The geocoder matched the street but not the house number, so the pin, distances and zone may be off.', why: 'Comp distances and the zone (and so the band) depend on the pin.', actions: [{ label: 'Search the address again with the city', action: 'subject-research' }, { label: 'Move the subject pin', action: 'subject-move' }] });
   for (const f of opts.factConflicts ?? []) review.push({ id: `fact-${f}`, title: 'Conflicting property facts', what: f, why: 'Beds, baths and square footage drive which comps are comparable.', actions: [{ label: 'Correct subject details', action: 'subject-edit' }] });
-  return { zone, tier, scopeLabel, formula, exits, exitRange, compOffer, range, status, disagreement, review };
+  return { zone, tier, scopeLabel, formula, exits, exitRange, compOffer, range, status, disagreement, review, level };
 }
 
 // ---------------------------------------------------------------- report gap check

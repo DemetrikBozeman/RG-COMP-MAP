@@ -13,6 +13,8 @@ const PRIVATE_LINK = /(drive|docs)\.google\.com/i;
 
 export const OFFER_STATUSES = ['recorded', 'sent', 'countered', 'accepted', 'declined', 'withdrawn', 'closed'];
 const TIERS = ['light', 'medium', 'heavy'];
+/** Facts a verification vouches for; changing one sends the closing back for re-verification. */
+const VERIFY_FIELDS = ['status', 'contractPrice', 'dispoPrice', 'assignmentFee', 'closeDate', 'address', 'lon', 'lat'];
 const OVERRIDE_FIELDS = ['beds', 'baths', 'sqft', 'propertyType', 'yearBuilt', 'condition', 'conditionNotes', 'rehab', 'zip', 'notes'];
 
 async function readJson(req, limit) {
@@ -53,16 +55,22 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
     const amount = num(input.amount);
     const prev = store.get('offers', id);
     if (prev) {
-      // Idempotent: a repeat of the current status and amount changes nothing.
-      if (prev.status === status && (amount == null || prev.amount === amount)) return { rec: prev, changed: false };
-      const rec = withHistory({ ...prev, status, amount: amount ?? prev.amount, updatedAt: now(), dealId: str(input.dealId, 80) ?? prev.dealId }, by, 'status', { from: prev.status, to: status, amount: amount ?? prev.amount }, str(input.note, 500));
-      return { rec: store.put('offers', rec, by, 'status'), changed: true };
+      // Links (deal, property, lead) can be added without a status change; the original amount is never overwritten.
+      const links = Object.fromEntries(['dealId', 'propertyId', 'leadRef', 'reportId'].map((f) => [f, str(input[f], 120)]).filter(([f, v]) => v != null && v !== prev[f]));
+      const statusChange = prev.status !== status || (amount != null && prev.amount !== amount);
+      // Idempotent: a repeat of the current status, amount and links changes nothing.
+      if (!statusChange && !Object.keys(links).length) return { rec: prev, changed: false };
+      let rec = { ...prev, ...links, updatedAt: now() };
+      if (statusChange) rec = withHistory({ ...rec, status, amount: amount ?? prev.amount, sentAt: prev.sentAt ?? (status === 'sent' ? now() : null) }, by, 'status', { from: prev.status, to: status, amount: amount ?? prev.amount, previousAmount: prev.amount }, str(input.note, 500));
+      if (Object.keys(links).length) rec = withHistory(rec, by, 'link', links, statusChange ? null : str(input.note, 500));
+      return { rec: store.put('offers', rec, by, statusChange ? 'status' : 'link'), changed: true };
     }
     const lon = num(input.lon), lat = num(input.lat);
     const rec = withHistory({
       id, source, status, amount, originalAmount: amount, address: str(input.address, 200), city: str(input.city, 80), zip: str(input.zip, 10),
       lon, lat, zone: str(input.zone, 80), propertyType: str(input.propertyType, 40), beds: num(input.beds), baths: num(input.baths), sqft: num(input.sqft), tier: TIERS.includes(input.tier) ? input.tier : null,
-      dealId: str(input.dealId, 80), reportId: str(input.reportId, 80), estimateId: str(input.estimateId, 80), leadRef: str(input.leadRef, 120),
+      dealId: str(input.dealId, 80), propertyId: str(input.propertyId, 80), reportId: str(input.reportId, 80), estimateId: str(input.estimateId, 80), leadRef: str(input.leadRef, 120),
+      emailStatus: str(input.emailStatus, 40), sendId: str(input.sendId, 80),
       sentAt: str(input.sentAt, 40) ?? (status === 'recorded' ? null : now()), createdAt: now(), updatedAt: now(), createdBy: by,
     }, by, 'create', { status, amount }, str(input.note, 500));
     return { rec: store.insert('offers', rec, by), changed: true };
@@ -76,18 +84,30 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
       originalOffer: num(input.originalOffer), counterOffers: Array.isArray(input.counterOffers) ? input.counterOffers.map(num).filter((x) => x != null) : undefined,
       contractPrice: num(input.contractPrice), dispoPrice: num(input.dispoPrice), assignmentFee: num(input.assignmentFee), closeDate: str(input.closeDate, 20), contractDate: str(input.contractDate, 20),
       tier: TIERS.includes(input.tier) ? input.tier : undefined, condition: str(input.condition, 200), propertyType: str(input.propertyType, 40), beds: num(input.beds), baths: num(input.baths), sqft: num(input.sqft),
-      leadSource: str(input.leadSource, 80), whyItWorked: str(input.whyItWorked, 2000), doDifferently: str(input.doDifferently, 2000), verified: input.verified === true ? true : undefined,
-      dealId: str(input.dealId, 40),
+      leadSource: str(input.leadSource, 80), transactionSource: str(input.transactionSource, 80), whyItWorked: str(input.whyItWorked, 2000), doDifferently: str(input.doDifferently, 2000),
+      dealId: str(input.dealId, 40), propertyId: str(input.propertyId, 80),
     };
+    // "verified" is never taken from the request: only an approver verifies a closing (POST /api/deals/:id/verify).
     for (const [k, v] of Object.entries(fields)) if (v === undefined || v === null) delete fields[k];
+    if (fields.closeDate && !/^\d{4}-\d{2}-\d{2}$/.test(fields.closeDate)) throw err(400, 'closeDate must be YYYY-MM-DD');
+    if (fields.contractDate && !/^\d{4}-\d{2}-\d{2}$/.test(fields.contractDate)) throw err(400, 'contractDate must be YYYY-MM-DD');
     const prev = store.get('deals', id);
     if (prev) {
       const changes = Object.fromEntries(Object.entries(fields).filter(([k, v]) => JSON.stringify(prev[k]) !== JSON.stringify(v)));
       if (!Object.keys(changes).length) return { rec: prev, changed: false };
-      return { rec: store.put('deals', withHistory({ ...prev, ...changes, updatedAt: now() }, by, 'update', changes, str(input.note, 500)), by, 'update'), changed: true };
+      // Keep what each field was, so a correction never loses the original value.
+      const before = input.previous && typeof input.previous === 'object' ? input.previous : {};
+      const fromTo = Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, { from: prev[k] ?? before[k] ?? null, to: v }]));
+      let rec = withHistory({ ...prev, ...changes, updatedAt: now() }, by, 'update', fromTo, str(input.note, 500));
+      if (prev.verified && Object.keys(changes).some((k) => VERIFY_FIELDS.includes(k))) rec = withHistory({ ...rec, verified: false, verifiedBy: null, verifiedAt: null }, by, 'unverify', {}, 'Closing facts changed after verification; needs re-verification.');
+      return { rec: store.put('deals', rec, by, 'update'), changed: true };
     }
     if (!fields.address && !fields.dealId) throw err(400, 'A new transaction needs an address, or the RG deal ID (dealId) it updates');
-    return { rec: store.insert('deals', withHistory({ id, source, status: 'closed', ...fields, createdAt: now(), updatedAt: now(), createdBy: by }, by, 'create', fields, str(input.note, 500)), by), changed: true };
+    if (fields.address && !fields.dealId && (fields.lon == null || fields.lat == null)) throw err(400, 'A new transaction needs a map location (lon and lat): place it on the map or look up the address');
+    // A first correction to a deal-sheet deal records what the deal sheet said (sent by the client) as "from".
+    const prevVals = input.previous && typeof input.previous === 'object' ? input.previous : null;
+    const created = prevVals ? Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, k in prevVals ? { from: prevVals[k] ?? null, to: v } : v])) : fields;
+    return { rec: store.insert('deals', withHistory({ id, source, status: 'closed', ...fields, verified: false, createdAt: now(), updatedAt: now(), createdBy: by }, by, fields.dealId && !fields.address ? 'correct' : 'create', created, str(input.note, 500)), by), changed: true };
   }
   function insertEstimate(input, by, source) {
     const id = str(input.estimateId ?? input.id, 120) || store.newId('EST');
@@ -199,6 +219,17 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
           const result = await sendEmail(store.dir, { to, subject, html, text: `${intro}\n\n${r.external.text ?? ''}`, attachments: [{ filename: 'comp-report.html', content: `<!doctype html><meta charset="utf-8"><title>${escHtml(subject)}</title>${r.external.html}` }] });
           const sid = store.newId('SND');
           const rec = { id: sid, reportId: r.id, family: r.family, version: r.version, to, toSource: b.contactId ? 'crm' : 'manual', contactId: str(b.contactId, 80), contactName: str(b.contactName, 120), subject, message: intro, provider: emailStatus().provider, status: result.status, providerId: result.providerId, detail: result.detail, attemptedAt: now(), by, history: [{ at: now(), status: result.status, detail: result.detail }] };
+          // Offer stated in this email: logged automatically as "sent" (or "recorded" if the email did not go out).
+          const offerAmt = num(b.offer?.amount);
+          if (offerAmt != null) {
+            const went = result.status === 'accepted' || result.status === 'delivered'; // a fixture outbox write is not an offer sent
+            const sj = r.subject ?? {};
+            let o = upsertOffer({ status: went ? 'sent' : 'recorded', amount: offerAmt, address: sj.label?.split(',')[0] ?? null, city: sj.city ?? null, zip: sj.zip ?? null, lon: sj.lon, lat: sj.lat, zone: sj.zoneName ?? null,
+              tier: sj.tier, propertyType: sj.details?.propertyType, beds: sj.details?.beds, baths: sj.details?.baths, sqft: sj.details?.sqft, reportId: r.id, propertyId: sj.propertyId ?? null, leadRef: b.contactId ?? null,
+              emailStatus: result.status, sendId: sid, note: `Logged from the report email to ${to}${went ? '' : ` (email ${result.status}; offer not marked sent)`}.` }, by, 'report-email').rec;
+            o = await syncRow('offers', o);
+            rec.offerId = o.id;
+          }
           store.insert('sends', rec, by);
           return send(res, result.status === 'failed' ? 502 : 200, rec), true;
         }
@@ -271,6 +302,22 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
         return send(res, 200, store.put('properties', withHistory(rec, by, prev ? 'edit' : 'create'), by)), true;
       }
       // ---- RG transactions (manual add / correct) and offers (manual log / status)
+      if (a === 'deals' && req.method === 'POST' && id && (action === 'verify' || action === 'unverify')) {
+        const d = store.get('deals', id); if (!d) throw err(404, 'Transaction not found');
+        needApprover(user);
+        const b = await readJson(req, 16 * 1024);
+        if (!str(b.note)) throw err(400, action === 'verify' ? 'Say what confirms the closing (e.g. settlement statement, title company email)' : 'Say why verification is withdrawn');
+        if (action === 'verify') {
+          // A correction record for a deal-sheet deal holds only what staff changed; the client sends the facts
+          // the approver is looking at, and they are recorded with the verification.
+          const facts = { status: d.status ?? str(b.facts?.status, 20), closeDate: d.closeDate ?? str(b.facts?.closeDate, 20), contractPrice: d.contractPrice ?? num(b.facts?.contractPrice), dispoPrice: d.dispoPrice ?? num(b.facts?.dispoPrice) };
+          if (facts.status !== 'closed') throw err(400, 'Only a closed transaction can be verified');
+          if (!facts.closeDate || facts.contractPrice == null) throw err(400, 'Add the close date and the contract price before verifying');
+          if (d.verified) return send(res, 200, d), true;
+          return send(res, 200, store.put('deals', withHistory({ ...d, verified: true, verifiedBy: by, verifiedAt: now(), verifyNote: str(b.note, 500), verifiedFacts: facts }, by, 'verify', facts, str(b.note, 500)), by, 'verify')), true;
+        }
+        return send(res, 200, store.put('deals', withHistory({ ...d, verified: false, verifiedBy: null, verifiedAt: null }, by, 'unverify', {}, str(b.note, 500)), by, 'unverify')), true;
+      }
       if (a === 'deals' && req.method === 'POST') { const b = await readJson(req, 64 * 1024); const out = upsertDeal({ ...b, transactionId: id ?? b.transactionId }, by, 'manual'); return send(res, 200, out.rec), true; }
       if (a === 'offers' && req.method === 'POST') { const b = await readJson(req, 64 * 1024); let out = upsertOffer({ ...b, offerId: id ?? b.offerId }, by, 'staff'); if (out.changed) out = { rec: await syncRow('offers', out.rec) }; return send(res, 200, out.rec), true; }
       if (a === 'estimates' && req.method === 'POST') { const b = await readJson(req, 128 * 1024); let out = insertEstimate(b, by, 'staff'); if (out.changed) out = { rec: await syncRow('estimates', out.rec) }; return send(res, 200, out.rec), true; }
