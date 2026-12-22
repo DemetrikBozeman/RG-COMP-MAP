@@ -24,7 +24,8 @@ export interface ListsCtx {
   rerender: () => void;
   fitPoints: (pts: [number, number][]) => void;
   /** Highlight a list's properties on the map (null clears). */
-  mapFocus: (pts: { lon: number; lat: number; label: string; on: boolean }[] | null) => void;
+  /** Draw rows on the map in focus (on-map Exit focus); null clears a list focus. */
+  mapFocus: (pts: { lon: number; lat: number; label: string; on: boolean }[] | null, meta?: { label: string; scope: string; missing: string[]; onExit?: () => void }) => void;
   compById: (id: string) => Comp | null;
   isPicked: (id: string) => boolean;
   addComp: (id: string) => void;
@@ -352,15 +353,22 @@ export function listDetailHtml(id: string, opts: { dock?: boolean } = {}) {
   const table = entries.length ? `<div class="list-table-wrap"><table class="list-table"><thead><tr><th class="sel"><input type="checkbox" data-list-all aria-label="Select all shown"${entries.length && selIn.length === entries.length ? ' checked' : ''}></th><th scope="col">Address</th>${cols.map((c) => `<th scope="col">${esc(colLabel(c))}</th>`).join('')}<th></th></tr></thead><tbody>${entries.map(row).join('')}</tbody></table></div>`
     : all.length ? '<p class="empty">No properties match the filters. <button type="button" class="linkish" data-action="list-filter-clear">Clear filters</button></p>' : '<p class="empty">No properties in this list yet. Use Save to List on a property, or select properties on the map.</p>';
   const mapRows = `<ol class="list-map-rows">${entries.map((e, i) => `<li${sel.has(e.id) ? ' class="on"' : ''}><label class="chk"><input type="checkbox" data-list-sel value="${esc(e.id)}"${sel.has(e.id) ? ' checked' : ''}><span class="n">${i + 1}</span></label><button type="button" class="linkish" data-action="list-resume" data-entry="${esc(e.id)}" data-i="${i}">${esc(propById(e.propertyId)?.address.split(',')[0] ?? '')}</button> <span class="muted small">${esc(e.nextStep ?? '')}</span></li>`).join('')}</ol>`;
-  // The map view highlights the filtered rows (selected ones stronger); the table view clears it.
+  // Show on Map draws the selected rows, else the filtered rows, numbered as in the list; the bar on the map names the
+  // scope, counts what is pinned and lists rows without a location. Exit focus returns to the table.
+  const scopeRows = selIn.length ? selIn : entries;
+  const filteredOn = !!(v.q || v.step || v.assignee);
+  const scope = selIn.length ? `${selIn.length} selected row${selIn.length === 1 ? '' : 's'}` : filteredOn ? `${entries.length} filtered row${entries.length === 1 ? '' : 's'} of ${all.length}` : `all ${all.length} row${all.length === 1 ? '' : 's'}`;
   queueMicrotask(() => {
     if (v.view !== 'map' || !document.querySelector(`:is(#panel-body, #dock) [data-list-view="${CSS.escape(id)}"]`)) return;
-    C.mapFocus(entries.map((e) => propById(e.propertyId)).map((p, i) => (p ? { lon: p.lon, lat: p.lat, label: String(i + 1), on: sel.has(entries[i].id) } : null)).filter((x): x is { lon: number; lat: number; label: string; on: boolean } => !!x));
+    const num = new Map(entries.map((e, i) => [e.id, String(i + 1)]));
+    const pts = scopeRows.map((e) => ({ e, p: propById(e.propertyId) })).filter((x) => x.p && x.p.lon != null && x.p.lat != null).map(({ e, p }) => ({ lon: p!.lon, lat: p!.lat, label: num.get(e.id) ?? '', on: sel.has(e.id) }));
+    const missing = scopeRows.filter((e) => { const p = propById(e.propertyId); return !p || p.lon == null || p.lat == null; }).map((e) => propById(e.propertyId)?.address.split(',')[0] ?? 'Property not found');
+    C.mapFocus(pts, { label: l.name, scope, missing, onExit: () => { viewOf(id).view = 'table'; C.rerender(); } });
   });
   if (v.view !== 'map') C.mapFocus(null);
   const head = opts.dock ? '' : `<div class="panel-head"><button type="button" class="back" data-action="lists-open" aria-label="Back to Saved Lists">←</button><div><h2>${esc(l.name)}</h2><p class="muted">${l.kind === 'team' ? 'Team list · everyone on staff can see and edit it' : 'Personal list · only you can see it'} · ${all.length} propert${all.length === 1 ? 'y' : 'ies'}${l.defaults?.nextStep ? ` · new entries start at “${esc(l.defaults.nextStep)}”` : ''}</p></div></div>`;
   return `${head}
-    <div class="record-tools" data-list-view="${esc(id)}"><div class="seg" role="radiogroup" aria-label="List view"><button type="button" role="radio" data-action="list-view" data-view="table" aria-checked="${v.view === 'table'}">Table</button><button type="button" role="radio" data-action="list-view" data-view="map" aria-checked="${v.view === 'map'}"${all.length ? '' : ' disabled'}>Show on Map</button></div>
+    <div class="record-tools" data-list-view="${esc(id)}"><div class="seg" role="radiogroup" aria-label="List view"><button type="button" role="radio" data-action="list-view" data-view="table" aria-checked="${v.view === 'table'}">Table</button><button type="button" role="radio" data-action="list-view" data-view="map" aria-checked="${v.view === 'map'}"${all.length ? '' : ' disabled'} title="Shows ${esc(scope)} on the map">Show on Map</button></div><span class="muted small scope-note">${v.view === 'map' ? `On the map: ${esc(scope)}` : `Show on Map uses ${esc(scope)}`}</span>
       <button type="button" class="btn ghost" data-action="list-export" data-list="${esc(id)}"${all.length ? '' : ' disabled'}>${ICON.csv}<span>Export CSV…</span></button>
       ${canEditList(l) ? `<button type="button" class="btn ghost" data-action="list-rename" data-list="${esc(id)}"${off}>Rename</button><button type="button" class="btn ghost" data-action="list-columns" data-list="${esc(id)}"${off}>Columns &amp; defaults…</button>` : ''}
       <button type="button" class="btn ghost" data-action="list-save-template" data-list="${esc(id)}"${off}>Save as template…</button></div>
@@ -522,7 +530,9 @@ export function listChange(t: HTMLInputElement): boolean {
   const lid = currentList();
   if (t.matches('[data-list-sel]')) { if (t.checked) sel.add(t.value); else sel.delete(t.value); C.rerender(); return true; }
   if (t.matches('[data-list-all]')) { for (const e of lid ? filtered(lid) : []) { if (t.checked) sel.add(e.id); else sel.delete(e.id); } C.rerender(); return true; }
-  if (t.matches('[data-list-q]') && lid) { viewOf(lid).q = t.value; C.rerender(); const i = document.querySelector<HTMLInputElement>(':is(#dock, #panel-body) [data-list-q]'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); return true; }
+  // Applied while typing; the change event on blur repeats the same value and is skipped, so the click that caused
+  // the blur is never swallowed by a re-render.
+  if (t.matches('[data-list-q]') && lid) { if (viewOf(lid).q === t.value) return true; const caret = t.selectionStart ?? t.value.length; viewOf(lid).q = t.value; C.rerender(); const i = document.querySelector<HTMLInputElement>(':is(#dock, #panel-body) [data-list-q]'); if (i && document.activeElement !== i) { i.focus({ preventScroll: true }); i.setSelectionRange(caret, caret); } return true; }
   if (t.matches('[data-list-step]') && lid) { viewOf(lid).step = t.value; C.rerender(); return true; }
   if (t.matches('[data-list-assignee]') && lid) { viewOf(lid).assignee = t.value; C.rerender(); return true; }
   if (t.matches('[data-bulk-target]')) return true;

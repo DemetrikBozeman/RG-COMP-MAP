@@ -13,5 +13,9 @@ export const ICON = {
   x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   chevron: svg('<path d="m6 9 6 6 6-6"/>'),
   filter: svg('<path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/>'),
+  estimate: svg('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h8"/>'),
+  home: svg('<path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/>'),
+  offer: svg('<path d="M4 7h16v10H4z"/><path d="m4 8 8 5 8-5"/>'),
+  comps: svg('<circle cx="7" cy="8" r="2.5"/><circle cx="17" cy="8" r="2.5"/><circle cx="12" cy="16" r="2.5"/><path d="M9 9.5 10.5 14M15 9.5 13.5 14"/>'),
   list: svg('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'),
 };

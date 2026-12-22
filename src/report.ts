@@ -27,7 +27,7 @@ const usd = (v: number | null | undefined) => (v == null ? dash : money(v));
 const wix = (u: string) => (/^https:\/\/static\.wixstatic\.com\/media\/[^/]+$/.test(u) ? `${u}/v1/fit/w_640,h_480,q_75/photo.jpg` : u);
 
 function priceText(c: Comp, m: Mode) {
-  if (c.dealId) return m === 'external' ? 'RG purchase · price not shared' : `${usd(c.dispoPrice)} <small>RG dispo price</small>`;
+  if (c.dealId) return m === 'external' ? ((c.dispoPrice ?? 0) > 0 ? `${usd(c.dispoPrice)} <small>Sold price</small>` : 'Sold price unavailable') : `${usd(c.dispoPrice)} <small>RG dispo price</small>`;
   const p = c.price ?? null;
   return p == null ? 'Not listed' : `${usd(p)} <small>${c.closingVerified ? 'Confirmed sale price' : c.soldBySource ? 'Sold listing · price not confirmed' : 'Asking price (advertised)'}</small>`;
 }
@@ -43,7 +43,7 @@ function dateText(c: Comp) { const d = compDate(c); return d.date ? `${shortDate
 const statusText = (c: Comp) => (c.dealId ? 'Closed (RG)' : `${val(c.statusSite ?? c.status)}${c.statusPacket && c.statusPacket !== c.statusSite ? ` <small>packet: ${esc(c.statusPacket)}</small>` : ''}`);
 const tierText = (c: Comp) => (c.tier ? `${TIER_LABEL[c.tier]}${c.rehab ? ` <small>${esc(c.rehab)}</small>` : ''}` : `Unknown${c.rehab ? ` <small>${esc(c.rehab)}</small>` : ''}`);
 const bedsBaths = (c: Comp) => (c.bedsBathsText ? esc(c.bedsBathsText) : `${c.beds ?? dash} / ${c.baths ?? dash}`);
-const ppsf = (c: Comp, m: Mode) => { const p = c.dealId ? (m === 'external' ? null : c.dispoPrice) : c.price; return p && c.sqft ? `$${Math.round(p / c.sqft)}` : dash; };
+const ppsf = (c: Comp, _m: Mode) => { const p = c.dealId ? ((c.dispoPrice ?? 0) > 0 ? c.dispoPrice : null) : c.price; return p && c.sqft ? `$${Math.round(p / c.sqft)}` : dash; };
 function driveText(links: DriveLink[] | undefined) {
   if (!links?.length) return '<p class="muted">No pictures folder on file.</p>';
   return links.map((l) => !l.url ? `<p class="muted">${esc(l.label)} pictures folder: not on file.</p>`
@@ -60,7 +60,7 @@ function compareTables(s: ReportSnapshot, m: Mode) {
     ['Date', dateText, dash],
     ['Distance', (_c, r) => (r.distanceMi == null ? 'No pin' : `${r.distanceMi.toFixed(2)} mi`), s.subject ? 'Subject' : dash],
     ['Price (basis)', (c) => priceText(c, m), dash],
-    ['Confirmed sale price', (c) => (c.dealId ? (m === 'external' ? 'RG purchase' : `${usd(c.soldPrice)} <small>RG contract price</small>`) : c.closingVerified ? usd(c.prices?.verifiedClosing) : 'Not confirmed'), dash],
+    ['Confirmed sale price', (c) => (c.dealId ? (m === 'external' ? ((c.dispoPrice ?? 0) > 0 ? `${usd(c.dispoPrice)} <small>Sold price</small>` : 'Sold price unavailable') : `${usd(c.soldPrice)} <small>RG contract price</small>`) : c.closingVerified ? usd(c.prices?.verifiedClosing) : 'Not confirmed'), dash],
     ['Beds / baths', bedsBaths, `${sd(s.subject, 'beds')} / ${sd(s.subject, 'baths')}`],
     ['Sq ft', (c) => (c.sqft ? c.sqft.toLocaleString() : dash), sd(s.subject, 'sqft')],
     ['$ / sq ft', (c) => ppsf(c, m), dash],
@@ -85,7 +85,7 @@ function detail(r: ReportRow, m: Mode) {
       <tr><th>Distance</th><td>${r.distanceMi == null ? 'No pin (location needs review)' : `${r.distanceMi.toFixed(2)} mi from subject`}</td><th>Price</th><td>${priceText(c, m)}</td></tr>
       <tr><th>Beds / baths</th><td>${bedsBaths(c)}</td><th>Sq ft</th><td>${c.sqft ? c.sqft.toLocaleString() : dash}</td></tr>
       <tr><th>Type</th><td>${val(c.propertyType)}</td><th>Rehab tier</th><td>${tierText(c)}</td></tr>
-      <tr><th>Rent</th><td>${rentText(c)}</td><th>Confirmed sale price</th><td>${c.dealId ? (m === 'external' ? 'RG purchase (price not shared)' : `RG contract price ${usd(c.soldPrice)}`) : c.closingVerified ? usd(c.prices?.verifiedClosing) : 'Not confirmed (a Sold listing is not a confirmed sale price)'}</td></tr>
+      <tr><th>Rent</th><td>${rentText(c)}</td><th>Confirmed sale price</th><td>${c.dealId ? (m === 'external' ? ((c.dispoPrice ?? 0) > 0 ? `${usd(c.dispoPrice)} Sold price` : 'Sold price unavailable') : `RG contract price ${usd(c.soldPrice)}`) : c.closingVerified ? usd(c.prices?.verifiedClosing) : 'Not confirmed (a Sold listing is not a confirmed sale price)'}</td></tr>
       ${c.prices && c.prices.packetPosted != null && c.prices.livePosted != null && c.prices.packetPosted !== c.prices.livePosted ? `<tr><th>Packet price</th><td>${usd(c.prices.packetPosted)}</td><th>Live site price</th><td>${usd(c.prices.livePosted)}</td></tr>` : ''}
       ${c.occupancy ? `<tr><th>Occupancy</th><td colspan="3">${esc(c.occupancy)}</td></tr>` : ''}
     </table>
@@ -221,5 +221,5 @@ export function wirePhotoFallback(root: HTMLElement) {
 }
 export function reportText(s: ReportSnapshot) {
   return [`Comparable properties for ${s.subject?.label ?? 'subject'}`, `Report date: ${s.createdAt.slice(0, 10)}`, '',
-    ...s.rows.map((r) => `${r.n}. ${r.comp.address}, ${r.comp.city ?? ''} · ${r.comp.sourceLabel ?? ''} · ${r.distanceMi == null ? 'no pin' : `${r.distanceMi.toFixed(2)} mi`} · ${r.comp.dealId ? 'RG purchase' : r.comp.price != null ? `${money(r.comp.price)} ${r.comp.closingVerified ? 'verified sale' : 'advertised'}` : 'price not listed'} · ${r.comp.beds ?? '—'} bd / ${r.comp.baths ?? '—'} ba · ${r.comp.sqft ?? '—'} sqft${r.note.trim() ? `\n   Note: ${r.note.trim()}` : ''}`)].join('\n');
+    ...s.rows.map((r) => `${r.n}. ${r.comp.address}, ${r.comp.city ?? ''} · ${r.comp.sourceLabel ?? ''} · ${r.distanceMi == null ? 'no pin' : `${r.distanceMi.toFixed(2)} mi`} · ${r.comp.dealId ? ((r.comp.dispoPrice ?? 0) > 0 ? `${money(r.comp.dispoPrice!)} sold price` : 'sold price unavailable') : r.comp.price != null ? `${money(r.comp.price)} ${r.comp.closingVerified ? 'verified sale' : 'advertised'}` : 'price not listed'} · ${r.comp.beds ?? '—'} bd / ${r.comp.baths ?? '—'} ba · ${r.comp.sqft ?? '—'} sqft${r.note.trim() ? `\n   Note: ${r.note.trim()}` : ''}`)].join('\n');
 }

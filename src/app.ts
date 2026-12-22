@@ -19,25 +19,26 @@ import { createSheet } from './sheet';
 import { createCompSet, type CompSet, type Subject } from './compset';
 import type { SubjectCandidate } from './subject';
 import { snapshotReport, type ReportRow, type ReportSnapshot } from './report';
-import type { StyleSpecification } from 'maplibre-gl';
+import type { StyleSpecification, FilterSpecification } from 'maplibre-gl';
 import { loadStore, reloadCol, apiGet, apiPost, COLS, type StoreState, type RangeRecord, type ReportSummary, type PropertyRecord } from './api';
 import { applyOverlay, groupProperties, addressKey, type PropertyGroup } from './overlay';
 import { computeGuidance, gapCheck, exitPrice, type Guidance } from './guidance';
 import { DEFAULT_REQ, matches, widen, type Requirements, type PriceType, type Condition } from './requirements';
 import { compsSection, guidanceSection, zoneStatusText, SUBJECT_FIELDS, propertyFormBody, PROPERTY_FORM_KEYS, NUMERIC_KEYS, type WorkspaceCtx } from './workspace';
-import { initPropertyWs, overviewHtml, estimateHtml, zoneViewHtml, profileHtml, wizardAction, wizardChange, wsHead, zoneLine, loadBuyers, resetWizard, type WsView, type TierRow } from './property-ws';
+import { initPropertyWs, overviewHtml, estimateHtml, zoneViewHtml, profileHtml, wizardAction, wizardChange, overviewAction, wsHead, zoneLine, loadBuyers, resetWizard, type WsView, type TierRow } from './property-ws';
 import { initSelect, selectClick, selectionActive, selectedItems, selectionSidebarHtml, openReview, locateKey, removeKey, clearSelection, refreshSelectBar, type SelItem, type Area } from './select';
 import { loadBuyBox, addBuyBoxLayer, setBuyBoxLayer, resolveAt, buyBoxSection, legendHtml as buyBoxLegend, rulesListHtml, ruleDetailHtml, ruleAction, MARKET_ID, type AreaRef } from './buybox';
 import { enterFromUrl, confirmHtml, confirmCandidate, clearOpp, oppBar, attachmentsHtml, openAttach, retrySync, refreshOpp, currentOpp } from './acq';
 import { openSavedReport } from './reports-ui';
 import { quickViewHtml, wireQuickView, listingPhotos, type QuickPhoto } from './quickview';
-import { loadView, saveView, DEFAULT_VIEW, propPasses, listIndex, compInLists, offersShown, addMapListLayer, setMapListLayer, mapViewHtml, listLegendHtml, viewChanged, MAX_MAP_LISTS, type MapView, type ListIndex, type PropType } from './mapview';
+import { loadView, saveView, DEFAULT_VIEW, propPasses, listIndex, compInLists, offersShown, addMapListLayer, setMapListLayer, layersHtml, listLegendHtml, viewChanged, toggleLayerFilters, setLayerOpen, toggleMoreFilters, toggleExtras, collapseLayers, listColors, MAX_MAP_LISTS, type LayerId, type MapView, type ListIndex, type PropType } from './mapview';
 import { photosFor as storedPhotos, openListDock, dockTabOpen, closeDock } from './stage';
 import { initStage, listAction, listChange, listsHtml, listDetailHtml, listsFor, milestones, openDraftOffer, openSaveToList, saveChipsHtml, saveGroupToList, useAsCompsDialog, draftOffersDialog, listNavHtml, propertyForTarget, type SaveTarget, isCompared, toggleCompare, openDock, refreshDock, dockHeight, closingBadge, conflictsHtml, dealActionsHtml, openConfirmClosing, photosSection, photoChange, makeCover, attachAddressSuggest, LEAD_UNKNOWN } from './stage';
 import { previewReport, openPastReports, type ReportsCtx } from './reports-ui';
 import { createUnifiedSearch, type Hit } from './unified-search';
-import { rgNearSection, replayHtml, dealFormBody, dealFormValues, downloadCsv, dealCsvRows, leadOf, isRgDeal, DEFAULT_NEAR, type NearFilter, type EvidenceKind } from './history';
-import { offersLogHtml, offerCsvRows, filterOffers, offerDetailBody, newOfferBody, estimateBody, addOffersLayer, setOffersLayer, OFFER_COLOR, EMPTY_OFFER_FILTER, type OfferFilter } from './offers-log';
+import { rgNearSection, replayHtml, dealFormBody, dealFormValues, downloadCsv, dealCsvRows, leadOf, isRgDeal, DEFAULT_NEAR, OFFER_STATUS_LABEL, type NearFilter, type EvidenceKind } from './history';
+import { offersLogHtml, offerCsvRows, filterOffers, offerDetailBody, newOfferBody, estimateBody, addOffersLayer, setOffersLayer, offerScope, offerSel, OFFER_COLOR, OFFER_STATUSES as LOG_STATUSES, EMPTY_OFFER_FILTER, type OfferFilter } from './offers-log';
+import { offerCounts } from './offer-rules';
 import { addNeighborhoodLayers, setNeighborhoodLayer, createDrawer, drawBanner, nbhListHtml, nbhDetailHtml, nbhStats, suggestClusters, neighborhoodAt, inRing, addOriginalZoneLayers, setOriginalZoneLayer, originalZoneAt, originalCapText, boundaryReview, OZ_MINZOOM, type Drawer, type Ring } from './neighborhoods';
 import { trendHtml } from './trends';
 import { geocodeLookup } from './subject';
@@ -84,7 +85,7 @@ const state = {
   ozLayer: true,
   /** Which collapsible workspace sections are open (Offer Zone, RG Deals Nearby). */
   wsOpen: { guidance: false, rgNear: false, buyBox: false },
-  offerFilter: { ...EMPTY_OFFER_FILTER } as OfferFilter,
+  offerFilter: (() => { try { return { ...EMPTY_OFFER_FILTER, ...JSON.parse(sessionStorage.getItem('rgmaps.offerFilter') ?? '{}') }; } catch { return { ...EMPTY_OFFER_FILTER }; } })() as OfferFilter,
   offersLayer: false,
   nbhPreview: null as null | { polygon: Ring; name: string },
   /** Neighborhood being re-drawn (null while drawing a new one). */
@@ -248,12 +249,14 @@ async function boot() {
     subject: () => workset.subject, picks: () => workset.picks, ensureProperty, openProperty, openSide: (p) => openSide(p as typeof state.panel),
     rerender: () => { if (workspaceActive()) rerenderWorkspace(); else renderPanel({ animateFrom: true }); refreshDock(); }, fitPoints, compById,
     togglePick: (id) => workset.toggle(id), isPicked: (id) => workset.has(id), roles: () => store.config?.roles ?? null,
-    mapFocus: setListFocus, addComp: (id) => workset.add(id), groupIds: (id) => groupById.get(id)?.ids ?? [id],
+    mapFocus: (pts, meta) => (pts ? setFocus(pts, { kind: 'list', label: meta?.label ?? 'Saved list', scope: meta?.scope ?? '', missing: meta?.missing ?? [], onExit: meta?.onExit }) : clearFocus('list')), addComp: (id) => workset.add(id), groupIds: (id) => groupById.get(id)?.ids ?? [id],
     openDraftFor: (p) => { openProperty(p); queueMicrotask(() => openDraftOffer()); },
     listOnMap, toggleListOnMap,
     action: (el) => { if (listAction(el)) return; if (!workspaceAction(el) && !m2Action(el)) { if (el.dataset.action === 'comp') { if (state.mode !== 'offers') setMode('offers', false); selectComp(el.dataset.comp!, { fly: true }); } } },
     onLayout: () => syncPadding(),
     live: () => data.live, offersLayerOn: () => state.offersLayer,
+    offersLog: () => offersLogHtml(store.offers, state.offerFilter, { offline: store.offline, sheet: sheetNote(), unavailable: store.unavailable?.offers ?? null, mapped: focus?.kind === 'offers' }),
+    offerInput, offersMade: () => offerCounts(store.offers).made,
     toggleOffersLayer: () => { if (state.mode !== 'offers') setMode('offers', false); state.offersLayer = !state.offersLayer; syncOverlayLayers(); syncUrl(); renderLegend(); },
   });
   initPropertyWs({
@@ -610,7 +613,8 @@ function syncOverlayLayers() {
   setOriginalZoneLayer(map, store.neighborhoods, offers && state.ozLayer, state.panel?.startsWith('nbh:') ? state.panel.slice(4) : null, state.theme === 'light');
   const ix = mapLists();
   setOffersLayer(map, data.live ? offersShown(store.offers, state.mapView, ix) : store.offers, offers && state.offersLayer);
-  setMapListLayer(map, state.mapView, ix, store.lists, offers && data.live);
+  setMapListLayer(map, state.mapView, ix, store.lists, offers && data.live && state.mapView.listsOn, state.theme === 'light');
+  syncZoneLayers(); renderFocusBar();
   setBuyBoxLayer(map, data, store.neighborhoods, offers && state.buyBoxLayer);
 }
 function selectDeal(id: string | null, opts: { fly?: boolean } = {}) {
@@ -642,13 +646,16 @@ function setMode(mode: Mode, animate = true) {
   for (const b of document.querySelectorAll<HTMLButtonElement>('.modes button')) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
   syncUrl();
   const zoneVis = mode === 'offers' ? 'visible' : 'none';
-  for (const id of ['zones-fill', 'zones-hatch', 'zones-casing', 'zones-line', 'zones-line-review', 'zones-glow', 'zones-active', 'zones-label', 'comps-halo', 'comps-cand', 'comps-dots', 'comps-label', 'comps-picked', 'comps-picked-num']) map.setLayoutProperty(id, 'visibility', zoneVis);
+  for (const id of ['comps-halo', 'comps-cand', 'comps-dots', 'comps-label', 'comps-picked', 'comps-picked-num']) map.setLayoutProperty(id, 'visibility', zoneVis);
+  syncZoneLayers();
   dealLayer.setVisible(mode === 'deals');
   syncOverlayLayers();
   tip.hidden = true;
   if (mode === 'offers') { if (state.deal) selectDeal(null); }
   else if (state.zone) { selectZone(null); }
-  if (animate && !state.search && map.getZoom() > 11.5) fit(map, metroBounds, { padding: FIT });
+  // Switching Deal Map ↔ Offer Map keeps the center and zoom (staff compare the same streets on both maps).
+  void animate;
+  if (mode !== 'offers' && focus) clearFocus();
   updateComps();
   renderLegend();
   renderPanel();
@@ -675,6 +682,8 @@ function syncTierControls() {
 }
 
 // ---------------------------------------------------------------- legend
+let keyOpen = (() => { try { return localStorage.getItem('rgmaps.keyOpen') !== '0'; } catch { return true; } })();
+const keyHelp = new Set<string>();
 function renderLegend() {
   if (state.mode === 'deals') {
     const counts = Object.fromEntries(STATUS_ORDER.map((s) => [s, data.deals.filter((d) => d.status === s).length]));
@@ -683,13 +692,24 @@ function renderLegend() {
   } else {
     const anyApproved = Object.values(data.zones).some((z) => z.approved && z.bandStatus === 'approved');
     const mvOn = data.live && viewChanged(state.mapView, state.compSources.size === COMP_SOURCES.length);
-    const mvBtn = data.live ? `<button type="button" class="legend-item mv-open" data-legend-mapview aria-pressed="${state.panel === 'mapview'}">${ICON.filter}<span>Customize map</span>${mvOn ? '<span class="count mv-badge">Filtered</span>' : ''}</button>${listLegendHtml(state.mapView, store.lists, listCount)}` : '';
-    legend.innerHTML = `${mvBtn}<div class="legend-title">Offer Zones</div>
-      <div class="legend-item static"><span class="swatch approved"></span>${anyApproved ? 'Offer Zone with a range (Draft / Approved)' : 'Offer Zone · Draft range'}</div>
-      <div class="legend-item static"><span class="swatch review"></span>No zone range yet</div>
-      ${workspaceActive() ? `<div class="ws-legend"><div class="legend-title sub">Property workspace</div><div class="legend-item static"><span class="dot subj"></span>Property you are working</div><div class="legend-item static"><span class="dot cand"></span>Comp matches your filters</div><div class="legend-item static"><span class="dot picked">1</span>Comp in the report (numbered)</div><div class="legend-item static"><span class="dot dim"></span>Other records (dimmed)</div></div>` : ''}
-      ${data.live ? `<div class="legend-title sub">Overlays</div><button type="button" class="legend-item" data-legend-offers aria-pressed="${state.offersLayer}"><span class="dot" style="--c:${OFFER_COLOR.sent}"></span>Offers Made<span class="count">${store.offers.length}</span></button><button type="button" class="legend-item" data-legend-buybox aria-pressed="${state.buyBoxLayer}"><span class="swatch bb" style="--c:#2ea05a"></span>Buy Box</button>${state.buyBoxLayer ? buyBoxLegend() : ''}${store.neighborhoods.some((n) => n.original) ? `<button type="button" class="legend-item" data-legend-oz aria-pressed="${state.ozLayer}"><span class="swatch oz"></span>Original zones<span class="count">${store.neighborhoods.filter((n) => n.original).length}</span></button>${state.ozLayer ? '<div class="legend-item static small muted legend-note">Shown when zoomed in · dashed = needs boundary review</div>' : ''}` : ''}${store.neighborhoods.length ? `<button type="button" class="legend-item" data-legend-nbh aria-pressed="${state.nbhLayer}"><span class="swatch nbh"></span>Neighborhoods<span class="count">${store.neighborhoods.length}</span></button>${state.nbhLayer ? '<div class="legend-item static small muted">Shown when zoomed in · dashed = candidate</div>' : ''}` : ''}` : ''}
-      ${data.live ? `<div class="legend-title sub">Comps by source</div>${COMP_SOURCES.map((src) => `<button type="button" class="legend-item" data-comp-source="${src}" aria-pressed="${state.compSources.has(src)}"><span class="dot" style="--c:${COMP_COLOR[src]}"></span>${COMP_SOURCE_LABEL[src]}<span class="count">${data.comps.filter((c) => compSource(c) === src).length}</span></button>`).join('')}` : '<div class="legend-item static"><span class="dot comp"></span>Comp (evidence)</div>'}`;
+    const v = state.mapView; const L = state.theme === 'light';
+    const oc = offerCounts(store.offers);
+    // Map Key: a compact, collapsible key to the symbols drawn right now. Every show/hide and filter control is in Layers.
+    const help = (id: string, label: string, note: string) => `<button type="button" class="key-help" data-key-help="${id}" aria-expanded="${keyHelp.has(id)}" aria-label="About ${label}">?</button>${keyHelp.has(id) ? `<div class="key-note" role="note">${note}</div>` : ''}`;
+    const sec = (title: string, body: string, meta = '') => body ? `<div class="key-sec"><div class="key-title"><span>${title}</span>${meta ? `<span class="key-meta">${meta}</span>` : ''}</div>${body}</div>` : '';
+    const row = (sw: string, label: string, extra = '') => `<div class="legend-item static">${sw}<span class="key-label">${label}</span>${extra}</div>`;
+    const zonesKey = v.zones ? sec('Offer Zones', `${v.zoneKinds.length !== 1 || v.zoneKinds[0] === 'range' ? row('<span class="swatch approved"></span>', anyApproved ? 'Zone with a range' : 'Zone · Draft range', help('zones', 'Offer Zones', 'Each ZIP zone has offer ranges by rehab level. Draft ranges are awaiting approval.')) : ''}${v.zoneKinds.length !== 1 || v.zoneKinds[0] === 'none' ? row('<span class="swatch review"></span>', 'No zone range yet') : ''}`) : '';
+    const ws = workspaceActive() ? sec('Property workspace', `${row('<span class="dot subj"></span>', 'Property you are working')}${row('<span class="dot cand"></span>', 'Comp matching your filters')}${row('<span class="dot picked">1</span>', 'Comp in the report')}${row('<span class="dot dim"></span>', 'Other records (dimmed)')}`) : '';
+    const pins = !data.live ? row('<span class="dot comp"></span>', 'Comp (evidence)')
+      : v.props ? sec('Property Pins', COMP_SOURCES.filter((src) => state.compSources.has(src)).map((src) => row(`<span class="dot" style="--c:${COMP_COLOR[src]}"></span>`, COMP_SOURCE_LABEL[src], `<span class="count">${data.comps.filter((c) => compSource(c) === src).length}</span>`)).join('')) : '';
+    const shownStatuses = v.offerStatuses.length ? LOG_STATUSES.filter((x) => v.offerStatuses.includes(x)) : LOG_STATUSES.filter((x) => store.offers.some((o) => o.status === x));
+    const offersKey = data.live && state.offersLayer ? sec('Offer Activity', shownStatuses.map((x) => row(`<span class="dot" style="--c:${OFFER_COLOR[x]}"></span>`, esc(OFFER_STATUS_LABEL[x] ?? x))).join('') || '<div class="legend-item static muted">No offers logged</div>', `${oc.made} Offer${oc.made === 1 ? '' : 's'} Made · ${oc.total} logged`) : '';
+    const listsKey = data.live && v.listsOn && v.lists.length ? sec('Saved Lists', listLegendHtml(v, store.lists, listCount, L)) : '';
+    const extras = data.live ? sec('Additional layers', `${state.buyBoxLayer ? buyBoxLegend() : ''}${state.ozLayer ? row('<span class="swatch oz"></span>', 'Original zones', help('oz', 'Original zones', 'Shown when zoomed in. Dashed outline = boundary needs review.')) : ''}${state.nbhLayer ? row('<span class="swatch nbh"></span>', 'Neighborhoods', help('nbh', 'Neighborhoods', 'Shown when zoomed in. Dashed outline = candidate boundary.')) : ''}`) : '';
+    const body = `${zonesKey}${ws}${pins}${offersKey}${listsKey}${extras}`;
+    const head = `<button type="button" class="key-toggle" data-key-toggle aria-expanded="${keyOpen}" aria-controls="key-body">${ICON.chevron}<span>Map key</span>${mvOn ? '<span class="mv-badge" title="Some layers are hidden or filtered. Open Layers to change them.">Filtered</span>' : ''}</button>`;
+    legend.classList.toggle('collapsed', !keyOpen);
+    legend.innerHTML = `${head}<div class="key-body" id="key-body"${keyOpen ? '' : ' hidden'}>${body}${data.live ? '<button type="button" class="btn quiet sm legend-layers" data-legend-mapview>Layers</button>' : ''}</div>`;
   }
 }
 
@@ -794,7 +814,7 @@ function zoneListView() {
       <span class="zone-swatch"></span><span class="row-main"><span class="row-title">${esc(z.name)}</span><span class="row-sub">ZIP ${z.zip} · ${z.approved ? `${bandLabel(z)} · ${evidenceText(z.guidance[state.tier].evidence)}` : `no pricing inputs${data.live && z.guidance[state.tier].evidence ? ` · ${evidenceText(z.guidance[state.tier].evidence)}` : ''}`}</span></span>
       <span class="row-price ${z.approved ? '' : 'muted'}">${zoneRangeText(z, state.tier)}</span></button></li>`;
   return `<div class="panel-head"><div><h2>Offer Zones</h2><p class="muted">Hover or focus a zone to preview, select to lock it. A zone range covers the whole area; it is not a property’s offer.</p></div></div>
-    ${data.live ? `<div class="record-tools side-links"><button type="button" class="btn ghost" data-action="open-offers-log">Offers log (${store.offers.length})</button><button type="button" class="btn ghost" data-action="open-nbh">Neighborhoods (${store.neighborhoods.length})</button><button type="button" class="btn ghost" data-action="lists-open">Saved Lists (${store.lists.length})</button><button type="button" class="btn ghost" data-action="buybox-open">Buy Box rules</button></div>` : ''}
+    ${data.live ? `<div class="record-tools side-links"><button type="button" class="btn secondary sm" data-action="open-offers-log" title="${store.offers.length} logged">Offers Log · ${offerCounts(store.offers).made} Offers Made</button><button type="button" class="btn secondary sm" data-action="open-layers">Layers</button><button type="button" class="btn ghost" data-action="open-nbh">Neighborhoods (${store.neighborhoods.length})</button><button type="button" class="btn ghost" data-action="lists-open">Saved Lists (${store.lists.length})</button><button type="button" class="btn ghost" data-action="buybox-open">Buy Box rules</button></div>` : ''}
     ${subjectCard()}${zonePreviewControl()}
     <h3>Zones with a range <span class="tag draft">Draft until approved</span></h3><ul class="list">${zones.filter((z) => z.approved).map(row).join('')}</ul>
     <h3>No zone range yet</h3><ul class="list">${zones.filter((z) => !z.approved).map(row).join('')}</ul>
@@ -1059,11 +1079,13 @@ function wirePanel() {
     if (t.id === 'ws-rgnear') state.wsOpen.rgNear = t.open;
     if (t.id === 'ws-buybox') state.wsOpen.buyBox = t.open;
   }, true);
-  panelBody.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (t.dataset.entryField && t.tagName === 'TEXTAREA') listChange(t); });
+  panelBody.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (wizardChange(t, true)) return; if ((t.dataset.entryField && t.tagName === 'TEXTAREA') || t.matches('[data-list-q]')) listChange(t); });
   panelBody.addEventListener('mouseover', hoverHandler); panelBody.addEventListener('focusin', hoverHandler);
   panelBody.addEventListener('mouseout', leaveHandler); panelBody.addEventListener('focusout', leaveHandler);
   legend.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('[data-legend-mapview]')) { if (state.panel === 'mapview') { state.panel = null; renderPanel({ animateFrom: true }); renderLegend(); } else openSide('mapview'); return; }
+    if ((e.target as HTMLElement).closest('[data-legend-mapview]')) { openLayers(); return; }
+    if ((e.target as HTMLElement).closest('[data-key-toggle]')) { keyOpen = !keyOpen; try { localStorage.setItem('rgmaps.keyOpen', keyOpen ? '1' : '0'); } catch { /* ignore */ } renderLegend(); (legend.querySelector('[data-key-toggle]') as HTMLElement | null)?.focus(); return; }
+    const kh = (e.target as HTMLElement).closest<HTMLElement>('[data-key-help]'); if (kh) { const id = kh.dataset.keyHelp!; if (keyHelp.has(id)) keyHelp.delete(id); else keyHelp.add(id); renderLegend(); (legend.querySelector('[data-key-help="' + id + '"]') as HTMLElement | null)?.focus(); return; }
     if ((e.target as HTMLElement).closest('[data-legend-oz]')) { state.ozLayer = !state.ozLayer; syncOverlayLayers(); renderLegend(); return; }
     if ((e.target as HTMLElement).closest('[data-legend-nbh]')) { state.nbhLayer = !state.nbhLayer; syncOverlayLayers(); syncUrl(); renderLegend(); return; }
     if ((e.target as HTMLElement).closest('[data-legend-buybox]')) { state.buyBoxLayer = !state.buyBoxLayer; syncOverlayLayers(); syncUrl(); renderLegend(); return; }
@@ -1083,6 +1105,7 @@ function toggleStatus(s: DealStatus) {
 function wireTopbar() {
   document.getElementById('lists-btn')?.addEventListener('click', () => openSide('lists'));
   document.getElementById('offers-log-btn')?.addEventListener('click', () => openOffersLog());
+  document.getElementById('layers-btn')?.addEventListener('click', () => openLayers());
   for (const b of document.querySelectorAll<HTMLButtonElement>('.modes button')) b.addEventListener('click', () => { if (state.search) clearSearch(false); setMode(b.dataset.mode as Mode); });
   createUnifiedSearch($('#search') as HTMLInputElement, $('#suggest'), () => data, () => ({ properties: store.properties, neighborhoods: store.neighborhoods }), { onHit, mode: () => state.mode });
   $('#style-toggle').addEventListener('click', () => { void toggleStyle(); });
@@ -1417,11 +1440,15 @@ function workspaceHtml() {
 function subjectProperty(): PropertyRecord | null { const s = workset?.subject; return s?.propertyId ? store.properties.find((p) => p.id === s.propertyId) ?? null : null; }
 /** Open one task view; the map, comps and estimate progress stay as they are. */
 function setWsView(v: WsView, step = 0) {
+  const prev = state.wsView;
   state.wsView = v; state.wsStep = step; if (v !== 'zone') state.zonePreview = null;
   state.comp = null; state.subjectOpen = true;
+  // Phones: a task view (estimate form, zone, comps, profile) opens the sheet full height so its Back bar and footer
+  // actions are on screen; Back to Property returns it to half height so the map and its controls show again.
+  if (isMobile()) { if (v !== 'overview') sheet.set('full'); else if (prev && prev !== 'overview') sheet.set('half'); }
   // The map stays where it is; Find Comps has its own "Show comps on map".
   renderPanel(); updateComps(); renderLegend();
-  (panelBody.querySelector('.back-prop, .ws-tile') as HTMLElement | null)?.focus({ preventScroll: true });
+  (panelBody.querySelector('.back-prop, .ws-primary') as HTMLElement | null)?.focus({ preventScroll: true });
 }
 /** Outline the subject's Offer Zone while View Offer Zone is open (the camera does not move). */
 let wsZoneLit: string | null = null;
@@ -1480,7 +1507,7 @@ function applyAssessment(p: PropertyRecord) {
 /** Re-render in place, keeping scroll and the focused control. */
 function rerenderWorkspace() {
   const a = document.activeElement as HTMLElement | null;
-  const sel = a && panelBody.contains(a) ? (a.dataset.req ? `[data-req="${a.dataset.req}"]${(a as HTMLInputElement).type === 'checkbox' ? `[value="${CSS.escape((a as HTMLInputElement).value)}"]` : ''}` : a.dataset.subjectField ? `[data-subject-field="${a.dataset.subjectField}"]` : a.dataset.reqDays ? `[data-req-days="${a.dataset.reqDays}"]` : a.dataset.action ? `[data-action="${a.dataset.action}"]` : null) : null;
+  const sel = a && panelBody.contains(a) ? (a.id ? `#${CSS.escape(a.id)}` : a.dataset.req ? `[data-req="${a.dataset.req}"]${(a as HTMLInputElement).type === 'checkbox' ? `[value="${CSS.escape((a as HTMLInputElement).value)}"]` : ''}` : a.dataset.subjectField ? `[data-subject-field="${a.dataset.subjectField}"]` : a.dataset.reqDays ? `[data-req-days="${a.dataset.reqDays}"]` : a.dataset.action ? `[data-action="${a.dataset.action}"]` : null) : null;
   renderPanel({ animateFrom: true });
   updateComps();
   if (sel) (panelBody.querySelector(sel) as HTMLElement | null)?.focus({ preventScroll: true });
@@ -1549,7 +1576,7 @@ function onPanelChange(e: Event) {
 function workspaceAction(el: HTMLElement): boolean {
   const s = workset.subject;
   if (m2Action(el)) return true;
-  if (wizardAction(el)) return true;
+  if (wizardAction(el) || overviewAction(el)) return true;
   if (el.dataset.zonePreview) { state.zonePreview = el.dataset.zonePreview as Tier; rerenderWorkspace(); return true; }
   switch (el.dataset.action) {
     case 'ws-back': setWsView('overview'); return true;
@@ -1661,7 +1688,7 @@ function sidePanelHtml() {
   if (state.panel === 'buybox') return rulesListHtml(buyBoxAreas());
   if (state.panel?.startsWith('buybox:')) { const a = buyBoxAreas().find((x) => x.id === state.panel!.slice(7)); if (a) return ruleDetailHtml(a, store.offline); state.panel = 'buybox'; return rulesListHtml(buyBoxAreas()); }
   if (state.panel?.startsWith('list:')) { const id = state.panel.slice(5); state.panel = 'lists'; queueMicrotask(() => openListDock(id)); return listsHtml(); }
-  if (state.panel === 'offers') return offersLogHtml(store.offers, state.offerFilter, { offline: store.offline, layerOn: state.offersLayer, sheet: sheetNote() });
+  if (state.panel === 'offers') { state.panel = null; queueMicrotask(() => openOffersLog()); return zoneListView(); } // one Offers Log: the bottom panel
   if (state.panel === 'nbh') return nbhListHtml(store.neighborhoods, data, suggestions(), { offline: store.offline });
   const n = store.neighborhoods.find((x) => `nbh:${x.id}` === state.panel);
   if (!n) { state.panel = 'nbh'; return sidePanelHtml(); }
@@ -1683,10 +1710,13 @@ function suggestions() {
 /** Offers log: its own bottom panel over the Offer Map. Needs no property, and leaves the map, panel and property as they are. */
 function openOffersLog() {
   if (state.mode !== 'offers') setMode('offers', false);
+  if (isMobile()) sheet.set('peek'); // phones: one sheet at a time
   openDock('offers');
   void reloadAndApply('offers', 'estimates').then(() => refreshDock(), () => refreshDock());
 }
 function openSide(panel: typeof state.panel) {
+  if (panel === 'offers') { openOffersLog(); return; }
+  if (panel === 'mapview') setLayersPressed(true); else setLayersPressed(false);
   if (panel?.startsWith('list:')) { const id = panel.slice(5); panel = 'lists'; openListDock(id); }
   else if (isMobile() && dockTabOpen()) closeDock(); // phones have room for one sheet: the side panel replaces the bottom one
   if (state.mode !== 'offers') setMode('offers', false);
@@ -1817,7 +1847,9 @@ function openProperty(p: PropertyRecord, keepPicks?: { id: string; note: string 
   placeSubjectMarker(s); state.panel = null; state.comp = null; if (state.zone) selectZone(null);
   if (state.mode !== 'offers') setMode('offers', false);
   state.subjectOpen = true; state.pastCount = null; void loadPastCount();
-  if (isMobile()) sheet.set('half');
+  // Phones show one sheet at a time: the property replaces the bottom panel; Back to list reopens it as it was
+  // (filters, selection and scroll are kept). On a desktop the list stays open below the property.
+  if (isMobile()) { if (dockTabOpen()) closeDock(); sheet.set('half'); }
   renderPanel(); updateComps(); renderLegend(); flyToSubject(); syncUrl();
   toast(p.work?.picks.length ? `Resumed ${p.address.split(',')[0]} with ${p.work.picks.length} comp${p.work.picks.length === 1 ? '' : 's'} in the report.` : `Opened ${p.address.split(',')[0]}.`);
 }
@@ -1881,9 +1913,9 @@ function openOfferDialog(id: string) {
     title: `Offer · ${o.address ?? o.id}`, body: offerDetailBody(o, near), submit: 'Save update',
     onSubmit: async (f) => {
       const amount = fval(f, 'amount') === '' ? undefined : Number(fval(f, 'amount'));
-      await apiPost<OfferRecord>(`/api/offers/${encodeURIComponent(o.id)}`, { status: fval(f, 'status'), amount, dealId: fval(f, 'dealId') || undefined, note: fval(f, 'note') || undefined });
+      await apiPost<OfferRecord>(`/api/offers/${encodeURIComponent(o.id)}`, { status: fval(f, 'status'), amount, channel: fval(f, 'channel') || undefined, dealId: fval(f, 'dealId') || undefined, note: fval(f, 'note') || undefined });
       await reloadAndApply('offers');
-      toast('Offer updated. The original amount and every status change are kept.');
+      refreshDock(); toast('Offer updated. The original amount, the send date and every status change are kept.');
     },
   });
 }
@@ -1897,9 +1929,10 @@ function openNewOffer() {
       const base = s ? { address: s.label.split(',')[0], city: s.city, zip: s.zip, lon: s.lon, lat: s.lat, zone: s.zoneName, tier: s.tier, propertyId: s.propertyId ?? undefined, ...(s.details ?? {}) }
         : { address: fval(f, 'address'), zip: fval(f, 'zip') || undefined };
       if (!base.address) throw new Error('Enter the address.');
-      await apiPost<OfferRecord>('/api/offers', { ...base, amount, status: fval(f, 'status'), note: fval(f, 'note') || undefined });
-      await reloadAndApply('offers');
-      toast(fval(f, 'status') === 'sent' ? 'Offer logged as sent.' : 'Offer recorded (not marked sent).');
+      const st = fval(f, 'status'); const verbal = st === 'verbal';
+      await apiPost<OfferRecord>('/api/offers', { ...base, amount, status: verbal ? 'sent' : st, channel: verbal ? 'verbal' : undefined, note: fval(f, 'note') || undefined });
+      await reloadAndApply('offers'); refreshDock();
+      toast(verbal ? 'Verbal offer logged. It counts in Offers Made.' : st === 'sent' ? 'Offer logged as sent. It counts in Offers Made.' : st === 'draft' ? 'Draft offer saved. It is in the Offers Log but not counted as made.' : 'Offer recorded (not sent). It is in the Offers Log but not counted as made.');
     },
   });
 }
@@ -2011,10 +2044,13 @@ function m2Action(el: HTMLElement): boolean {
     case 'offer-open': openOfferDialog(el.dataset.offer!); return true;
     case 'offer-new': openNewOffer(); return true;
     case 'estimate-open': openEstimate(el.dataset.estimate!); return true;
+    case 'offers-show-map': if (focus?.kind === 'offers') exitFocus(); else applyOffersFocus(true); return true;
+    case 'offers-filter-clear': state.offerFilter = { ...EMPTY_OFFER_FILTER }; saveOfferFilter(); afterOfferChange(); return true;
+    case 'exit-focus': exitFocus(); return true;
     case 'offers-export': { const rows = filterOffers(store.offers, state.offerFilter); downloadCsv(`rg-offers-${new Date().toISOString().slice(0, 10)}.csv`, offerCsvRows(rows)); toast(`Exported ${rows.length} offers.`); return true; }
     case 'offers-layer': state.offersLayer = !state.offersLayer; syncOverlayLayers(); syncUrl(); renderLegend(); renderPanel({ animateFrom: true }); return true;
     case 'open-offers-log': openOffersLog(); return true;
-    case 'open-offers-side': openSide('offers'); return true;
+    case 'open-offers-side': openOffersLog(); return true;
     case 'open-nbh': case 'nbh-list': openSide('nbh'); return true;
     case 'panel-close': state.panel = null; state.nbhPreview = null; syncOverlayLayers(); syncUrl(); renderPanel(); renderLegend(); return true;
     case 'nbh-open': { const n = store.neighborhoods.find((x) => x.id === el.dataset.nbh); if (n) { openSide(`nbh:${n.id}`); fitRing(n.polygon); } return true; }
@@ -2043,7 +2079,7 @@ function m2Change(t: HTMLInputElement): boolean {
     state.near = f; rerenderWorkspace(); return true;
   }
   const ok = t.dataset.ofilter as keyof OfferFilter | undefined;
-  if (ok) { state.offerFilter = { ...state.offerFilter, [ok]: t.value }; renderPanel({ animateFrom: true }); (panelBody.querySelector(`[data-ofilter="${ok}"]`) as HTMLElement | null)?.focus(); return true; }
+  if (ok) { state.offerFilter = { ...state.offerFilter, [ok]: t.value }; saveOfferFilter(); afterOfferChange(); return true; }
   return false;
 }
 
@@ -2247,7 +2283,7 @@ async function toggleStyle() {
   const baseSources = new Set(Object.keys(current.sources));
   const under = new Set(['zones-fill', 'zones-hatch', 'zones-casing', 'zones-line', 'zones-line-review']);
   state.theme = next;
-  map.once('style.load', () => { addHatch(); restoreFeatureStates(); applyThemePaint(); btn.disabled = false; });
+  map.once('style.load', () => { addHatch(); restoreFeatureStates(); applyThemePaint(); btn.disabled = false; syncOverlayLayers(); renderLegend(); if (state.panel === 'mapview') renderPanel({ animateFrom: true }); });
   map.setStyle(JSON.parse(JSON.stringify(target)), { diff: false, transformStyle: (prev, nx) => {
     const custom = Object.fromEntries(Object.entries(prev!.sources).filter(([id]) => !baseSources.has(id)));
     const mine = prev!.layers.filter((l) => 'source' in l && typeof l.source === 'string' && l.source in custom);
@@ -2293,15 +2329,45 @@ function cardTarget(): SaveTarget | null {
   if (state.comp) { const c = compById(state.comp); return c && c.lon != null ? compTarget(c) : null; }
   return null;
 }
-// ---------------------------------------------------------------- Customize map
+// ---------------------------------------------------------------- Layers (right sidebar; toolbar Layers button)
 const listCount = (id: string) => store.listentries.filter((e) => e.listId === id && !e.removed).length;
+const ZONE_LAYERS = ['zones-fill', 'zones-hatch', 'zones-casing', 'zones-line', 'zones-line-review', 'zones-glow', 'zones-active', 'zones-label'];
+/** Offer Zones layer: shown on the Offer Map unless hidden in Layers; its filter picks zones with or without a range. */
+function syncZoneLayers() {
+  if (!map?.getLayer('zones-fill')) return;
+  const v = state.mapView; const on = state.mode === 'offers' && v.zones;
+  const want = v.zoneKinds.length === 1 ? v.zoneKinds[0] : null;
+  const f: FilterSpecification | null = want === 'range' ? ['==', ['get', 'approved'], true] : want === 'none' ? ['!', ['get', 'approved']] : null;
+  for (const id of ZONE_LAYERS) {
+    const hideForKind = (want === 'range' && (id === 'zones-hatch' || id === 'zones-line-review')) || (want === 'none' && id === 'zones-line');
+    map.setLayoutProperty(id, 'visibility', on && !hideForKind ? 'visible' : 'none');
+  }
+  for (const id of ['zones-fill', 'zones-casing', 'zones-glow', 'zones-active', 'zones-label']) map.setFilter(id, f);
+}
+function zoneCounts() {
+  const all = Object.values(data.zones); const v = state.mapView; const want = v.zoneKinds.length === 1 ? v.zoneKinds[0] : null;
+  return { zonesAll: all.length, zonesShown: !v.zones ? 0 : all.filter((z) => !want || (want === 'range') === !!z.approved).length };
+}
 function mapViewPanel() {
   const ix = mapLists();
   const all = data.comps.filter((c) => c.lon != null);
-  return mapViewHtml(state.mapView, { sources: state.compSources, lists: store.lists, listCount, live: data.live, offline: !!store.offline, offersOn: state.offersLayer,
-    counts: { propsShown: all.filter((c) => onMap(c, ix)).length, propsAll: all.length, offersShown: state.offersLayer ? offersShown(store.offers, state.mapView, ix).filter((o) => o.lon != null).length : 0, offersAll: store.offers.length } });
+  const overlays = data.live ? [
+    { id: 'buybox', label: 'Buy Box', on: state.buyBoxLayer, note: 'Where buyers are looking, by rule', swatch: '<span class="layer-sw swatch bb" style="--c:#2ea05a" aria-hidden="true"></span>' },
+    ...(store.neighborhoods.some((n) => n.original) ? [{ id: 'oz', label: 'Original zones', on: state.ozLayer, note: `${store.neighborhoods.filter((n) => n.original && n.name).length} named zones · shown when zoomed in`, swatch: '<span class="layer-sw swatch oz" aria-hidden="true"></span>' }] : []),
+    ...(store.neighborhoods.length ? [{ id: 'nbh', label: 'Neighborhoods', on: state.nbhLayer, note: `${store.neighborhoods.length} outlines · shown when zoomed in`, swatch: '<span class="layer-sw swatch nbh" aria-hidden="true"></span>' }] : []),
+  ] : [];
+  return layersHtml(state.mapView, { sources: state.compSources, lists: store.lists, listCount, live: data.live, offline: !!store.offline, offersOn: state.offersLayer, light: state.theme === 'light', overlays,
+    counts: { propsShown: !state.mapView.props ? 0 : all.filter((c) => onMap(c, ix)).length, propsAll: all.length, offersShown: state.offersLayer ? offersShown(store.offers, state.mapView, ix).filter((o) => o.lon != null).length : 0, offersAll: store.offers.length, offersMade: offerCounts(store.offers).made, ...zoneCounts() } });
 }
-/** Apply a Customize map change: redraw the dots, offers and list rings, the legend and (in place) the panel. */
+function setLayersPressed(on: boolean) { document.getElementById('layers-btn')?.setAttribute('aria-pressed', String(on)); }
+/** Every Customize map / Layers entry point opens the Layers sidebar. */
+function openLayers(layer?: LayerId) {
+  if (state.panel === 'mapview' && !layer) { state.panel = null; setLayersPressed(false); renderPanel({ animateFrom: true }); renderLegend(); return; }
+  if (layer) setLayerOpen(layer); else collapseLayers();
+  if (isMobile()) { if (dockTabOpen()) closeDock(); sheet.set('half'); }
+  openSide('mapview');
+}
+/** Apply a Layers change: redraw the dots, offers, list rings and zones, the legend and (in place) the panel. */
 function applyMapView(opts: { panel?: 'full' | 'counts' } = { panel: 'full' }) {
   saveView(state.mapView);
   if (state.comp) { const c = data.comps.find((x) => x.id === state.comp); if (c && !onMap(c) && !workset.has(c.id)) state.comp = null; }
@@ -2310,48 +2376,121 @@ function applyMapView(opts: { panel?: 'full' | 'counts' } = { panel: 'full' }) {
   if (opts.panel === 'counts') { // typing in a number box: keep focus, refresh only the counts
     const tmp = document.createElement('div'); tmp.innerHTML = mapViewPanel();
     const sum = tmp.querySelector('.mv-summary'); const cur = panelBody.querySelector('.mv-summary'); if (sum && cur) cur.replaceWith(sum);
-    const nc = tmp.querySelectorAll('.mv-toggle .count'); panelBody.querySelectorAll('.mv-toggle .count').forEach((el, i) => { if (nc[i]) el.textContent = nc[i].textContent; });
+    for (const sel of ['.layer-name small', '.layer-head .btn[data-action="layer-filters"]']) { const nc = tmp.querySelectorAll(sel); panelBody.querySelectorAll(sel).forEach((el, i) => { if (nc[i]) el.innerHTML = nc[i].innerHTML; }); }
     return;
   }
-  renderPanel();
+  renderPanel({ animateFrom: true });
+}
+function resetLayer(id: LayerId) {
+  const v = state.mapView; const d = DEFAULT_VIEW;
+  if (id === 'props') { state.mapView = { ...v, priceMin: d.priceMin, priceMax: d.priceMax, bedsMin: d.bedsMin, bathsMin: d.bathsMin, sqftMin: d.sqftMin, sqftMax: d.sqftMax, tiers: [], days: 0, types: [] }; state.compSources = new Set(COMP_SOURCES); }
+  if (id === 'offers') state.mapView = { ...v, offerStatuses: [] };
+  if (id === 'lists') state.mapView = { ...v, only: false };
+  if (id === 'zones') state.mapView = { ...v, zoneKinds: [] };
+  syncUrl(); applyMapView();
 }
 function mapViewAction(el: HTMLElement): boolean {
   const a = el.dataset.action; const v = state.mapView;
   const flip = <T,>(arr: T[], x: T) => (arr.includes(x) ? arr.filter((y) => y !== x) : [...arr, x]);
   switch (a) {
-    case 'mv-reset': state.mapView = { ...DEFAULT_VIEW }; state.compSources = new Set(COMP_SOURCES); syncUrl(); applyMapView(); toast('Map reset: every property shows again.'); return true;
+    case 'mv-reset': state.mapView = { ...DEFAULT_VIEW }; state.compSources = new Set(COMP_SOURCES); state.offersLayer = false; state.buyBoxLayer = false; state.nbhLayer = false; state.ozLayer = false; syncUrl(); applyMapView(); toast('Map reset: every layer is back to its default and every filter is cleared.'); return true;
+    case 'layer-filters': toggleLayerFilters(el.dataset.layer as LayerId); renderPanel({ animateFrom: true }); (panelBody.querySelector(`[data-action="layer-filters"][data-layer="${el.dataset.layer}"]`) as HTMLElement | null)?.focus(); return true;
+    case 'layer-reset': resetLayer(el.dataset.layer as LayerId); toast('Layer filters reset.'); return true;
+    case 'mv-zone-kind': state.mapView = { ...v, zoneKinds: flip(v.zoneKinds, el.dataset.val as 'range' | 'none') }; applyMapView(); return true;
     case 'mv-set': { const key = el.dataset.key as 'bedsMin' | 'bathsMin' | 'days'; const val = el.dataset.val === '' ? null : Number(el.dataset.val); state.mapView = { ...v, [key]: key === 'days' ? val ?? 0 : val }; applyMapView(); return true; }
-    case 'mv-source': { const src = el.dataset.source as SourceId; if (state.compSources.has(src) && state.compSources.size === 1) { toast('Keep at least one source on, or turn property dots off.', true); return true; } toggleCompSource(src); applyMapView(); return true; }
+    case 'mv-source': { const src = el.dataset.source as SourceId; if (state.compSources.has(src) && state.compSources.size === 1) { toast('Keep at least one source on, or hide Property Pins.', true); return true; } toggleCompSource(src); applyMapView(); return true; }
     case 'mv-tier': state.mapView = { ...v, tiers: flip(v.tiers, el.dataset.val!) }; applyMapView(); return true;
     case 'mv-type': state.mapView = { ...v, types: flip(v.types, el.dataset.val! as PropType) }; applyMapView(); return true;
     case 'mv-offer-status': state.mapView = { ...v, offerStatuses: flip(v.offerStatuses, el.dataset.val!) }; applyMapView(); return true;
-    case 'open-mapview': openSide('mapview'); return true;
+    case 'mv-offer-all': state.mapView = { ...v, offerStatuses: [] }; applyMapView(); return true;
+    case 'mv-zone-all': state.mapView = { ...v, zoneKinds: [] }; applyMapView(); return true;
+    case 'mv-more': toggleMoreFilters(); renderPanel({ animateFrom: true }); (panelBody.querySelector('[data-action="mv-more"]') as HTMLElement | null)?.focus(); return true;
+    case 'mv-extras': toggleExtras(); renderPanel({ animateFrom: true }); (panelBody.querySelector('[data-action="mv-extras"]') as HTMLElement | null)?.focus(); return true;
+    case 'open-mapview': case 'open-layers': openLayers(el.dataset.layer as LayerId | undefined); return true;
   }
   return false;
 }
 function mapViewChange(t: HTMLInputElement): boolean {
   const v = state.mapView;
   if (t.dataset.mv) { const n = t.value === '' ? null : Math.max(0, Number(t.value)); state.mapView = { ...v, [t.dataset.mv]: Number.isFinite(n as number) ? n : null }; applyMapView({ panel: 'counts' }); return true; }
-  if (t.dataset.mvToggle === 'props') { state.mapView = { ...v, props: t.checked }; applyMapView(); return true; }
+  const lt = t.dataset.layerToggle as LayerId | undefined;
+  if (lt) {
+    if (lt === 'props') state.mapView = { ...v, props: t.checked };
+    if (lt === 'offers') { state.offersLayer = t.checked; syncUrl(); }
+    if (lt === 'lists') state.mapView = { ...v, listsOn: t.checked };
+    if (lt === 'zones') state.mapView = { ...v, zones: t.checked };
+    applyMapView(); (panelBody.querySelector(`[data-layer-toggle="${lt}"]`) as HTMLElement | null)?.focus(); return true;
+  }
+  const ov = t.dataset.overlayToggle;
+  if (ov) { if (ov === 'buybox') state.buyBoxLayer = t.checked; if (ov === 'oz') state.ozLayer = t.checked; if (ov === 'nbh') state.nbhLayer = t.checked; syncUrl(); applyMapView(); (panelBody.querySelector(`[data-overlay-toggle="${ov}"]`) as HTMLElement | null)?.focus(); return true; }
   if (t.dataset.mvToggle === 'only') { state.mapView = { ...v, only: t.checked }; applyMapView(); return true; }
-  if (t.dataset.mvToggle === 'offers') { state.offersLayer = t.checked; syncUrl(); applyMapView(); return true; }
   if (t.matches('[data-mv-list]')) {
     const id = t.value; const on = v.lists.includes(id);
     if (!on && v.lists.length >= MAX_MAP_LISTS) { t.checked = false; toast(`Up to ${MAX_MAP_LISTS} lists can be on the map at once.`, true); return true; }
     const lists = on ? v.lists.filter((x) => x !== id) : [...v.lists, id];
-    state.mapView = { ...v, lists, only: lists.length ? v.only : false }; applyMapView(); refreshDock(); return true;
+    state.mapView = { ...v, lists, only: lists.length ? v.only : false, listsOn: true }; applyMapView(); refreshDock(); return true;
   }
   return false;
 }
-/** Show or hide a list on the map (from the list's bottom panel). */
+/** Show or hide a list's rings on the map (Layers → Saved Lists). */
 function toggleListOnMap(id: string) {
   const v = state.mapView; const on = v.lists.includes(id);
-  if (!on && v.lists.length >= MAX_MAP_LISTS) { toast(`Up to ${MAX_MAP_LISTS} lists can be on the map at once. Turn one off in Customize map.`, true); return; }
+  if (!on && v.lists.length >= MAX_MAP_LISTS) { toast(`Up to ${MAX_MAP_LISTS} lists can be on the map at once. Turn one off in Layers.`, true); return; }
   if (state.mode !== 'offers') setMode('offers', false);
   const lists = on ? v.lists.filter((x) => x !== id) : [...v.lists, id];
-  state.mapView = { ...v, lists, only: lists.length ? v.only : false }; applyMapView(); refreshDock();
+  state.mapView = { ...v, lists, only: lists.length ? v.only : false, listsOn: true }; applyMapView(); refreshDock();
 }
 const listOnMap = (id: string) => state.mapView.lists.includes(id);
+
+// ---------------------------------------------------------------- map focus (on-map Exit focus)
+// A focused view draws just the chosen rows, numbered or labelled, over the map: a saved list's filtered or selected
+// rows, the Offers Log's filtered or selected rows, or (Layers) only the properties in the chosen lists. The bar on the
+// map says what is in focus, how many rows are pinned and which have no location, and Exit focus undoes it.
+interface FocusPt { lon: number; lat: number; label: string; on: boolean }
+interface MapFocus { kind: 'list' | 'offers'; label: string; scope: string; missing: string[]; onExit?: () => void; pts: FocusPt[] }
+let focus: MapFocus | null = null;
+function setFocus(pts: FocusPt[], meta: Omit<MapFocus, 'pts'>) { focus = { ...meta, pts }; setListFocus(pts); renderFocusBar(); }
+function clearFocus(kind?: MapFocus['kind']) { if (!focus || (kind && focus.kind !== kind)) return; focus = null; setListFocus(null); renderFocusBar(); }
+function exitFocus() {
+  if (focus) { const f = focus; focus = null; setListFocus(null); f.onExit?.(); }
+  else if (state.mapView.only) { state.mapView = { ...state.mapView, only: false }; applyMapView(); }
+  renderFocusBar(); refreshDock();
+}
+function renderFocusBar() {
+  let bar = document.getElementById('focus-bar');
+  if (!bar) { bar = Object.assign(document.createElement('div'), { id: 'focus-bar', className: 'focus-bar' }); bar.setAttribute('role', 'status'); bar.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-focus-exit]')) exitFocus(); }); document.querySelector('main')!.append(bar); }
+  const v = state.mapView; const listsOnly = state.mode === 'offers' && data.live && v.only && v.lists.length > 0;
+  if (!focus && !listsOnly) { bar.hidden = true; bar.innerHTML = ''; return; }
+  let text: string;
+  if (focus) {
+    const miss = focus.missing.length ? `<span class="focus-miss" title="${esc(focus.missing.join('\n'))}">${focus.missing.length} without a location (${esc(focus.missing.slice(0, 2).join('; '))}${focus.missing.length > 2 ? '…' : ''})</span>` : '';
+    text = [`<strong>${esc(focus.label)}</strong>`, focus.scope ? esc(focus.scope) : '', `${focus.pts.length} pinned`, miss].filter(Boolean).join(' · ');
+  } else text = `<strong>Focus: ${esc(v.lists.map((id) => store.lists.find((l) => l.id === id)?.name ?? '').filter(Boolean).join(', '))}</strong> · only properties in ${v.lists.length === 1 ? 'this list' : 'these lists'}`;
+  bar.innerHTML = `<span class="focus-text">${text}</span><button type="button" class="btn primary sm" data-focus-exit>Exit focus</button>`;
+  bar.hidden = false;
+}
+/** Offers Log → Show on Map: the selected rows, else the filtered rows. Kept in step as filters or selection change. */
+function applyOffersFocus(fitTo: boolean) {
+  const sc = offerScope(store.offers, state.offerFilter);
+  const pinned = sc.rows.filter((o) => o.lon != null && o.lat != null);
+  if (state.mode !== 'offers') setMode('offers', false);
+  setFocus(pinned.map((o) => ({ lon: o.lon!, lat: o.lat!, label: o.amount != null ? k(o.amount).replace('$', '') : '•', on: offerSel.has(o.id) })),
+    { kind: 'offers', label: 'Offers Log', scope: sc.label, missing: sc.rows.filter((o) => o.lon == null || o.lat == null).map((o) => o.address ?? o.id) });
+  if (fitTo && pinned.length) fitPoints(pinned.map((o) => [o.lon!, o.lat!] as [number, number]));
+  refreshDock();
+}
+function saveOfferFilter() { try { sessionStorage.setItem('rgmaps.offerFilter', JSON.stringify(state.offerFilter)); } catch { /* ignore */ } }
+function afterOfferChange() { if (focus?.kind === 'offers') applyOffersFocus(false); else refreshDock(); }
+/** Offers Log inputs in the bottom panel. Text filters apply while typing; selects and dates on change. */
+function offerInput(t: HTMLInputElement, final: boolean): boolean {
+  if (t.matches('[data-offer-sel]')) { if (!final) return true; if (t.checked) offerSel.add(t.value); else offerSel.delete(t.value); afterOfferChange(); return true; }
+  if (t.matches('[data-offer-all]')) { if (!final) return true; for (const o of filterOffers(store.offers, state.offerFilter)) { if (t.checked) offerSel.add(o.id); else offerSel.delete(o.id); } afterOfferChange(); return true; }
+  const key = t.dataset.ofilter as keyof OfferFilter | undefined; if (!key) return false;
+  const textual = t.tagName === 'INPUT' && (t.type === 'search' || t.type === 'text');
+  if (textual === final) return true; // text: applied on input (change on blur is a repeat); selects and dates: on change
+  if (state.offerFilter[key] === t.value) return true;
+  state.offerFilter = { ...state.offerFilter, [key]: t.value }; saveOfferFilter(); afterOfferChange(); return true;
+}
 
 /** Properties a selection can take: what the map shows under its active filters. */
 function selectableItems(): SelItem[] {
@@ -2386,7 +2525,7 @@ function exportSelection() {
 // A list's properties, numbered, while its Show on Map view is open.
 function addListFocusLayer() {
   map.addSource('list-focus', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({ id: 'list-focus', type: 'circle', source: 'list-focus', paint: { 'circle-radius': ['case', ['get', 'on'], 12, 9], 'circle-color': ['case', ['get', 'on'], '#facc15', '#38bdf8'], 'circle-stroke-color': '#15171a', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'list-focus', type: 'circle', source: 'list-focus', paint: { 'circle-radius': ['+', ['case', ['get', 'on'], 12, 9], ['*', 2.6, ['max', 0, ['-', ['length', ['get', 'label']], 2]]]], 'circle-color': ['case', ['get', 'on'], '#facc15', '#38bdf8'], 'circle-stroke-color': '#15171a', 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'list-focus-n', type: 'symbol', source: 'list-focus', layout: { 'text-field': ['get', 'label'], 'text-font': FONT_BOLD, 'text-size': 11, 'text-allow-overlap': true }, paint: { 'text-color': '#0b0d10' } });
 }
 function setListFocus(pts: { lon: number; lat: number; label: string; on: boolean }[] | null) {

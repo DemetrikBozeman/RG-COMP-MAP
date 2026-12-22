@@ -39,11 +39,11 @@ export function recordMatches(data: Dataset, q: string): SubjectCandidate[] {
 }
 
 /** Type-ahead address suggestions (OpenStreetMap street names + the typed house number). Never throws. */
-export async function addressSuggest(q: string, signal?: AbortSignal): Promise<{ label: string; zip: string | null }[]> {
+export async function addressSuggest(q: string, signal?: AbortSignal): Promise<{ label: string; zip: string | null; lon?: number | null; lat?: number | null }[]> {
   try {
     const r = await fetch(`/api/geocode/suggest?q=${encodeURIComponent(q)}`, { credentials: 'same-origin', signal });
     if (!r.ok) return [];
-    return ((await r.json()).suggestions ?? []) as { label: string; zip: string | null }[];
+    return ((await r.json()).suggestions ?? []) as { label: string; zip: string | null; lon?: number | null; lat?: number | null }[];
   } catch { return []; }
 }
 
@@ -56,3 +56,33 @@ export async function geocodeLookup(q: string): Promise<SubjectCandidate[]> {
     kind: 'geocode', label: tidyAddress(c.label), lon: c.lon, lat: c.lat, zip: c.zip, provider: c.provider, precision: c.precision, inMetro: c.inMetro,
   }));
 }
+
+// ---------------------------------------------------------------- exact-address checks
+// A geocoder may "correct" an address to a similar street (1263 Plantation Ct → 1263 Plantation Blvd). A suggestion
+// or a typed address is only taken without asking when the result matches it part by part: house number, street
+// name, suffix, city and ZIP. Anything else is shown to staff to confirm or to choose another address.
+const SUFFIXES = new Set(['st', 'ave', 'blvd', 'dr', 'rd', 'cir', 'ct', 'cv', 'pl', 'ln', 'pkwy', 'hwy', 'ter', 'trl', 'way', 'loop', 'sq', 'row', 'pt', 'xing', 'aly', 'run', 'pass', 'path', 'walk', 'plz', 'ext']);
+const SUFFIX_LONG: Record<string, string> = { parkway: 'pkwy', highway: 'hwy', terrace: 'ter', trail: 'trl', alley: 'aly', square: 'sq', point: 'pt', crossing: 'xing', plaza: 'plz', extension: 'ext' };
+export interface AddressParts { number: string | null; street: string; suffix: string | null; city: string | null; zip: string | null }
+export function addressParts(label: string): AddressParts {
+  const parts = label.split(',').map((s) => s.trim()).filter(Boolean);
+  const zip = label.match(/\b(\d{5})(?:-\d{4})?\s*$/)?.[1] ?? null;
+  const line = norm(parts[0] ?? '').split(' ').map((w) => SUFFIX_LONG[w] ?? w);
+  const number = /^\d+[a-z]?$/.test(line[0] ?? '') ? line.shift()! : null;
+  const suffix = line.length > 1 && SUFFIXES.has(line[line.length - 1]) ? line.pop()! : null;
+  const cityPart = parts.slice(1).find((p) => !/^(ms|mississippi)?\s*(\d{5}(-\d{4})?)?$/i.test(p));
+  return { number, street: line.join(' '), suffix, city: cityPart ? norm(cityPart) : null, zip };
+}
+const SUFFIX_TEXT = (s: string | null) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 'no suffix');
+/** Parts of `got` that differ from what staff chose or typed. Parts staff left out (no city typed) are not compared. */
+export function addressMismatch(want: AddressParts, got: AddressParts): string[] {
+  const out: string[] = [];
+  if (want.number && got.number !== want.number) out.push(`house number ${got.number ?? 'missing'} (not ${want.number})`);
+  if (want.street && got.street !== want.street) out.push(`street ${got.street || 'missing'} (not ${want.street})`);
+  if (want.suffix ? got.suffix !== want.suffix : false) out.push(`${SUFFIX_TEXT(got.suffix)} (not ${SUFFIX_TEXT(want.suffix)})`);
+  if (want.city && got.city && got.city !== want.city) out.push(`city ${got.city} (not ${want.city})`);
+  if (want.zip && got.zip && got.zip !== want.zip) out.push(`ZIP ${got.zip} (not ${want.zip})`);
+  return out;
+}
+/** Whether text names a specific address (a house number and a street) worth checking part by part. */
+export const isSpecificAddress = (q: string) => { const p = addressParts(q); return !!p.number && !!p.street; };

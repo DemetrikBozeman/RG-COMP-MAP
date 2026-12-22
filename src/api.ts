@@ -1,3 +1,4 @@
+import type { RepairAssessment } from './repair-estimate';
 // Client for the staff API (server/api.mjs). Writes send X-RG-Request so cross-site posts are refused.
 export interface IntegrationState { configured: boolean; provider: string | null; fixture?: boolean; needs?: string; note?: string; from?: string }
 export interface ApiConfig {
@@ -11,8 +12,8 @@ export interface ListDefaults { nextStep: string | null; assignee: string | null
 export interface ListRecord { id: string; name: string; kind: 'personal' | 'team'; owner: string; template: string | null; columns?: string[]; defaults?: ListDefaults; createdAt: string; history: HistoryEntry[] }
 export interface ListTemplate { id: string; name: string; kind: 'personal' | 'team'; owner?: string; builtIn?: boolean; hint?: string | null; columns: string[]; defaults: Partial<ListDefaults> }
 export interface SourceRef { kind: 'deal' | 'comp' | 'search' | 'saved'; id: string | null; label?: string | null }
-export interface Condition { overall: string; rehab: 'light' | 'medium' | 'heavy' | 'unknown'; repairs: string[]; notes: string }
-export interface Assessment { facts: Record<string, string | number | null>; condition: Condition; step: number; status: 'draft' | 'saved'; updatedAt: string; updatedBy: string; savedAt: string | null }
+export interface Condition { overall: string; rehab: 'light' | 'medium' | 'heavy' | 'unknown'; repairs: string[]; notes: string; /** Repair-estimate level, including Light Updating (rehab is the zone pricing tier). */ level?: 'updating' | 'light' | 'medium' | 'heavy' | 'unknown' }
+export interface Assessment { facts: Record<string, string | number | null>; condition: Condition; step: number; status: 'draft' | 'saved'; updatedAt: string; updatedBy: string; savedAt: string | null; repairs?: RepairAssessment }
 export interface ListEntryRecord { id: string; listId: string; propertyId: string; notes: string; assignee: string | null; nextStep: string | null; due: string | null; removed: boolean; addedBy: string; addedAt: string; updatedAt?: string; history: HistoryEntry[] }
 export interface PhotoRecord { id: string; for: string; type: string; bytes: number; filename: string | null; by: string; at: string }
 export interface RangeRecord {
@@ -32,7 +33,7 @@ export interface DealRecord {
 }
 export interface OfferRecord {
   id: string; source: string; status: string; amount: number | null; originalAmount: number | null; address: string | null; city: string | null; zip: string | null; lon: number | null; lat: number | null;
-  zone: string | null; propertyType: string | null; beds: number | null; baths: number | null; sqft: number | null; tier: string | null; dealId: string | null; propertyId?: string | null; emailStatus?: string | null; sendId?: string | null; reportId: string | null; estimateId: string | null; leadRef: string | null;
+  zone: string | null; propertyType: string | null; beds: number | null; baths: number | null; sqft: number | null; tier: string | null; dealId: string | null; propertyId?: string | null; emailStatus?: string | null; sendId?: string | null; channel?: string | null; reportId: string | null; estimateId: string | null; leadRef: string | null;
   sentAt: string | null; createdAt: string; updatedAt: string; createdBy: string; history: HistoryEntry[]; sync?: { status: string; detail: string; at: string };
 }
 export interface EstimateRecord {

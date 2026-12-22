@@ -73,7 +73,10 @@ export async function suggestAddresses(qRaw) {
     if (!street) continue;
     const label = `${num} ${abbreviate(street)}${city ? `, ${city}` : ''}, MS${p.postcode ? ` ${p.postcode}` : ''}`;
     if (seen.has(label)) continue; seen.add(label);
-    suggestions.push({ label, zip: p.postcode ?? null });
+    // The street's own position travels with the suggestion, so staff can still place the subject on the street
+    // they chose if the geocoder only knows a similar one.
+    const [lon, lat] = f.geometry?.coordinates ?? [null, null];
+    suggestions.push({ label, zip: p.postcode ?? null, lon: lon == null ? null : +lon.toFixed(6), lat: lat == null ? null : +lat.toFixed(6) });
     if (suggestions.length >= 5) break;
   }
   const result = { suggestions };

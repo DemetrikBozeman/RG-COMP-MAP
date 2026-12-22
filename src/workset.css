@@ -159,3 +159,6 @@ body.report-open { overflow: auto; }
   .report a { color: #1d4ed8; }
   .report-map img, .report-map .pin, .report-map, .cmp .subj, .report-note, .cmp thead th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+#subject-suggest .sg-status.warn { color: #fbbf24; font-weight: 600; }
+#subject-suggest li.sg-warn small { color: #fbbf24; }
+body.theme-light #subject-suggest .sg-status.warn, body.theme-light #subject-suggest li.sg-warn small { color: #92400e; }

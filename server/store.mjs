@@ -15,8 +15,23 @@ import crypto from 'node:crypto';
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 export const COLLECTIONS = ['reports', 'sends', 'ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'reportevents', 'buybox', 'opplinks', 'attachments', 'activity', 'listtemplates'];
 
+/** Create the directory if needed and prove it is writable (write, read back, delete a probe file).
+ *  Throws with a plain explanation when it is not, so a misconfigured disk fails at startup, not on the first save. */
+export function checkWritable(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, `.write-probe-${process.pid}-${crypto.randomBytes(3).toString('hex')}`);
+    fs.writeFileSync(probe, 'ok', { mode: 0o600 });
+    const back = fs.readFileSync(probe, 'utf8');
+    fs.unlinkSync(probe);
+    if (back !== 'ok') throw new Error('read-back mismatch');
+  } catch (e) {
+    throw Object.assign(new Error(`Storage directory ${dir} is not writable (${e.code ?? e.message}). Check RG_MAPS_DATA_DIR and the disk mount.`), { code: 'STORE_NOT_WRITABLE' });
+  }
+}
+
 export function createStore(dir, { durable = false } = {}) {
-  fs.mkdirSync(dir, { recursive: true });
+  checkWritable(dir);
   const cache = new Map();
   const fileFor = (col, id) => path.join(dir, col, `${encodeURIComponent(id)}.json`);
   function load(col) {

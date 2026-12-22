@@ -21,7 +21,9 @@ export interface StageCtx extends ListsCtx {
   action: (el: HTMLElement) => void;
   onLayout: () => void;
   live: () => boolean; offersLayerOn: () => boolean; toggleOffersLayer: () => void;
-  /** Saved lists drawn on the map (Customize map). */
+  /** The one Offers Log (rows, counts, filters, export, Show on Map), rendered by the app. */
+  offersLog: () => string; offerInput: (t: HTMLInputElement, final: boolean) => boolean; offersMade: () => number;
+  /** Saved lists drawn on the map (Layers → Saved Lists). */
   listOnMap: (id: string) => boolean; toggleListOnMap: (id: string) => void;
 }
 let C: StageCtx;
@@ -67,6 +69,8 @@ const CMP_KEY = 'rgmaps.compare';
 let compare: string[] = (() => { try { return JSON.parse(sessionStorage.getItem(CMP_KEY) ?? '[]'); } catch { return []; } })();
 const saveCmp = () => { try { sessionStorage.setItem(CMP_KEY, JSON.stringify(compare)); } catch { /* ignore */ } };
 export const isCompared = (id: string) => compare.includes(id);
+/** Quick Compare rows: comps being compared, then comps already in the report (both kept as they are). */
+const compareIds = () => [...new Set([...compare, ...C.picks().map((p) => p.id)])];
 export function toggleCompare(id: string) {
   if (compare.includes(id)) compare = compare.filter((x) => x !== id);
   else { if (compare.length >= 6) { C.toast('Quick Compare holds up to 6 comps. Remove one first.', true); return; } compare = [...compare, id]; }
@@ -86,15 +90,16 @@ function initDock() {
     if (d === 'close') { closeDock(); return; }
     if (d === 'expand') { dock.classList.toggle('expanded'); renderDock(); C.onLayout(); (dock.querySelector('[data-dock="expand"]') as HTMLElement | null)?.focus(); return; }
     if (d === 'tab') { dockTab = b.dataset.tab as DockTab; dock.classList.remove('expanded'); renderDock(); C.onLayout(); return; }
-    if (d === 'list-map' && dockList) { C.toggleListOnMap(dockList); renderDock(); return; }
     if (d === 'offers-layer') { C.toggleOffersLayer(); renderDock(); return; }
+    if (d === 'compare') { if (!compare.includes(b.dataset.comp!)) { compare = [...compare, b.dataset.comp!]; saveCmp(); } renderDock(); C.rerender(); return; }
     if (d === 'uncompare') { compare = compare.filter((x) => x !== b.dataset.comp); saveCmp(); renderDock(); C.rerender(); return; }
     if (d === 'clear') { compare = []; saveCmp(); renderDock(); C.rerender(); return; }
     if (d === 'pick') { C.togglePick(b.dataset.comp!); renderDock(); return; }
     if (b.dataset.action) C.action(b);
   });
-  dock.addEventListener('change', (e) => { const t = e.target as HTMLInputElement; if (t.closest('.dock-body')) listChange(t); });
-  dock.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (t.dataset.entryField && t.tagName === 'TEXTAREA') listChange(t); });
+  dock.addEventListener('change', (e) => { const t = e.target as HTMLInputElement; if (!t.closest('.dock-body')) return; if (dockTab === 'offers') { C.offerInput(t, true); return; } listChange(t); });
+  // Filters give feedback while typing; the panel re-renders with the caret kept, so the next click is never lost.
+  dock.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (dockTab === 'offers') { C.offerInput(t, false); return; } if ((t.dataset.entryField && t.tagName === 'TEXTAREA') || t.matches('[data-list-q]')) listChange(t); });
   // Drag the top edge to resize; the height is remembered.
   dock.addEventListener('pointerdown', (e) => {
     const h = (e.target as HTMLElement).closest('.dock-grip'); if (!h) return;
@@ -118,34 +123,47 @@ export function closeDock() { if (dockTab === 'list') C.mapFocus(null); dock.hid
 export function refreshDock() { if (!dock.hidden) renderDock(); }
 export const dockTabOpen = () => (dock && !dock.hidden ? dockTab : null);
 export const dockHeight = () => (dock && !dock.hidden ? dock.getBoundingClientRect().height : 0);
+/** Re-render keeping keyboard focus (and the caret) on the same control: filters stay usable while typing. */
 function renderDock() {
+  const a = document.activeElement as HTMLInputElement | null;
+  const key = a && dock.contains(a) ? ['data-ofilter', 'data-list-q', 'data-list-step', 'data-list-assignee', 'data-dock', 'data-action'].find((n) => a.hasAttribute(n)) : null;
+  const sel = key ? `[${key}${a!.getAttribute(key) ? `="${CSS.escape(a!.getAttribute(key)!)}"` : ''}]` : null;
+  const caret = a && 'selectionStart' in a && typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd ?? a.selectionStart] : null;
+  const scroll = dock.querySelector('.dock-body')?.scrollTop ?? 0;
+  drawDock();
+  const body = dock.querySelector('.dock-body'); if (body) body.scrollTop = scroll;
+  if (sel) { const n = dock.querySelector<HTMLInputElement>(sel); if (n) { n.focus({ preventScroll: true }); if (caret && typeof n.setSelectionRange === 'function' && /^(search|text)$/.test(n.type)) { try { n.setSelectionRange(caret[0], caret[1]); } catch { /* not a text box */ } } } }
+}
+function drawDock() {
   const exp = dock.classList.contains('expanded');
-  if (dockTab === 'list' && !C.store.lists.some((l) => l.id === dockList)) dockTab = compare.length ? 'compare' : 'offers';
+  const nCmp = compareIds().length;
+  if (dockTab === 'list' && !C.store.lists.some((l) => l.id === dockList)) dockTab = nCmp ? 'compare' : 'offers';
   const cmp = dockTab === 'compare'; const lst = dockTab === 'list' ? C.store.lists.find((l) => l.id === dockList)! : null;
-  const tabs = ([['compare', `Quick Compare (${compare.length})`, compare.length > 0], ['offers', 'Offers log', true], ['list', lst ? '' : C.store.lists.find((l) => l.id === dockList)?.name ?? '', !!dockList && C.store.lists.some((l) => l.id === dockList)]] as [DockTab, string, boolean][])
+  const tabs = ([['compare', `Quick Compare (${nCmp})`, nCmp > 0], ['offers', 'Offers Log', true], ['list', lst ? '' : C.store.lists.find((l) => l.id === dockList)?.name ?? '', !!dockList && C.store.lists.some((l) => l.id === dockList)]] as [DockTab, string, boolean][])
     .filter(([t, , ok]) => ok && t !== dockTab).map(([t, label]) => `<button type="button" class="btn ghost" data-dock="tab" data-tab="${t}">${t === 'list' ? `${ICON.list}<span>${esc(label)}</span>` : label}</button>`).join('');
   if (lst) {
-    const n = C.store.listentries.filter((e) => e.listId === lst.id && !e.removed).length; const onMap = C.listOnMap(lst.id);
+    const n = C.store.listentries.filter((e) => e.listId === lst.id && !e.removed).length;
     dock.setAttribute('aria-label', `Saved list ${lst.name}`);
     dock.innerHTML = `<div class="dock-grip" role="separator" aria-orientation="horizontal" aria-label="Resize (drag, or arrow keys)" tabindex="0"><span></span></div>
     <div class="dock-head"><h2 class="dock-title">${ICON.list}<span>${esc(lst.name)}</span> <span class="muted small">${n} propert${n === 1 ? 'y' : 'ies'} · ${lst.kind === 'team' ? 'team list' : 'personal list'}</span></h2>
-      <span class="spacer"></span><button type="button" class="btn ghost" data-dock="list-map" aria-pressed="${onMap}">${ICON.pin}<span>${onMap ? 'Hide list on map' : 'Show list on map'}</span></button>${tabs}<button type="button" class="btn ghost" data-dock="expand" aria-pressed="${exp}">${exp ? 'Restore' : 'Expand'}</button><button type="button" class="x" data-dock="close" aria-label="Close the list">×</button></div>
+      <span class="spacer"></span>${tabs}<button type="button" class="btn ghost" data-dock="expand" aria-pressed="${exp}">${exp ? 'Restore' : 'Expand'}</button><button type="button" class="x" data-dock="close" aria-label="Close the list">×</button></div>
     <div class="dock-body dock-list">${listDetailHtml(lst.id, { dock: true })}</div>`;
     return;
   }
-  const title = cmp ? `Quick Compare <span class="muted small">${compare.length} comp${compare.length === 1 ? '' : 's'} · comparing does not add to the report</span>` : `Offers log <span class="muted small">${C.store.offers.length} offer${C.store.offers.length === 1 ? '' : 's'}</span>`;
+  const nPick = C.picks().length;
+  const title = cmp ? `Quick Compare <span class="muted small">${nCmp} comp${nCmp === 1 ? '' : 's'} · ${nPick} in the report · comparing alone does not add to the report</span>` : `Offers Log <span class="muted small">${C.offersMade()} Offers Made · ${C.store.offers.length} logged</span>`;
   const other = tabs;
-  dock.setAttribute('aria-label', cmp ? 'Quick Compare' : 'Offers log');
+  dock.setAttribute('aria-label', cmp ? 'Quick Compare' : 'Offers Log');
   dock.innerHTML = `<div class="dock-grip" role="separator" aria-orientation="horizontal" aria-label="Resize (drag, or arrow keys)" tabindex="0"><span></span></div>
     <div class="dock-head"><h2 class="dock-title">${title}</h2>
-      <span class="spacer"></span>${cmp && compare.length ? '<button type="button" class="btn ghost" data-dock="clear">Clear</button>' : ''}${!cmp && C.live() ? `<button type="button" class="btn ghost" data-dock="offers-layer" aria-pressed="${C.offersLayerOn()}">${C.offersLayerOn() ? 'Hide offers on map' : 'Show offers on map'}</button>` : ''}${other}<button type="button" class="btn ghost" data-dock="expand" aria-pressed="${exp}">${exp ? 'Restore' : 'Expand'}</button><button type="button" class="x" data-dock="close" aria-label="Close ${cmp ? 'Quick Compare' : 'Offers log'}">×</button></div>
-    <div class="dock-body">${cmp ? compareTable() : offersTable()}</div>`;
+      <span class="spacer"></span>${cmp && compare.length ? '<button type="button" class="btn quiet sm" data-dock="clear" title="Stop comparing every comp (report picks stay)">Clear compare</button>' : ''}${other}<button type="button" class="btn ghost" data-dock="expand" aria-pressed="${exp}">${exp ? 'Restore' : 'Expand'}</button><button type="button" class="x" data-dock="close" aria-label="Close ${cmp ? 'Quick Compare' : 'Offers log'}">×</button></div>
+    <div class="dock-body${cmp ? '' : ' dock-log'}">${cmp ? compareTable() : C.offersLog()}</div>`;
 }
 /** Quick Compare: one row per property. The subject is pinned under the column headers; comps scroll beneath it. */
 function compareTable() {
   const s = C.subject();
-  const comps = compare.map((id) => C.compById(id)).filter((c): c is Comp => !!c);
-  if (!comps.length) return '<p class="empty">Use <strong>Compare</strong> on a comp to line it up against the property. Comparing does not add it to the report.</p>';
+  const comps = compareIds().map((id) => C.compById(id)).filter((c): c is Comp => !!c);
+  if (!comps.length) return '<p class="empty">Use <strong>Compare</strong> on a comp to line it up against the property, or add comps to the report: both show here. Comparing alone does not add a comp to the report.</p>';
   const d = (s?.details ?? {}) as Record<string, string | number | null>;
   const miss = (what = 'Unknown') => `<span class="miss">${what}</span>`;
   const n = (v: unknown) => (v == null || v === '' ? miss() : esc(String(v)));
@@ -160,16 +178,8 @@ function compareTable() {
   const row = (c: Comp) => `<tr><th scope="row"><button type="button" class="linkish" data-action="comp" data-comp="${esc(c.id)}">${esc(c.address)}</button><span class="basis">${esc(c.sourceLabel ?? COMP_SOURCE_LABEL[compSource(c)])}</span></th>
     <td>${priceCell(c)}</td><td>${n(c.beds)}</td><td>${n(c.baths)}</td><td>${n(c.sqft?.toLocaleString())}</td><td>${c.tier ? TIER_LABEL[c.tier] : miss()}</td><td>${cond(c)}</td>
     <td>${s && c.lon != null ? `${miles([s.lon, s.lat], [c.lon, c.lat!]).toFixed(2)} mi` : miss('Not mapped')}</td><td>${dateCell(c)}</td>
-    <td class="acts"><div><button type="button" class="pick" data-dock="pick" data-comp="${esc(c.id)}" aria-pressed="${C.isPicked(c.id)}">${C.isPicked(c.id) ? 'In report · remove' : 'Add to report'}</button><button type="button" class="linkish small" data-dock="uncompare" data-comp="${esc(c.id)}">Stop comparing</button></div></td></tr>`;
+    <td class="acts"><div><button type="button" class="btn sm pick ${C.isPicked(c.id) ? 'selected' : 'secondary'}" data-dock="pick" data-comp="${esc(c.id)}" aria-pressed="${C.isPicked(c.id)}">${C.isPicked(c.id) ? 'In report · remove' : 'Add to report'}</button>${compare.includes(c.id) ? `<button type="button" class="btn quiet sm" data-dock="uncompare" data-comp="${esc(c.id)}">Stop comparing</button>` : `<button type="button" class="btn quiet sm" data-dock="compare" data-comp="${esc(c.id)}" title="Keep it here even if it leaves the report">Keep comparing</button>`}</div></td></tr>`;
   return `<table class="cmp-v"><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr>${subj}</thead><tbody>${comps.map(row).join('')}</tbody></table>`;
-}
-function offersTable() {
-  const rows = C.store.offers.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 200);
-  if (C.store.unavailable?.offers || C.store.offline) return `<p class="notice err" role="alert">The offers log could not be loaded: ${esc(C.store.unavailable?.offers ?? C.store.offline ?? '')}</p>`;
-  if (!rows.length) return '<p class="empty">No offers logged yet. Offers you log on a property appear here.</p>';
-  return `<table class="cmp-v offers"><thead><tr><th scope="col">Address</th><th scope="col">Status</th><th scope="col">Amount</th><th scope="col">First amount</th><th scope="col">Updated</th><th scope="col">By</th><th scope="col">Sheet sync</th></tr></thead><tbody>
-    ${rows.map((o) => `<tr><th scope="row"><button type="button" class="linkish" data-action="offer-open" data-offer="${esc(o.id)}">${esc(o.address ?? o.id)}</button></th><td>${esc(OFFER_STATUS_LABEL[o.status] ?? o.status)}</td><td>${o.amount != null ? k(o.amount) : '<span class="miss">—</span>'}</td><td>${o.originalAmount != null ? k(o.originalAmount) : '<span class="miss">—</span>'}</td><td>${esc(o.updatedAt.slice(0, 10))}</td><td>${esc(o.createdBy)}</td>
-      <td>${o.sync ? `<span class="sync ${esc(o.sync.status)}">${esc(o.sync.status)}</span>${o.sync.status === 'failed' || o.sync.status === 'error' ? ` <button type="button" class="linkish" data-action="offer-sync" data-offer="${esc(o.id)}">Retry</button>` : ''}` : '<span class="miss">—</span>'}</td></tr>`).join('')}</tbody></table>`;
 }
 
 // ---------------------------------------------------------------- resizable side panel
@@ -200,14 +210,15 @@ function initMobile() {
   for (const id of ['style-toggle', 'data-mode', 'account']) { const el = document.getElementById(id); if (el) box.append(el); }
   const lists = document.createElement('button'); lists.type = 'button'; lists.className = 'menu-item'; lists.dataset.globalAction = 'lists-open'; lists.textContent = 'Saved Lists';
   const olog = document.createElement('button'); olog.type = 'button'; olog.className = 'menu-item'; olog.dataset.globalAction = 'offers-log'; olog.textContent = 'Offers Log';
-  box.prepend(lists, olog);
+  const layers = document.createElement('button'); layers.type = 'button'; layers.className = 'menu-item'; layers.dataset.globalAction = 'layers'; layers.textContent = 'Layers';
+  box.prepend(lists, olog, layers);
   bar.append(menu, box);
   menu.addEventListener('click', () => { const open = !document.body.classList.contains('menu-open'); document.body.classList.toggle('menu-open', open); menu.setAttribute('aria-expanded', String(open)); });
   document.addEventListener('click', (e) => { if (document.body.classList.contains('menu-open') && !(e.target as HTMLElement).closest('#topbar-menu, #menu-btn')) { document.body.classList.remove('menu-open'); menu.setAttribute('aria-expanded', 'false'); } });
   const lb = document.createElement('button'); lb.type = 'button'; lb.id = 'legend-btn'; lb.className = 'legend-btn'; lb.setAttribute('aria-expanded', 'false'); lb.setAttribute('aria-controls', 'legend'); lb.textContent = 'Legend';
   document.querySelector('main')!.append(lb);
   lb.addEventListener('click', () => { const open = !document.body.classList.contains('legend-open'); document.body.classList.toggle('legend-open', open); lb.setAttribute('aria-expanded', String(open)); });
-  box.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-global-action]'); if (b) { document.body.classList.remove('menu-open'); if (b.dataset.globalAction === 'offers-log') document.getElementById('offers-log-btn')?.click(); else C.openSide('lists'); } });
+  box.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-global-action]'); if (b) { document.body.classList.remove('menu-open'); if (b.dataset.globalAction === 'offers-log') document.getElementById('offers-log-btn')?.click(); else if (b.dataset.globalAction === 'layers') document.getElementById('layers-btn')?.click(); else C.openSide('lists'); } });
 }
 
 // ---------------------------------------------------------------- deals: closing status, conflicts, photos

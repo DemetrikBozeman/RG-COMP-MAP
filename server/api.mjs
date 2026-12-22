@@ -3,7 +3,7 @@
 // Writes must be JSON with the X-RG-Request header (blocks cross-site form posts).
 import crypto from 'node:crypto';
 import { emailStatus, sendEmail, emailDeliveryStatus, crmStatus, searchContacts, sheetStatus, syncSheetRow, estimatorStatus, runEstimator, crmSyncProperty, buyersStatus, loadBuyers } from './integrations.mjs';
-import { renderBuyerReport, buyerText, buyerDocument, assertBuyerSafe, BUYER_TITLE } from './buyer-report.mjs';
+import { renderBuyerReport, buyerText, buyerDocument, assertBuyerSafe, missingSoldPrice, BUYER_TITLE } from './buyer-report.mjs';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' };
 const now = () => new Date().toISOString();
@@ -12,7 +12,37 @@ const str = (v, max = 2000) => (v == null ? null : String(v).slice(0, max));
 const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 
 export const OFFER_STATUSES = ['draft', 'recorded', 'sent', 'countered', 'accepted', 'declined', 'withdrawn', 'closed'];
+// A status that proves the seller received the offer. Declined or withdrawn alone does not: an offer recorded and then
+// withdrawn was never communicated. sentAt, once stamped, is never cleared, so Offers Made counts each sent offer once.
+const COMMUNICATED = ['sent', 'countered', 'accepted', 'closed'];
+const CHANNELS = ['email', 'verbal', 'text', 'mail', 'in-person'];
 const TIERS = ['light', 'medium', 'heavy'];
+const REPAIR_TIERS = ['updating', 'light', 'medium', 'heavy', 'unknown'];
+const REPAIR_UNITS = ['sqft', 'room', 'each', 'roofsq', 'allowance'];
+/** Sanitize a repair assessment from the estimate form. Prices are kept as saved (a reopened assessment shows the original
+ * pricing); null price means "Price needed". Shape-checked and size-capped; nothing here is trusted for money decisions. */
+function cleanRepairs(r, final) {
+  if (!r || typeof r !== 'object') return null;
+  const fin = (x, max = 1e7) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x < max ? x : null);
+  const rng = (x) => (Array.isArray(x) && x.length === 2 && fin(x[0]) != null && fin(x[1]) != null ? [x[0], x[1]] : null);
+  const spanOf = (x) => (x && typeof x === 'object' && fin(x.low) != null && fin(x.high) != null ? { low: Math.round(x.low), high: Math.round(x.high) } : null);
+  const items = Array.isArray(r.items) ? r.items.slice(0, 40).map((it) => ({
+    id: str(it?.id, 40), scope: str(it?.scope, 40), ...(['whole', 'partial'].includes(it?.area) ? { area: it.area } : {}),
+    qty: fin(it?.qty, 1e6), status: it?.status === 'inspect' ? 'inspect' : 'known', price: rng(it?.price),
+    ...(REPAIR_UNITS.includes(it?.unit) ? { unit: it.unit } : {}), ...(it?.ref ? { ref: str(it.ref, 80) } : {}),
+  })).filter((x) => x.id && x.scope) : [];
+  const rule = r.rule && typeof r.rule === 'object' && rng(r.rule.perSqft) && rng(r.rule.min) ? { perSqft: rng(r.rule.perSqft), min: rng(r.rule.min), scale: !!r.rule.scale, covers: Array.isArray(r.rule.covers) ? r.rule.covers.slice(0, 40).map((x) => str(x, 60)).filter(Boolean) : [] } : null;
+  const tierOk = (t) => REPAIR_TIERS.includes(t);
+  return {
+    book: str(r.book, 60) || 'unknown', bookStatus: r.bookStatus === 'approved' ? 'approved' : 'test',
+    tier: tierOk(r.tier) ? r.tier : 'unknown', suggested: tierOk(r.suggested) ? r.suggested : null,
+    kept: r.kept && tierOk(r.kept.tier) && tierOk(r.kept.suggested) ? { tier: r.kept.tier, suggested: r.kept.suggested } : null,
+    sqft: fin(r.sqft, 30001), sqftEstimated: !!r.sqftEstimated, baths: fin(r.baths, 41), items,
+    notes: str(r.notes, 2000) ?? '', overall: str(r.overall, 40) || 'Not assessed',
+    range: spanOf(r.range), itemized: spanOf(r.itemized) ?? { low: 0, high: 0 }, basis: ['allowance', 'itemized', 'allowance+items'].includes(r.basis) ? r.basis : null,
+    rule, opportunityId: str(r.opportunityId, 80) || null, savedAt: final ? now() : str(r.savedAt, 40) || null,
+  };
+}
 /** Facts a verification vouches for; changing one sends the closing back for re-verification. */
 const VERIFY_FIELDS = ['status', 'contractPrice', 'dispoPrice', 'assignmentFee', 'closeDate', 'address', 'lon', 'lat'];
 const OVERRIDE_FIELDS = ['beds', 'baths', 'sqft', 'propertyType', 'yearBuilt', 'condition', 'conditionNotes', 'rehab', 'zip', 'notes'];
@@ -196,18 +226,21 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
   function upsertOffer(input, by, source) {
     const id = str(input.offerId ?? input.id, 120) || store.newId('OFR');
     if (!store.validId(id)) throw err(400, 'offerId may use letters, digits, . _ : -');
-    const status = String(input.status ?? 'recorded').toLowerCase();
+    const prev = store.get('offers', id);
+    // An update that names no status keeps the current one (adding a link or a channel never resets it to recorded).
+    const status = String(input.status ?? prev?.status ?? 'recorded').toLowerCase();
     if (!OFFER_STATUSES.includes(status)) throw err(400, `status must be one of ${OFFER_STATUSES.join(', ')}`);
     const amount = num(input.amount);
-    const prev = store.get('offers', id);
+    const channel = input.channel == null || input.channel === '' ? null : CHANNELS.includes(String(input.channel)) ? String(input.channel) : (() => { throw err(400, `channel must be one of ${CHANNELS.join(', ')}`); })();
     if (prev) {
       // Links (deal, property, lead) can be added without a status change; the original amount is never overwritten.
       const links = Object.fromEntries(['dealId', 'propertyId', 'leadRef', 'reportId'].map((f) => [f, str(input[f], 120)]).filter(([f, v]) => v != null && v !== prev[f]));
+      if (channel && channel !== prev.channel) links.channel = channel;
       const statusChange = prev.status !== status || (amount != null && prev.amount !== amount);
       // Idempotent: a repeat of the current status, amount and links changes nothing.
       if (!statusChange && !Object.keys(links).length) return { rec: prev, changed: false };
       let rec = { ...prev, ...links, updatedAt: now() };
-      if (statusChange) rec = withHistory({ ...rec, status, amount: amount ?? prev.amount, sentAt: prev.sentAt ?? (status === 'sent' ? now() : null) }, by, 'status', { from: prev.status, to: status, amount: amount ?? prev.amount, previousAmount: prev.amount }, str(input.note, 500));
+      if (statusChange) rec = withHistory({ ...rec, status, amount: amount ?? prev.amount, sentAt: prev.sentAt ?? (COMMUNICATED.includes(status) ? now() : null) }, by, 'status', { from: prev.status, to: status, amount: amount ?? prev.amount, previousAmount: prev.amount }, str(input.note, 500));
       if (Object.keys(links).length) rec = withHistory(rec, by, 'link', links, statusChange ? null : str(input.note, 500));
       return { rec: store.put('offers', rec, by, statusChange ? 'status' : 'link'), changed: true };
     }
@@ -216,8 +249,8 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
       id, source, status, amount, originalAmount: amount, address: str(input.address, 200), city: str(input.city, 80), zip: str(input.zip, 10),
       lon, lat, zone: str(input.zone, 80), propertyType: str(input.propertyType, 40), beds: num(input.beds), baths: num(input.baths), sqft: num(input.sqft), tier: TIERS.includes(input.tier) ? input.tier : null,
       dealId: str(input.dealId, 80), propertyId: str(input.propertyId, 80), reportId: str(input.reportId, 80), estimateId: str(input.estimateId, 80), leadRef: str(input.leadRef, 120),
-      emailStatus: str(input.emailStatus, 40), sendId: str(input.sendId, 80),
-      sentAt: str(input.sentAt, 40) ?? (status === 'recorded' || status === 'draft' ? null : now()), createdAt: now(), updatedAt: now(), createdBy: by,
+      emailStatus: str(input.emailStatus, 40), sendId: str(input.sendId, 80), channel: channel ?? (input.sendId ? 'email' : null),
+      sentAt: str(input.sentAt, 40) ?? (COMMUNICATED.includes(status) ? now() : null), createdAt: now(), updatedAt: now(), createdBy: by,
     }, by, 'create', { status, amount }, str(input.note, 500));
     return { rec: store.insert('offers', rec, by), changed: true };
   }
@@ -349,7 +382,8 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         }
         if (req.method === 'POST' && id === 'buyer-preview') {
           const b = await readJson(req, 8 * 1024 * 1024);
-          return send(res, 200, { html: (await buyerOf(b.snapshot, b.mapImage)).html }), true;
+          // review: confirmed RG closings whose final dispo price is missing; the buyer copy says "Sold price unavailable".
+          return send(res, 200, { html: (await buyerOf(b.snapshot, b.mapImage)).html, review: missingSoldPrice(b.snapshot) }), true;
         }
         if (req.method === 'POST' && id && action === 'events') {
           const r = store.get('reports', id); if (!r) throw err(404, 'Report not found');
@@ -497,10 +531,12 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         if (facts.yearBuilt != null && (facts.yearBuilt < 1800 || facts.yearBuilt > 2100)) throw err(400, 'Year built must be between 1800 and 2100');
         const OVERALL = ['Excellent', 'Good', 'Fair', 'Poor', 'Not assessed'];
         const c = b.condition ?? {};
-        const condition = { overall: OVERALL.includes(c.overall) ? c.overall : 'Not assessed', rehab: [...TIERS, 'unknown'].includes(c.rehab) ? c.rehab : 'unknown', repairs: Array.isArray(c.repairs) ? c.repairs.slice(0, 20).map((x) => str(x, 80)).filter(Boolean) : [], notes: str(c.notes, 2000) ?? '' };
+        const condition = { overall: OVERALL.includes(c.overall) ? c.overall : 'Not assessed', rehab: [...TIERS, 'unknown'].includes(c.rehab) ? c.rehab : 'unknown', repairs: Array.isArray(c.repairs) ? c.repairs.slice(0, 20).map((x) => str(x, 80)).filter(Boolean) : [], notes: str(c.notes, 2000) ?? '', ...(REPAIR_TIERS.includes(c.level) ? { level: c.level } : {}) };
         const step = [1, 2, 3].includes(Number(b.step)) ? Number(b.step) : 1;
         const final = !!b.final;
-        const assessment = { facts, condition, step, status: final ? 'saved' : 'draft', updatedAt: now(), updatedBy: by, savedAt: final ? now() : p0.assessment?.savedAt ?? null };
+        // Repair estimate (Condition & Repairs): tier, items with their saved prices, notes, working range, price-book version.
+        const repairs = cleanRepairs(b.repairs, final);
+        const assessment = { facts, condition, step, status: final ? 'saved' : 'draft', updatedAt: now(), updatedBy: by, savedAt: final ? now() : p0.assessment?.savedAt ?? null, ...(repairs ? { repairs } : p0.assessment?.repairs ? { repairs: p0.assessment.repairs } : {}) };
         if (!final) return send(res, 200, store.put('properties', { ...p0, assessment }, by, 'assessment-draft')), true;
         const details = { ...(p0.details ?? {}), ...facts, condition: condition.notes || p0.details?.condition || null };
         const diff = Object.fromEntries(Object.keys(details).filter((k2) => JSON.stringify(p0.details?.[k2] ?? null) !== JSON.stringify(details[k2] ?? null)).map((k2) => [k2, { from: p0.details?.[k2] ?? null, to: details[k2] ?? null }]));
@@ -514,7 +550,7 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         const p0 = store.get('properties', id); if (!p0) throw err(404, 'Property not found');
         if (p0.assessment?.status !== 'saved') throw err(409, 'Save the property and condition assessment before generating an estimate.');
         const b = await readJson(req, 32 * 1024);
-        const inputs = { address: p0.address, zip: p0.zip, facts: p0.assessment.facts, condition: p0.assessment.condition, zone: b.zone && typeof b.zone === 'object' ? JSON.parse(JSON.stringify(b.zone).slice(0, 4000)) : null, comps: (p0.work?.picks ?? []).map((x) => x.id) };
+        const inputs = { address: p0.address, zip: p0.zip, facts: p0.assessment.facts, condition: p0.assessment.condition, repairs: p0.assessment.repairs ? { tier: p0.assessment.repairs.tier, range: p0.assessment.repairs.range, basis: p0.assessment.repairs.basis, book: p0.assessment.repairs.book, bookStatus: p0.assessment.repairs.bookStatus } : null, zone: b.zone && typeof b.zone === 'object' ? JSON.parse(JSON.stringify(b.zone).slice(0, 4000)) : null, comps: (p0.work?.picks ?? []).map((x) => x.id) };
         const result = await runEstimator(inputs);
         const rec = { id: store.newId('EST'), source: 'maps-estimator', kind: 'generated', status: 'generated', propertyId: p0.id, createdAt: now(), createdBy: by, subject: { address: p0.address, zip: p0.zip }, inputs, missing: Object.entries(inputs.facts).filter(([, v]) => v == null).map(([k2]) => k2), rules: null, result: { low: result.low, high: result.high, basis: result.basis }, confidence: result.version ? { score: null, version: result.version } : null, reviewReasons: [], funnel: null, page: null, leadRef: null };
         store.insert('estimates', rec, by);

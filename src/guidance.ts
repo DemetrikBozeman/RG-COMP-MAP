@@ -89,6 +89,9 @@ export function gapCheck(rows: { comp: Comp; distanceMi: number | null }[], subj
   if (undated) gaps.push({ id: 'undated', text: `${undated} selected comp${undated === 1 ? ' has' : 's have'} no recorded date.`, fix: 'RG closings without a close date cannot show how recent the evidence is.' });
   const nosize = rows.filter((r) => r.comp.sqft == null).length;
   if (nosize) gaps.push({ id: 'sqft', text: `${nosize} selected comp${nosize === 1 ? ' is' : 's are'} missing square footage.`, fix: 'Price per square foot cannot be compared for those comps.' });
+  // A confirmed RG closing shows its final dispo price as Sold price in the Buyer Comp Report; without one the buyer copy says so.
+  const noDispo = rows.filter((r) => r.comp.dealId && r.comp.closeVerified && !((r.comp.dispoPrice ?? 0) > 0)).map((r) => r.comp.address);
+  if (noDispo.length) gaps.push({ id: 'dispo', text: `${noDispo.length === 1 ? 'A confirmed RG closing has' : `${noDispo.length} confirmed RG closings have`} no final dispo price (${noDispo.join('; ')}), so the Buyer Comp Report will say “Sold price unavailable”.`, fix: 'Ask dispositions to record the final dispo price on the deal (Deal Map → Edit deal information). The purchase price is never shown instead.' });
   const d = subject?.details ?? {};
   const missing = ['propertyType', 'beds', 'baths', 'sqft', 'condition'].filter((f) => d[f] == null || d[f] === '');
   if (missing.length) gaps.push({ id: 'subject', text: `Subject details missing: ${missing.join(', ').replace('propertyType', 'property type')}.`, fix: 'Fill in the subject details so comparability can be judged.' });

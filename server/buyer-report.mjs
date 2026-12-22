@@ -13,8 +13,14 @@
 // gate codes, phone numbers and emails, staff notes, review flags, offer bands or formulas, and RG
 // contract/dispo/assignment figures or margins.
 
-export const BUYER_DISCLAIMER = 'This report is provided for general market context. Third-party listing information, property details, and asking prices may be incomplete, inaccurate, or out of date. A listing marked sold or closed may not have a confirmed final sale price. Past RG purchase prices reflect individual transactions and do not establish what RG would offer for another property. Please do your own research and independently verify any information you plan to rely on. RG Investment Group does not guarantee the accuracy or completeness of third-party information and is not responsible for decisions made in reliance on this report. This report is not an appraisal or an offer to purchase.';
+export const BUYER_DISCLAIMER = 'This report is provided for general market context. Third-party listing information, property details, and asking prices may be incomplete, inaccurate, or out of date. A listing marked sold or closed may not have a confirmed final sale price. Past RG sale prices reflect individual transactions and do not establish what any other property is worth. Please do your own research and independently verify any information you plan to rely on. RG Investment Group does not guarantee the accuracy or completeness of third-party information and is not responsible for decisions made in reliance on this report. This report is not an appraisal or an offer to purchase.';
 export const BUYER_TITLE = 'Buyer Comp Report';
+export const SOLD = 'Sold price';
+export const SOLD_UNAVAILABLE = 'Sold price unavailable';
+/** Price cell text for a buyer row: the amount, or what is missing. */
+const priceCell = (r) => (r.price != null ? usd(r.price) : r.basis === SOLD_UNAVAILABLE ? SOLD_UNAVAILABLE : 'Not listed');
+/** Confirmed RG closings in a snapshot whose buyer copy would say "Sold price unavailable" (for staff review). */
+export const missingSoldPrice = (snapshot) => buyerRows(snapshot).filter((r) => r.review === 'dispoPrice').map((r) => ({ n: r.n, address: r.address }));
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const usd = (v) => (Number.isFinite(v) ? `$${Math.round(v).toLocaleString('en-US')}` : '—');
@@ -60,7 +66,9 @@ export function buyerRow(row, { photosFor } = {}) {
   const srcNames = [c.sourceLabel, c.source, c.sourceName].filter((x) => typeof x === 'string' && !/^rg\b/i.test(x));
   const clean = (v, max) => scrubSources(text(v, 2000), srcNames)?.slice(0, max).trim() || null; // names removed before trimming, so no partial name survives
   let price, basis;
-  if (isRg) { price = n(c.soldPrice); basis = 'RG purchase price · confirmed closing'; }
+  // RG closing: the final confirmed dispo price (what the end buyer paid RG), labelled Sold price. Never the purchase
+  // (contract) price, assignment fee or an asking price: when the dispo price is missing the slot says so instead.
+  if (isRg) { const dp = n(c.dispoPrice); price = dp != null && dp > 0 ? dp : null; basis = price != null ? SOLD : SOLD_UNAVAILABLE; }
   else if (c.closingVerified && n(c.prices?.verifiedClosing) != null) { price = n(c.prices.verifiedClosing); basis = 'Confirmed sale price'; }
   else if (c.soldBySource || /sold|closed/i.test(String(c.statusSite ?? c.status ?? ''))) { price = n(c.price); basis = 'Sold listing · sale price not confirmed'; }
   else { price = n(c.price); basis = 'Asking price'; }
@@ -72,6 +80,7 @@ export function buyerRow(row, { photosFor } = {}) {
     propertyType: clean(c.propertyType, 30), beds: n(c.beds), baths: n(c.baths), sqft: n(c.sqft), yearBuilt: n(c.yearBuilt),
     rehab: TIER[c.tier] ?? 'Unknown', price, basis, date: fmtDate(date.d), dateBasis: date.basis, photos,
     condition: conditionText(c.conditionNotes, srcNames),
+    review: isRg && price == null ? 'dispoPrice' : null,
   };
 }
 
@@ -92,7 +101,7 @@ export function renderBuyerReport(snapshot, opts = {}) {
       <tr><th>Comp</th><td class="subj">${sd('propertyType')}</td>${shown.map((r) => `<td>${cell(r.kind)}${r.propertyType ? ` · ${esc(r.propertyType)}` : ''}</td>`).join('')}</tr>
       <tr><th>Location</th><td class="subj">—</td>${shown.map((r) => `<td>${[r.city, r.zip].filter(Boolean).map(esc).join(', ') || dash}</td>`).join('')}</tr>
       <tr><th>Distance</th><td class="subj">—</td>${shown.map((r) => `<td>${r.distanceMi == null ? dash : `${r.distanceMi.toFixed(2)} mi`}</td>`).join('')}</tr>
-      <tr><th>Price</th><td class="subj">—</td>${shown.map((r) => `<td>${r.price == null ? 'Not listed' : usd(r.price)}<br><small>${esc(r.basis)}</small></td>`).join('')}</tr>
+      <tr><th>Price</th><td class="subj">—</td>${shown.map((r) => `<td>${esc(priceCell(r))}${r.price != null ? `<br><small>${esc(r.basis)}</small>` : ''}</td>`).join('')}</tr>
       <tr><th>Date</th><td class="subj">—</td>${shown.map((r) => `<td>${r.date ? esc(r.date) : 'Not recorded'}<br><small>${esc(r.dateBasis)}</small></td>`).join('')}</tr>
       <tr><th>Beds / baths</th><td class="subj">${sd('beds')} / ${sd('baths')}</td>${shown.map((r) => `<td>${r.beds ?? dash} / ${r.baths ?? dash}</td>`).join('')}</tr>
       <tr><th>Sq ft</th><td class="subj">${sd('sqft')}</td>${shown.map((r) => `<td>${r.sqft ? r.sqft.toLocaleString('en-US') : dash}</td>`).join('')}</tr>
@@ -100,8 +109,8 @@ export function renderBuyerReport(snapshot, opts = {}) {
       <tr><th>Rehab level</th><td class="subj">${subj?.tier ? esc(TIER[subj.tier] ?? 'Unknown') : 'Unknown'}</td>${shown.map((r) => `<td>${esc(r.rehab)}</td>`).join('')}</tr>
     </tbody></table>` : '<p>No comparable properties are included in this report.</p>';
   // Condition notes and photos per comp; photos are embedded images, never links.
-  const detailed = shown.filter((r) => r.photos.length || r.condition);
-  const photos = detailed.length ? `<h2>${shown.some((r) => r.photos.length) ? 'Condition notes and photos' : 'Condition notes'}</h2>${detailed.map((r) => `<section class="seller-comp"><h3>${r.n}. ${esc(r.address ?? '')}</h3>${r.condition ? `<p><strong>Condition &amp; repair notes:</strong> ${esc(r.condition)}</p>` : ''}${r.photos.map((u, i) => `<img src="${u}" alt="Photo ${i + 1} of ${esc(r.address ?? 'the property')}" />`).join('')}</section>`).join('')}` : '';
+  // Comp details: every comp, with its price line (same figure and label as the table), condition notes and photos.
+  const photos = shown.length ? `<h2>Comp details</h2>${shown.map((r) => `<section class="seller-comp"><h3>${r.n}. ${esc(r.address ?? '')}</h3><p class="price-line"><strong>${esc(r.price != null ? r.basis : 'Price')}:</strong> ${esc(priceCell(r))}</p>${r.condition ? `<p><strong>Condition &amp; repair notes:</strong> ${esc(r.condition)}</p>` : ''}${r.photos.map((u, i) => `<img src="${u}" alt="Photo ${i + 1} of ${esc(r.address ?? 'the property')}" />`).join('')}</section>`).join('')}` : '';
   return `<article class="report external buyer" data-report-mode="buyer" data-report-count="${shown.length}">
   <header class="report-head"><div><div class="report-brand"><span class="logo">RG</span> RG Investment Group · ${BUYER_TITLE}</div>
     <h1>${subj ? esc(String(subj.label ?? '').slice(0, 160)) : 'Comparable properties'}</h1></div>
@@ -117,7 +126,7 @@ export function renderBuyerReport(snapshot, opts = {}) {
 export function buyerText(snapshot, opts = {}) {
   const rows = buyerRows(snapshot, opts);
   return [`${BUYER_TITLE}: ${snapshot?.subject?.label ?? 'the property'}`, '',
-    ...rows.map((r) => `${r.n}. ${r.address ?? ''}${r.city ? `, ${r.city}` : ''} · ${r.kind} · ${r.distanceMi == null ? '' : `${r.distanceMi.toFixed(2)} mi · `}${r.price == null ? 'price not listed' : `${usd(r.price)} (${r.basis})`} · ${r.beds ?? '—'} bd / ${r.baths ?? '—'} ba · ${r.sqft ?? '—'} sqft${r.condition ? `\n   Condition: ${r.condition}` : ''}`),
+    ...rows.map((r) => `${r.n}. ${r.address ?? ''}${r.city ? `, ${r.city}` : ''} · ${r.kind} · ${r.distanceMi == null ? '' : `${r.distanceMi.toFixed(2)} mi · `}${r.price == null ? priceCell(r) : `${usd(r.price)} (${r.basis})`} · ${r.beds ?? '—'} bd / ${r.baths ?? '—'} ba · ${r.sqft ?? '—'} sqft${r.condition ? `\n   Condition: ${r.condition}` : ''}`),
     '', BUYER_DISCLAIMER].join('\n');
 }
 

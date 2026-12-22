@@ -4,7 +4,7 @@
 // confirm. A failed lookup leaves the current subject and comp set unchanged. While staff type a
 // house number and street, suggested addresses (/api/geocode/suggest) are listed before "Look up".
 import { esc, STATUS, type Dataset } from './data';
-import { addressSuggest, geocodeLookup, recordMatches, type SubjectCandidate } from './subject';
+import { addressSuggest, geocodeLookup, recordMatches, addressParts, addressMismatch, isSpecificAddress, type AddressParts, type SubjectCandidate } from './subject';
 import type { NeighborhoodRecord, PropertyRecord } from './api';
 
 export type Hit =
@@ -18,23 +18,24 @@ export interface SearchHandlers { onHit: (h: Hit, query: string) => void; mode: 
 
 const norm = (s: string) => s.toLowerCase().replace(/[.,#]/g, ' ').replace(/\bstreet\b/g, 'st').replace(/\bavenue\b/g, 'ave').replace(/\bdrive\b/g, 'dr').replace(/\broad\b/g, 'rd').replace(/\bboulevard\b/g, 'blvd').replace(/\s+/g, ' ').trim();
 
-interface Item { hit?: Hit; lookup?: boolean; fill?: string; disabled?: boolean; kind: string; cls: string; title: string; sub: string }
+interface Suggested { label: string; zip: string | null; lon?: number | null; lat?: number | null }
+interface Item { hit?: Hit; lookup?: boolean; fill?: Suggested; disabled?: boolean; kind: string; cls: string; title: string; sub: string; warn?: boolean }
 
 export function createUnifiedSearch(input: HTMLInputElement, list: HTMLElement, data: () => Dataset, extras: () => { properties: PropertyRecord[]; neighborhoods: NeighborhoodRecord[] }, h: SearchHandlers) {
   let items: Item[] = []; let active = -1; let seq = 0; let head = '';
   let typeTimer: ReturnType<typeof setTimeout> | undefined; let typeCtl: AbortController | null = null;
   const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; input.removeAttribute('aria-activedescendant'); };
   const render = () => {
-    list.innerHTML = head + items.map((it, i) => `<li role="option" id="sg-${i}" data-i="${i}" aria-selected="${i === active}"${it.disabled ? ' aria-disabled="true"' : ''}${it.lookup ? ' class="sg-free"' : ''}><span class="sg-kind ${it.cls}">${esc(it.kind)}</span><span class="sg-text"><strong>${esc(it.title)}</strong><small>${esc(it.sub)}</small></span></li>`).join('');
+    list.innerHTML = head + items.map((it, i) => `<li role="option" id="sg-${i}" data-i="${i}" aria-selected="${i === active}"${it.disabled ? ' aria-disabled="true"' : ''}${it.lookup ? ' class="sg-free"' : it.warn ? ' class="sg-warn"' : ''}><span class="sg-kind ${it.cls}">${esc(it.kind)}</span><span class="sg-text"><strong>${esc(it.title)}</strong><small>${esc(it.sub)}</small></span></li>`).join('');
     list.hidden = !list.innerHTML; input.setAttribute('aria-expanded', String(!list.hidden));
     if (active >= 0) input.setAttribute('aria-activedescendant', `sg-${active}`); else input.removeAttribute('aria-activedescendant');
   };
-  const candItem = (c: SubjectCandidate): Item => ({
+  const candItem = (c: SubjectCandidate, diff: string[] = []): Item => ({ warn: diff.length > 0,
     // A record with no pin cannot be the subject pin, but its record card still opens.
     hit: c.lon == null && c.recordId ? { kind: 'record', id: c.recordId } : { kind: 'address', c }, disabled: c.lon == null && !c.recordId, kind: c.provider === 'record' ? 'On file' : c.provider === 'saved' ? 'Saved' : 'Address', cls: c.provider === 'record' || c.provider === 'saved' ? 'deal' : 'zone', title: c.label,
     sub: c.lon == null ? `${c.recordLabel} · not on map (location needs review) · opens the record; use “Look up address” to set a subject`
       : c.provider === 'record' ? `${c.recordLabel} · set as subject` : c.provider === 'saved' ? 'Saved property · set as subject'
-      : `${c.provider === 'census' ? 'US Census geocoder' : 'OpenStreetMap'}${c.precision === 'street' ? ' · street only, no house number' : ''}${c.inMetro === false ? ' · outside the Jackson metro' : ''}`,
+      : `${diff.length ? `Not what you chose: ${diff.join(', ')} · ` : ''}${c.provider === 'census' ? 'US Census geocoder' : c.provider === 'photon' ? 'OpenStreetMap' : 'Suggested street'}${c.precision === 'street' ? ' · street location, house number not verified' : ''}${c.inMetro === false ? ' · outside the Jackson metro' : ''}`,
   });
   function suggest(qRaw: string) {
     const d = data(); const q = norm(qRaw); const toks = q.split(' ').filter(Boolean);
@@ -68,7 +69,7 @@ export function createUnifiedSearch(input: HTMLInputElement, list: HTMLElement, 
       const listed = items.filter((it) => it.hit).map((it) => norm(it.title));
       const key = (label: string) => norm(label.split(',')[0]);
       const add: Item[] = found.filter((x) => !listed.some((t) => t.startsWith(key(x.label))))
-        .map((x) => ({ fill: x.label, kind: 'Address', cls: 'zone', title: x.label, sub: 'Suggested · checked with US Census when picked' }));
+        .map((x) => ({ fill: x, kind: 'Address', cls: 'zone', title: x.label, sub: 'Suggested · checked with US Census when picked' }));
       if (!add.length) return;
       const at = items.findIndex((it) => it.lookup);
       items = at < 0 ? [...items, ...add] : [...items.slice(0, at), ...add, ...items.slice(at)];
@@ -81,18 +82,33 @@ export function createUnifiedSearch(input: HTMLInputElement, list: HTMLElement, 
     if (q.length < 2) { items = []; clearTimeout(typeTimer); close(); return; }
     suggest(q); render(); typeAhead(q);
   });
-  async function lookup() {
+  /**
+   * Geocode the text in the box. `chosen` is the suggestion staff picked, if any: the result must match it part by
+   * part (number, street, suffix, city, ZIP). A typed specific address is checked the same way. One exact match is
+   * used directly; otherwise every candidate is listed, differences spelled out, for staff to confirm or choose.
+   */
+  async function lookup(chosen?: Suggested) {
     const q = input.value.trim(); if (q.length < 4) return;
+    const want: AddressParts | null = chosen ? addressParts(chosen.label) : isSpecificAddress(q) ? addressParts(q) : null;
     const my = ++seq;
-    items = []; head = `<li class="sg-status" role="status">Looking up “${esc(q)}”…</li>`; render();
+    items = []; active = -1; head = `<li class="sg-status" role="status">Looking up “${esc(q)}”…</li>`; render();
     try {
       const cands = await geocodeLookup(q);
       if (my !== seq) return;
-      if (!cands.length) { head = `<li class="sg-status" role="status">No address found for “${esc(q)}”. Check the spelling or add the city.</li>`; render(); return; }
+      // The street the suggestion came from, as a last resort when no geocoder result is the chosen address.
+      const street: SubjectCandidate[] = chosen?.lon != null && chosen.lat != null ? [{ kind: 'geocode', label: chosen.label, lon: chosen.lon, lat: chosen.lat, zip: chosen.zip, provider: 'photon', precision: 'street' }] : [];
+      if (!cands.length && !street.length) { head = `<li class="sg-status" role="status">No address found for “${esc(q)}”. Check the spelling or add the city.</li>`; render(); return; }
       const records = recordMatches(data(), q).filter((c) => c.lon != null);
-      if (!records.length && cands.length === 1 && cands[0].precision === 'address') { pickHit({ kind: 'address', c: cands[0] }); return; }
-      items = [...records.map(candItem), ...cands.map(candItem)];
-      head = `<li class="sg-status" role="status">${items.length} possible matches. Confirm the subject property:</li>`; render();
+      const diffOf = (c: SubjectCandidate) => (want ? addressMismatch(want, addressParts(c.label)) : []);
+      const exact = cands.filter((c) => c.precision === 'address' && !diffOf(c).length);
+      if (!records.length && exact.length === 1 && (want ? true : cands.length === 1)) { pickHit({ kind: 'address', c: exact[0] }); return; }
+      const ordered = [...exact, ...cands.filter((c) => !exact.includes(c))];
+      active = -1; // a new list: arrow keys start from its first row
+      items = [...records.map((c) => candItem(c)), ...ordered.map((c) => candItem(c, diffOf(c))), ...(exact.length ? [] : street.map((c) => candItem(c)))];
+      head = want && !exact.length && chosen
+        ? `<li class="sg-status warn" role="status">The geocoder did not return “${esc(chosen.label)}” exactly. Confirm one of these, or choose another address:</li>`
+        : `<li class="sg-status" role="status">${items.length} possible matches. Confirm the subject property:</li>`;
+      render();
     } catch {
       if (my !== seq) return;
       head = '<li class="sg-status error" role="alert">The address lookup is unavailable right now. Your current subject and comp set are unchanged. Try again shortly.</li>'; render();
@@ -101,7 +117,7 @@ export function createUnifiedSearch(input: HTMLInputElement, list: HTMLElement, 
   function pickHit(hit: Hit) { const q = input.value.trim(); close(); if (hit.kind === 'address') input.value = hit.c.label; input.blur(); h.onHit(hit, q); }
   function pick(i: number) {
     const it = items[i]; if (!it || it.disabled) return;
-    if (it.fill) { input.value = it.fill; void lookup(); return; }
+    if (it.fill) { input.value = it.fill.label; void lookup(it.fill); return; }
     if (it.lookup) { void lookup(); return; }
     if (it.hit) pickHit(it.hit);
   }

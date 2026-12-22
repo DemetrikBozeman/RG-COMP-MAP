@@ -73,7 +73,16 @@ const roles = (email) => {
   return { approver: APPROVERS.has(e), admin, dispoManager: DISPO.has(e), dealEditor: admin || DISPO.has(e), buyboxManager: BUYBOX.has(e) || admin };
 };
 const DATA_DIR = path.resolve(process.env.RG_MAPS_DATA_DIR ?? path.join(root, 'var'));
-const store = createStore(DATA_DIR, { durable: process.env.RG_MAPS_STORE_DURABLE === '1' });
+const DURABLE = process.env.RG_MAPS_STORE_DURABLE === '1';
+// A store declared durable must live outside the app directory: on hosts like Render the app directory is
+// rebuilt on every deploy, so only a mounted disk (e.g. /var/data) survives.
+if (DURABLE && !path.relative(root, DATA_DIR).startsWith('..') && process.env.NODE_ENV === 'production') {
+  console.error(`RG_MAPS_STORE_DURABLE=1 but RG_MAPS_DATA_DIR (${DATA_DIR}) is inside the app directory, which is replaced on deploy. Point it at the mounted disk.`);
+  process.exit(1);
+}
+let store;
+try { store = createStore(DATA_DIR, { durable: DURABLE }); }
+catch (e) { console.error(e.message); process.exit(1); }
 { const r = importOriginalZones(store); if (r.created || r.updated) console.log(`Original Offer Zones: ${r.created} created, ${r.updated} updated, ${r.unchanged} unchanged${r.keptStaffBoundary ? `, ${r.keptStaffBoundary} staff-edited boundaries kept` : ''}`); }
 const api = createApi({ store, isApprover, roles, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', funnelUrl: process.env.RG_MAPS_SELLER_FUNNEL_URL ?? '' });
 const work = createWorkApi({ store, roles, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', publicUrl: (process.env.RG_MAPS_PUBLIC_URL ?? '').replace(/\/$/, '') });

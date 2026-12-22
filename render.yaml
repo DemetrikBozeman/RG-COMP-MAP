@@ -4,7 +4,13 @@ services:
   - type: web
     name: rg-maps-staff
     runtime: node
-    plan: free               # preview: sleeps after 15 idle minutes, ~1 min to wake. "starter" ($7/mo) is always on.
+    # Persistent disks need a paid instance. OWNER APPROVAL: switching free -> starter and adding the 1 GB disk
+    # below are billed changes; apply them in the Render dashboard (or by syncing this Blueprint) only once approved.
+    plan: starter            # always on; the free plan has no disk and wipes saved work on every deploy and restart
+    disk:
+      name: rg-maps-data
+      mountPath: /var/data   # survives deploys and restarts; everything staff save lives here
+      sizeGB: 1
     region: ohio
     branch: claude/happy-bardeen-4y0fhj
     autoDeploy: false        # deploy on purpose (Manual Deploy), so pushes don't change the preview
@@ -19,6 +25,10 @@ services:
         generateValue: true  # Render creates and stores a random secret; never in the repo
       - key: RG_MAPS_USERS
         sync: false          # staff accounts: email:scrypt-hash pairs, entered in the dashboard
+      - key: RG_MAPS_DATA_DIR
+        value: /var/data     # the mounted disk above; the server refuses to start if it is not writable
+      - key: RG_MAPS_STORE_DURABLE
+        value: "1"          # only true because RG_MAPS_DATA_DIR is on the disk
       - key: RG_MAPS_SECURE_COOKIE
         value: "1"
       - key: RG_MAPS_TRUST_PROXY
@@ -26,6 +36,12 @@ services:
       # ---- Underwriting features (all optional; each one says in the app what it is missing).
       - key: RG_MAPS_APPROVERS
         sync: false          # comma-separated staff emails allowed to approve offer ranges and pin corrections
+      - key: RG_MAPS_ADMINS
+        sync: false          # comma-separated staff emails: admins (edit deals, confirm closings)
+      - key: RG_MAPS_DISPO_MANAGERS
+        sync: false          # comma-separated staff emails: dispositions managers
+      - key: RG_MAPS_BUYBOX_MANAGERS
+        sync: false          # comma-separated staff emails: may edit and publish Buy Box rules
       - key: RG_MAPS_HOOK_SECRET
         generateValue: true  # shared secret for Dispo closing / offer / estimate webhooks (X-RG-Hook-Secret)
       - key: RG_MAPS_EMAIL_PROVIDER
@@ -48,6 +64,5 @@ services:
         sync: false
       - key: RG_MAPS_SELLER_FUNNEL_URL
         sync: false          # where "Get My Offer" on the Seller Proof map links to
-    # Saved reports, reviews, offers and corrections are files under RG_MAPS_DATA_DIR. The free plan's
-    # disk is wiped on every deploy and restart, so history is NOT kept. To keep it, use a paid instance,
-    # add a disk mounted at /var/data, and set RG_MAPS_DATA_DIR=/var/data and RG_MAPS_STORE_DURABLE=1.
+    # Saved reports, lists, offers, estimates, photos and the audit log are files under RG_MAPS_DATA_DIR (the disk).
+    # Render snapshots disks daily; restore from Dashboard -> Disks if needed.
