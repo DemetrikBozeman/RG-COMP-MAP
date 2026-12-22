@@ -13,7 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
-export const COLLECTIONS = ['reports', 'sends', 'ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps'];
+export const COLLECTIONS = ['reports', 'sends', 'ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'reportevents', 'buybox', 'opplinks', 'attachments', 'activity', 'listtemplates'];
 
 export function createStore(dir, { durable = false } = {}) {
   fs.mkdirSync(dir, { recursive: true });
@@ -59,5 +59,15 @@ export function createStore(dir, { durable = false } = {}) {
       if (!SAFE_ID.test(rec.id)) throw Object.assign(new Error('invalid id'), { status: 400 });
       return write(col, rec, by, action);
     },
+    /** Binary files (uploaded photos) under <dir>/files/<name>; names are server-generated ids. */
+    putFile(name, buf) {
+      if (!SAFE_ID.test(name)) throw Object.assign(new Error('invalid file name'), { status: 400 });
+      const d = path.join(dir, 'files'); fs.mkdirSync(d, { recursive: true });
+      const file = path.join(d, name); const tmp = `${file}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, buf, { mode: 0o600 }); fs.renameSync(tmp, file);
+    },
+    readFile(name) { if (!SAFE_ID.test(name)) return null; const file = path.join(dir, 'files', name); return fs.existsSync(file) ? fs.readFileSync(file) : null; },
+    /** Append-only activity (report print/download/email requests). */
+    event(rec) { fs.appendFileSync(path.join(dir, 'audit.jsonl'), JSON.stringify({ at: new Date().toISOString(), ...rec }) + '\n'); },
   };
 }

@@ -1,9 +1,8 @@
 // Comp report: built in the signed-in page from a snapshot taken when the preview opens (the subject
-// and exactly the comps selected at that moment). Two renderings of the same snapshot:
-//   internal: everything staff need, including private Drive links, staff notes and RG deal figures;
-//   external: for sellers/partners: no Drive links, no staff notes, no RG contract/dispo/assignment
-//             figures, no internal offer guidance.
-// Saving stores both renderings and the snapshot as an immutable version (server/api.mjs).
+// and exactly the comps selected at that moment). This file renders the internal report, which is
+// viewed in RG Maps only (source names, listing and Drive links, photo notes, staff notes, RG deal figures).
+// Everything that leaves the app (print, PDF, download, email) is the Buyer Comp Report, which the server
+// builds from the snapshot's public fields (server/buyer-report.mjs). Saving stores the complete snapshot.
 import maplibregl, { type StyleSpecification } from 'maplibre-gl';
 import { esc, money, shortDate, TIER_LABEL, COMP_COLOR, COMP_SOURCE_LABEL, compSource, type Comp, type DriveLink } from './data';
 import type { Subject } from './compset';
@@ -30,7 +29,7 @@ const wix = (u: string) => (/^https:\/\/static\.wixstatic\.com\/media\/[^/]+$/.t
 function priceText(c: Comp, m: Mode) {
   if (c.dealId) return m === 'external' ? 'RG purchase · price not shared' : `${usd(c.dispoPrice)} <small>RG dispo price</small>`;
   const p = c.price ?? null;
-  return p == null ? 'Not listed' : `${usd(p)} <small>${esc(c.priceLabel ?? 'Advertised price')}</small>`;
+  return p == null ? 'Not listed' : `${usd(p)} <small>${c.closingVerified ? 'Confirmed sale price' : c.soldBySource ? 'Sold listing · price not confirmed' : 'Asking price (advertised)'}</small>`;
 }
 function rentText(c: Comp) {
   const r = c.rent; if (!r) return dash;
@@ -61,7 +60,7 @@ function compareTables(s: ReportSnapshot, m: Mode) {
     ['Date', dateText, dash],
     ['Distance', (_c, r) => (r.distanceMi == null ? 'No pin' : `${r.distanceMi.toFixed(2)} mi`), s.subject ? 'Subject' : dash],
     ['Price (basis)', (c) => priceText(c, m), dash],
-    ['Verified sale', (c) => (c.dealId ? (m === 'external' ? 'RG purchase' : `${usd(c.soldPrice)} <small>RG contract price</small>`) : c.closingVerified ? usd(c.prices?.verifiedClosing) : 'Not verified'), dash],
+    ['Confirmed sale price', (c) => (c.dealId ? (m === 'external' ? 'RG purchase' : `${usd(c.soldPrice)} <small>RG contract price</small>`) : c.closingVerified ? usd(c.prices?.verifiedClosing) : 'Not confirmed'), dash],
     ['Beds / baths', bedsBaths, `${sd(s.subject, 'beds')} / ${sd(s.subject, 'baths')}`],
     ['Sq ft', (c) => (c.sqft ? c.sqft.toLocaleString() : dash), sd(s.subject, 'sqft')],
     ['$ / sq ft', (c) => ppsf(c, m), dash],
@@ -86,7 +85,7 @@ function detail(r: ReportRow, m: Mode) {
       <tr><th>Distance</th><td>${r.distanceMi == null ? 'No pin (location needs review)' : `${r.distanceMi.toFixed(2)} mi from subject`}</td><th>Price</th><td>${priceText(c, m)}</td></tr>
       <tr><th>Beds / baths</th><td>${bedsBaths(c)}</td><th>Sq ft</th><td>${c.sqft ? c.sqft.toLocaleString() : dash}</td></tr>
       <tr><th>Type</th><td>${val(c.propertyType)}</td><th>Rehab tier</th><td>${tierText(c)}</td></tr>
-      <tr><th>Rent</th><td>${rentText(c)}</td><th>Verified sale</th><td>${c.dealId ? (m === 'external' ? 'RG purchase (price not shared)' : `RG contract ${usd(c.soldPrice)}`) : c.closingVerified ? usd(c.prices?.verifiedClosing) : 'Not verified (a Sold badge is not a sale price)'}</td></tr>
+      <tr><th>Rent</th><td>${rentText(c)}</td><th>Confirmed sale price</th><td>${c.dealId ? (m === 'external' ? 'RG purchase (price not shared)' : `RG contract price ${usd(c.soldPrice)}`) : c.closingVerified ? usd(c.prices?.verifiedClosing) : 'Not confirmed (a Sold listing is not a confirmed sale price)'}</td></tr>
       ${c.prices && c.prices.packetPosted != null && c.prices.livePosted != null && c.prices.packetPosted !== c.prices.livePosted ? `<tr><th>Packet price</th><td>${usd(c.prices.packetPosted)}</td><th>Live site price</th><td>${usd(c.prices.livePosted)}</td></tr>` : ''}
       ${c.occupancy ? `<tr><th>Occupancy</th><td colspan="3">${esc(c.occupancy)}</td></tr>` : ''}
     </table>
@@ -122,21 +121,23 @@ export function renderReport(s: ReportSnapshot, m: Mode, mapHtml: string) {
         <dl><dt>Report date</dt><dd>${dateText2}</dd>${m === 'internal' ? `<dt>Prepared by</dt><dd>${esc(s.preparedBy ?? 'Signed-in staff')}</dd>` : '<dt>Prepared by</dt><dd>RG Investment Group</dd>'}<dt>Data</dt><dd>${s.live ? `Records as of ${s.dataAsOf ? esc(shortDate(s.dataAsOf)) : 'today'}` : 'Demo sample data'}</dd></dl>
       </header>
       ${m === 'internal' ? '<p class="report-note">Internal use only. Advertised prices are not sale prices; offer bands are Draft unless marked approved. Contains private Drive links and staff notes.</p>' : '<p class="report-note ext">Prices marked advertised are asking prices published by the listing source, not sale prices. Unknown values are shown as —.</p>'}
-      ${gaps}
+      <div class="report-top"><div class="report-top-main"><h2>Side-by-side comparison</h2>
+      ${s.rows.length ? compareTables(s, m) : '<p class="muted">No comps selected.</p>'}</div>${gaps}</div>
       <h2>Subject property</h2>${details}
       ${guidance}
       <h2>Map</h2><div class="report-map-host">${mapHtml}</div>
-      <h2>Side-by-side comparison</h2>
-      ${s.rows.length ? compareTables(s, m) : '<p class="muted">No comps selected.</p>'}
       <h2>Comp details</h2>
       ${s.rows.map((r) => detail(r, m)).join('')}
     </article>`;
 }
 
+/** Same rule as the server (buyer-report.mjs): RG closings appear for buyers only once confirmed. */
+export const buyerVisible = (c: Comp) => !c.dealId || !!(c as Comp & { closeVerified?: boolean; verified?: boolean }).closeVerified || !!(c as Comp & { verified?: boolean }).verified;
+
 /** Basemap snapshot (light palette) with numbered pins drawn as HTML on top. Returns HTML + the PNG. */
 export async function mapFigure(s: ReportSnapshot, style: StyleSpecification): Promise<{ html: string; image: string | null }> {
-  const pts = s.rows.filter((r) => r.comp.lon != null).map((r) => ({ n: String(r.n), lon: r.comp.lon!, lat: r.comp.lat!, c: COMP_COLOR[compSource(r.comp)] }));
-  if (s.subject) pts.unshift({ n: 'S', lon: s.subject.lon, lat: s.subject.lat, c: '#111' });
+  const pts = s.rows.filter((r) => r.comp.lon != null).map((r) => ({ n: String(r.n), lon: r.comp.lon!, lat: r.comp.lat!, c: COMP_COLOR[compSource(r.comp)], buyer: buyerVisible(r.comp) }));
+  if (s.subject) pts.unshift({ n: 'S', lon: s.subject.lon, lat: s.subject.lat, c: '#111', buyer: true });
   if (!pts.length) return { html: '<p class="muted">No mapped locations to show.</p>', image: null };
   const W = 960, H = 540;
   const box = document.createElement('div');
@@ -148,8 +149,18 @@ export async function mapFigure(s: ReportSnapshot, style: StyleSpecification): P
   try {
     const m = new maplibregl.Map({ container: box, style, bounds: b, fitBoundsOptions: { padding: 70, maxZoom: 15 }, interactive: false, attributionControl: false, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true } });
     await new Promise<void>((resolve, reject) => { const t = setTimeout(() => reject(new Error('map timeout')), 12000); m.once('idle', () => { clearTimeout(t); resolve(); }); m.once('error', () => { /* tile errors are non-fatal */ }); });
-    img = m.getCanvas().toDataURL('image/png');
     pos = pts.map((p) => { const q = m.project([p.lon, p.lat]); return { x: (q.x / W) * 100, y: (q.y / H) * 100 }; });
+    // Burn neutral numbered pins into the image (the Buyer Comp Report has no HTML pins and no source colours).
+    // Only comps the buyer copy shows get a pin, so an unconfirmed RG closing is not located on the buyer map.
+    const src = m.getCanvas(); const cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height;
+    const g = cv.getContext('2d');
+    if (g) {
+      g.drawImage(src, 0, 0); const sc = src.width / W;
+      pts.forEach((p, i) => { if (!p.buyer) return; const x = (pos[i].x / 100) * src.width, y = (pos[i].y / 100) * src.height, r = 12 * sc;
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = p.n === 'S' ? '#facc15' : '#1d2a44'; g.fill(); g.lineWidth = 2 * sc; g.strokeStyle = '#ffffff'; g.stroke();
+        g.fillStyle = p.n === 'S' ? '#111' : '#fff'; g.font = `800 ${12 * sc}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.n, x, y + 0.5 * sc); });
+      img = cv.toDataURL('image/png');
+    } else img = src.toDataURL('image/png');
     m.remove();
   } catch {
     const xs = pts.map((p) => p.lon), ys = pts.map((p) => p.lat);
@@ -164,7 +175,7 @@ export async function mapFigure(s: ReportSnapshot, style: StyleSpecification): P
 
 export interface OverlayHandle { el: HTMLElement; close: () => void; setStatus: (html: string) => void; article: () => HTMLElement }
 /** Report overlay with a toolbar. `buttons` are extra actions (Save, Email, …) rendered before Close. */
-export function openOverlay(opts: { title: string; banner: string; body: string; buttons: { id: string; label: string; primary?: boolean; disabled?: boolean }[]; onAction: (id: string, h: OverlayHandle) => void; onClose: () => void; docTitle: string }): OverlayHandle {
+export function openOverlay(opts: { title: string; banner: string; body: string; buttons: { id: string; label: string; primary?: boolean; disabled?: boolean }[]; onAction: (id: string, h: OverlayHandle) => void; onClose: () => void; docTitle: string; onPrint: () => Promise<string | false> }): OverlayHandle {
   document.getElementById('report')?.remove();
   const el = document.createElement('div');
   el.id = 'report'; el.className = 'report-overlay'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', opts.title);
@@ -174,7 +185,8 @@ export function openOverlay(opts: { title: string; banner: string; body: string;
       <button type="button" class="btn ghost" data-r="close">Close</button></div>
     <div class="report-status" role="status" aria-live="polite"></div>
     <p class="report-hint" hidden>In the print dialog, set <strong>Destination</strong> to <strong>Save as PDF</strong>.</p>
-    <div class="report-body">${opts.body}</div>`;
+    <div class="report-body">${opts.body}</div>
+    <div class="report-print-copy" aria-hidden="true"></div>`;
   document.body.appendChild(el);
   document.body.classList.add('report-open');
   const prevTitle = document.title;
@@ -186,7 +198,15 @@ export function openOverlay(opts: { title: string; banner: string; body: string;
   wirePhotoFallback(el);
   el.querySelector('.report-toolbar')!.addEventListener('click', (e) => {
     const r = (e.target as HTMLElement).closest<HTMLElement>('[data-r]')?.dataset.r; if (!r) return;
-    if (r === 'print' || r === 'pdf') { (el.querySelector('.report-hint') as HTMLElement).hidden = r !== 'pdf'; document.title = opts.docTitle; window.print(); document.title = prevTitle; return; }
+    if (r === 'print' || r === 'pdf') {
+      void (async () => {
+        // Print and PDF always use the Buyer Comp Report from the server, whatever is on screen.
+        const html = await opts.onPrint(); if (html === false) return;
+        const copy = el.querySelector('.report-print-copy') as HTMLElement; copy.innerHTML = html;
+        (el.querySelector('.report-hint') as HTMLElement).hidden = r !== 'pdf'; document.title = opts.docTitle; window.print(); document.title = prevTitle;
+      })();
+      return;
+    }
     if (r === 'close') { h.close(); return; }
     opts.onAction(r, h);
   });

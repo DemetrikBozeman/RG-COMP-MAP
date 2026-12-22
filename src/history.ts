@@ -9,14 +9,14 @@ import type { DealRecord, EstimateRecord, HistoryEntry, OfferRecord, StoreState 
 
 export type EvidenceKind = 'verified' | 'closed' | 'active' | 'fell' | 'offer' | 'estimate';
 export const EVIDENCE: Record<EvidenceKind, { label: string; hint: string }> = {
-  verified: { label: 'Verified closing', hint: 'Closed RG deal verified by an approver' },
-  closed: { label: 'Closed · not verified', hint: 'Closed per the RG deal sheet or a Dispo closing record; no approver has verified it yet' },
+  verified: { label: 'Confirmed closing', hint: 'Closed RG deal confirmed by an admin or dispositions manager' },
+  closed: { label: 'Pending closing confirmation', hint: 'Closed per the RG deal sheet or a Dispo closing record; not confirmed yet' },
   active: { label: 'In progress', hint: 'Offer made, under contract, marketing or assigned' },
   fell: { label: 'Fell through', hint: 'Transaction that did not close' },
   offer: { label: 'Offer', hint: 'Offer RG logged; “sent” only when it actually went to the seller' },
   estimate: { label: 'Estimate', hint: 'Website or staff estimate: not an offer and not a sale' },
 };
-export const OFFER_STATUS_LABEL: Record<string, string> = { recorded: 'Recorded (not sent)', sent: 'Sent', countered: 'Countered', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn', closed: 'Closed' };
+export const OFFER_STATUS_LABEL: Record<string, string> = { draft: 'Draft (not sent)', recorded: 'Recorded (not sent)', sent: 'Sent', countered: 'Countered', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn', closed: 'Closed' };
 
 export interface NearFilter { radius: number; kinds: EvidenceKind[]; lead: string; tier: 'all' | Tier }
 export const DEFAULT_NEAR: NearFilter = { radius: 2, kinds: ['verified', 'closed', 'active', 'fell', 'offer', 'estimate'], lead: '', tier: 'all' };
@@ -63,7 +63,7 @@ export function rgNearSection(data: Dataset, store: StoreState, at: [number, num
   const count = (kind: EvidenceKind) => all.filter((x) => x.kind === kind).length;
   const leads = [...new Set(data.deals.filter(isRgDeal).map(leadOf))].sort();
   const off = opts.offline ? ' disabled title="Saved work is unavailable in this session"' : '';
-  return `<section class="ws-section" id="ws-rgnear" aria-labelledby="ws-rgnear-h"><h3 id="ws-rgnear-h">3 · What has RG done near here?</h3>
+  return `<section class="ws-section" id="ws-rgnear" aria-labelledby="ws-rgnear-h"><h3 id="ws-rgnear-h" class="sr-only">RG Deals Nearby</h3>
     <p class="near-summary">${(Object.keys(EVIDENCE) as EvidenceKind[]).map((kind) => `<span class="ev ev-${kind}" title="${esc(EVIDENCE[kind].hint)}"><b>${count(kind)}</b> ${EVIDENCE[kind].label.toLowerCase()}${count(kind) === 1 || kind === 'closed' || kind === 'fell' || kind === 'active' ? '' : 's'}</span>`).join('')} <span class="muted">within ${f.radius} mi</span></p>
     <div class="near-filters">
       <label>Within <select data-near="radius">${[0.5, 1, 2, 3, 5, 10, 25].map((r) => `<option value="${r}"${r === f.radius ? ' selected' : ''}>${r} mi</option>`).join('')}</select></label>
@@ -76,7 +76,7 @@ export function rgNearSection(data: Dataset, store: StoreState, at: [number, num
         <span class="row-main"><span class="row-title">${esc(x.address)}</span><span class="row-sub near-price">${esc(x.price)}</span><span class="row-sub">${esc(x.sub)}</span>${x.lead && x.kind !== 'offer' && x.kind !== 'estimate' ? `<span class="row-sub">Lead: ${esc(x.lead)}</span>` : ''}</span>
         <span class="row-price near-mi">${x.mi.toFixed(2)} mi</span></button></li>`).join('')}</ul>`
       : `<div class="empty"><p>Nothing ${f.kinds.length < DEFAULT_NEAR.kinds.length || f.lead || f.tier !== 'all' ? 'matches these filters ' : ''}within ${f.radius} mi.${all.length ? ` ${all.length} item${all.length === 1 ? '' : 's'} hidden by the filters.` : ''}</p></div>`}
-    <div class="record-tools"><button type="button" class="btn ghost" data-action="deal-add"${off}>Add a closed RG deal</button><button type="button" class="btn ghost" data-action="offer-new"${off}>Log an offer for this subject</button></div>
+    <div class="record-tools"><button type="button" class="btn ghost" data-action="deal-add"${off}>Add a closed RG deal</button><button type="button" class="btn ghost" data-action="offer-new"${off}>Log Offer</button></div>
   </section>`;
 }
 
@@ -94,18 +94,18 @@ function historyRows(h: HistoryEntry[]) {
     return `<li><span class="muted">${esc(e.at.slice(0, 16).replace('T', ' '))}</span> · ${esc(e.by)} · <strong>${esc(e.action)}</strong>${changes ? `<br>${changes}` : ''}${e.note ? `<br><em>${esc(e.note)}</em>` : ''}</li>`;
   }).join('');
 }
-export function replayHtml(d: Deal, tx: DealRecord | null, offers: OfferRecord[], opts: { approver: boolean; offline: string | null }) {
+export function replayHtml(d: Deal, tx: DealRecord | null, offers: OfferRecord[], opts: { approver: boolean; offline: string | null; editor?: boolean }) {
   const linked = offers.filter((o) => o.dealId === d.id || (tx && o.dealId === tx.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const first = d.originalOffer ?? linked[0]?.originalAmount ?? null;
   const counters = d.counterOffers?.length ? d.counterOffers : linked.flatMap((o) => o.history.filter((h) => h.action === 'status' && h.data?.to === 'countered').map((h) => Number(h.data?.amount))).filter(Number.isFinite);
   const spread = d.contractPrice != null && d.askingPrice != null ? d.askingPrice - d.contractPrice : null;
   const off = opts.offline ? ' disabled title="Saved work is unavailable in this session"' : '';
-  const missing = [first == null && 'original offer', d.contractDate == null && 'contract date', d.status === 'closed' && !d.closeDate && 'close date', !d.leadSource && 'lead source', !d.whyItWorked && 'what worked', !d.doDifferently && "what we'd do differently"].filter(Boolean) as string[];
+  const missing = ([[first == null, 'original offer', 'originalOffer'], [d.contractDate == null, 'contract date', 'contractDate'], [d.status === 'closed' && !d.closeDate, 'close date', 'closeDate'], [!d.leadSource, 'lead source', 'leadSource'], [!d.whyItWorked, 'what worked', 'whyItWorked'], [!d.doDifferently, "what we'd do differently", 'doDifferently']] as [boolean, string, string][]).filter((x) => x[0]);
   const verify = d.status !== 'closed' ? '' : d.verified
     ? `<p class="ok small">Verified by ${esc(d.verifiedBy ?? '')} on ${esc((d.verifiedAt ?? '').slice(0, 10))}${d.verifyNote ? `: “${esc(d.verifyNote)}”` : ''}.</p>${opts.approver ? `<button type="button" class="btn ghost" data-action="deal-unverify" data-deal="${esc(d.id)}"${off}>Withdraw verification</button>` : ''}`
     : `<p class="warn small">Not verified. ${d.txSource === 'dispo-hook' ? 'Reported by the Dispo closing record.' : d.txId ? 'Entered by staff.' : 'From the RG deal sheet.'} Verified closings need an approver.</p>${opts.approver ? `<button type="button" class="btn" data-action="deal-verify" data-deal="${esc(d.id)}"${off}>Verify closing…</button>` : '<span class="rv-locked">Verify closing: approver only</span>'}`;
   return `<section class="replay" aria-labelledby="replay-h"><h3 id="replay-h">Deal Replay <span class="ev-chip ev-${dealKind(d)}">${EVIDENCE[dealKind(d)].label}</span></h3>
-    ${missing.length ? `<p class="notice warn small">Missing milestones: ${esc(missing.join(', '))}. ${opts.offline ? '' : 'Use “Correct deal” to add them; the original values are kept.'}</p>` : ''}
+    ${missing.length ? `<p class="notice warn small">Missing information: ${opts.editor && !opts.offline ? missing.map(([, label, f]) => `<button type="button" class="linkish" data-action="deal-edit" data-deal="${esc(d.id)}" data-field="${f}">${esc(label)}</button>`).join(', ') : esc(missing.map((x) => x[1]).join(', '))}.${opts.editor ? '' : ' An admin or dispositions manager can add it.'}</p>` : ''}
     <ol class="timeline">
       ${milestone('Lead', !!d.leadSource, esc(d.leadSource ?? ''))}
       ${milestone('Original offer', first != null, first != null ? money(first) : '', null)}
@@ -118,29 +118,29 @@ export function replayHtml(d: Deal, tx: DealRecord | null, offers: OfferRecord[]
     <div class="lessons"><div><span class="label">What worked</span><p>${d.whyItWorked ? esc(d.whyItWorked) : nr}</p></div><div><span class="label">What we'd do differently</span><p>${d.doDifferently ? esc(d.doDifferently) : nr}</p></div></div>
     <div class="verify-box">${verify}</div>
     ${linked.length ? `<div class="replay-offers"><span class="label">Offers linked to this deal (${linked.length})</span><ul>${linked.map((o) => `<li><button type="button" class="linkish" data-action="offer-open" data-offer="${esc(o.id)}">${esc(o.id)}</button> · ${OFFER_STATUS_LABEL[o.status] ?? esc(o.status)} · ${o.amount != null ? money(o.amount) : '—'}</li>`).join('')}</ul></div>` : ''}
-    <div class="record-tools"><button type="button" class="btn ghost" data-action="deal-edit" data-deal="${esc(d.id)}"${off}>Correct deal</button>${d.txId ? `<span class="muted small">Transaction ${esc(d.txId)}</span>` : ''}</div>
+    <div class="record-tools">${opts.editor ? `<button type="button" class="btn ghost" data-action="deal-edit" data-deal="${esc(d.id)}"${off}>Edit deal information</button>` : ''}${d.txId ? `<span class="muted small">Transaction ${esc(d.txId)}</span>` : ''}</div>
     ${tx?.history.length ? `<details class="tx-history"><summary>Record history (${tx.history.length})</summary><ul>${historyRows(tx.history)}</ul></details>` : ''}
   </section>`;
 }
 
 // ---------------------------------------------------------------- deal form
 export const DEAL_STATUS_OPTIONS: [string, string][] = [['closed', 'Closed'], ['under_contract', 'Under Contract'], ['marketing', 'Marketing'], ['assigned', 'Assigned'], ['offer_made', 'Offer Made'], ['fell_through', 'Fell Through']];
-export function dealFormBody(d: Deal | null, ctx: { subjectLabel: string | null }) {
+export function dealFormBody(d: Deal | null, ctx: { subjectLabel: string | null; leads?: string[]; leadUnknown?: string }) {
   const v = (x: unknown) => (x == null ? '' : esc(String(x)));
   const num = (name: string, label: string, val: unknown, step = 500) => `<label>${label}<input name="${name}" type="number" min="0" step="${step}" value="${v(val)}"></label>`;
   const date = (name: string, label: string, val: unknown) => `<label>${label}<input name="${name}" type="date" value="${v(val)}"></label>`;
-  return `${d ? `<p class="muted">${esc(d.address)} · ${esc(d.id)}. Corrections are recorded with your name and the previous value; nothing is overwritten silently.${d.verified ? ' <strong>Changing prices, dates or status withdraws the verification.</strong>' : ''}</p>`
-      : `<p class="muted">Adds an RG transaction. It shows as <strong>Closed · not verified</strong> until an approver verifies it. Seller names and contact details do not belong here.</p>
+  return `${d ? `<p class="muted">${esc(d.address)} · ${esc(d.id)}. Changes are recorded with your name, the time, the previous value and your reason; nothing is overwritten silently.${d.verified ? ' <strong>Changing confirmed prices, dates or status puts the closing back to pending confirmation.</strong>' : ''}</p><div class="fd-grid"><label>ZIP<input name="zip" inputmode="numeric" pattern="\\d{5}" value="${v(d.zip)}"></label></div>`
+      : `<p class="muted">Adds an RG transaction. A closing shows as <strong>Pending closing confirmation</strong> until an admin or dispositions manager confirms it. Seller names and contact details do not belong here.</p><p class="prefill-note small"></p>
       <div class="fd-grid"><label class="wide">Address<input name="address" required placeholder="1234 Example St" value="${v(ctx.subjectLabel?.split(',')[0])}"></label><label>City<input name="city" value="${v(ctx.subjectLabel?.split(',')[1]?.trim())}"></label><label>ZIP<input name="zip" inputmode="numeric" maxlength="5"></label></div>
       <fieldset><legend>Map location</legend>${ctx.subjectLabel ? `<label class="chk"><input type="radio" name="loc" value="subject" checked>Use the subject pin (${esc(ctx.subjectLabel)})</label>` : ''}<label class="chk"><input type="radio" name="loc" value="lookup"${ctx.subjectLabel ? '' : ' checked'}>Look up the address</label></fieldset>`}
     <div class="fd-grid">
       <label>Status<select name="status">${DEAL_STATUS_OPTIONS.map(([id, label]) => `<option value="${id}"${(d?.status ?? 'closed') === id ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
       <label>Rehab tier<select name="tier"><option value="">—</option>${TIERS.map((t) => `<option value="${t}"${d?.tier === t ? ' selected' : ''}>${TIER_LABEL[t]}</option>`).join('')}</select></label>
-      <label>Lead source<input name="leadSource" list="lead-sources" value="${v(d?.leadSource)}" placeholder="e.g. PPC, direct mail, referral"></label>
+      <label>Lead source${d ? '' : ' <span class="req-mark">required</span>'}<select name="leadSource"${d ? '' : ' required'}><option value="">${d ? '—' : 'Choose…'}</option>${[...new Set([...(ctx.leads ?? []), ...(d?.leadSource && d.leadSource !== ctx.leadUnknown ? [d.leadSource] : [])])].map((l) => `<option${d?.leadSource === l ? ' selected' : ''}>${esc(l)}</option>`).join('')}${ctx.leadUnknown ? `<option${d?.leadSource === ctx.leadUnknown ? ' selected' : ''}>${esc(ctx.leadUnknown)}</option>` : ''}</select></label>
       ${num('originalOffer', 'Original offer', d?.originalOffer)}
       <label class="wide">Counter offers <span class="muted">(in order, comma separated)</span><input name="counterOffers" value="${v(d?.counterOffers?.join(', '))}" placeholder="e.g. 18000, 21000"></label>
-      ${num('contractPrice', 'RG buy (contract) price', d?.contractPrice)}${date('contractDate', 'Contract date', d?.contractDate)}
-      ${num('dispoPrice', 'Dispo price', d?.askingPrice)}${num('assignmentFee', 'Assignment fee', d?.assignmentFee)}
+      ${num('contractPrice', 'RG contract price', d?.contractPrice)}${date('contractDate', 'Contract date', d?.contractDate)}
+      ${num('dispoPrice', 'Dispo price', d?.askingPrice)}${num('assignmentFee', 'Spread (assignment fee)', d?.assignmentFee)}
       ${date('closeDate', 'Close date', d?.closeDate)}
       <label>Property type<input name="propertyType" value="${v(d?.propertyType)}"></label>
       ${num('beds', 'Beds', d?.beds, 1)}${num('baths', 'Baths', d?.baths, 0.5)}${num('sqft', 'Sq ft', d?.sqft, 1)}

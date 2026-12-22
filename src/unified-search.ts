@@ -1,9 +1,10 @@
 // One search box for addresses, streets, ZIPs and neighborhoods. On-file records and saved properties
 // come first, then zones/ZIPs, neighborhoods and streets; "Look up address" asks the geocoder
 // (/api/geocode: US Census, then OpenStreetMap). Several geocoder matches are listed for staff to
-// confirm. A failed lookup leaves the current subject and comp set unchanged.
+// confirm. A failed lookup leaves the current subject and comp set unchanged. While staff type a
+// house number and street, suggested addresses (/api/geocode/suggest) are listed before "Look up".
 import { esc, STATUS, type Dataset } from './data';
-import { geocodeLookup, recordMatches, type SubjectCandidate } from './subject';
+import { addressSuggest, geocodeLookup, recordMatches, type SubjectCandidate } from './subject';
 import type { NeighborhoodRecord, PropertyRecord } from './api';
 
 export type Hit =
@@ -17,10 +18,11 @@ export interface SearchHandlers { onHit: (h: Hit, query: string) => void; mode: 
 
 const norm = (s: string) => s.toLowerCase().replace(/[.,#]/g, ' ').replace(/\bstreet\b/g, 'st').replace(/\bavenue\b/g, 'ave').replace(/\bdrive\b/g, 'dr').replace(/\broad\b/g, 'rd').replace(/\bboulevard\b/g, 'blvd').replace(/\s+/g, ' ').trim();
 
-interface Item { hit?: Hit; lookup?: boolean; disabled?: boolean; kind: string; cls: string; title: string; sub: string }
+interface Item { hit?: Hit; lookup?: boolean; fill?: string; disabled?: boolean; kind: string; cls: string; title: string; sub: string }
 
 export function createUnifiedSearch(input: HTMLInputElement, list: HTMLElement, data: () => Dataset, extras: () => { properties: PropertyRecord[]; neighborhoods: NeighborhoodRecord[] }, h: SearchHandlers) {
   let items: Item[] = []; let active = -1; let seq = 0; let head = '';
+  let typeTimer: ReturnType<typeof setTimeout> | undefined; let typeCtl: AbortController | null = null;
   const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; input.removeAttribute('aria-activedescendant'); };
   const render = () => {
     list.innerHTML = head + items.map((it, i) => `<li role="option" id="sg-${i}" data-i="${i}" aria-selected="${i === active}"${it.disabled ? ' aria-disabled="true"' : ''}${it.lookup ? ' class="sg-free"' : ''}><span class="sg-kind ${it.cls}">${esc(it.kind)}</span><span class="sg-text"><strong>${esc(it.title)}</strong><small>${esc(it.sub)}</small></span></li>`).join('');
@@ -52,10 +54,32 @@ export function createUnifiedSearch(input: HTMLInputElement, list: HTMLElement, 
     items = out.filter((it) => { const key = `${it.kind}|${it.title}`; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 9);
     if (qRaw.trim().length > 3) items.push({ lookup: true, kind: 'Find', cls: 'street', title: `Look up address “${qRaw.trim()}”`, sub: 'Any address · US Census geocoder, then OpenStreetMap' });
   }
+  // Address type-ahead: once the text looks like "number + street", ask for matching addresses after
+  // a short pause. Picking one fills the box and runs the normal lookup (Census first) to place it.
+  function typeAhead(q: string) {
+    clearTimeout(typeTimer); typeCtl?.abort(); typeCtl = null;
+    if (!/^\d+[A-Za-z]?\s+\S{2,}/.test(q)) return;
+    const my = seq;
+    typeTimer = setTimeout(async () => {
+      typeCtl = new AbortController();
+      const found = await addressSuggest(q, typeCtl.signal);
+      if (my !== seq || !found.length || document.activeElement !== input) return;
+      // Skip suggestions that repeat an on-file record already listed (same number and street).
+      const listed = items.filter((it) => it.hit).map((it) => norm(it.title));
+      const key = (label: string) => norm(label.split(',')[0]);
+      const add: Item[] = found.filter((x) => !listed.some((t) => t.startsWith(key(x.label))))
+        .map((x) => ({ fill: x.label, kind: 'Address', cls: 'zone', title: x.label, sub: 'Suggested · checked with US Census when picked' }));
+      if (!add.length) return;
+      const at = items.findIndex((it) => it.lookup);
+      items = at < 0 ? [...items, ...add] : [...items.slice(0, at), ...add, ...items.slice(at)];
+      if (at >= 0 && active >= at) active += add.length;
+      render();
+    }, 250);
+  }
   input.addEventListener('input', () => {
     const q = input.value.trim(); active = -1; seq++; head = '';
-    if (q.length < 2) { items = []; close(); return; }
-    suggest(q); render();
+    if (q.length < 2) { items = []; clearTimeout(typeTimer); close(); return; }
+    suggest(q); render(); typeAhead(q);
   });
   async function lookup() {
     const q = input.value.trim(); if (q.length < 4) return;
@@ -77,6 +101,7 @@ export function createUnifiedSearch(input: HTMLInputElement, list: HTMLElement, 
   function pickHit(hit: Hit) { const q = input.value.trim(); close(); if (hit.kind === 'address') input.value = hit.c.label; input.blur(); h.onHit(hit, q); }
   function pick(i: number) {
     const it = items[i]; if (!it || it.disabled) return;
+    if (it.fill) { input.value = it.fill; void lookup(); return; }
     if (it.lookup) { void lookup(); return; }
     if (it.hit) pickHit(it.hit);
   }

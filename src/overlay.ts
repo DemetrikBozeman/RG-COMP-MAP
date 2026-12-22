@@ -39,10 +39,11 @@ export function applyOverlay(data: Dataset, s: StoreState) {
     const known = data.deals.find((d) => d.id === t.dealId || d.txId === t.id);
     const tier = (['light', 'medium', 'heavy'] as Tier[]).includes(t.tier as Tier) ? (t.tier as Tier) : null;
     if (known) {
-      remember(known, ['contractPrice', 'askingPrice', 'assignmentFee', 'closeDate', 'contractDate', 'leadSource', 'transactionSource', 'originalOffer', 'counterOffers', 'whyItWorked', 'doDifferently', 'condition', 'txId', 'status', 'corrections', 'verified', 'verifiedBy', 'verifiedAt', 'verifyNote', 'txSource']);
+      remember(known, ['contractPrice', 'askingPrice', 'assignmentFee', 'closeDate', 'contractDate', 'leadSource', 'transactionSource', 'originalOffer', 'counterOffers', 'whyItWorked', 'doDifferently', 'condition', 'txId', 'status', 'corrections', 'verified', 'verifiedBy', 'verifiedAt', 'verifyNote', 'txSource', 'zip', 'zone']);
       known.txId = t.id; known.txSource = t.source;
       known.verified = !!t.verified; known.verifiedBy = t.verifiedBy ?? null; known.verifiedAt = t.verifiedAt ?? null; known.verifyNote = t.verifyNote ?? null;
       const map: [keyof Deal, unknown][] = [['status', t.status && t.status in STATUS ? t.status : undefined], ['contractPrice', t.contractPrice], ['askingPrice', t.dispoPrice], ['assignmentFee', t.assignmentFee], ['closeDate', t.closeDate], ['contractDate', t.contractDate], ['leadSource', t.leadSource], ['transactionSource', t.transactionSource], ['originalOffer', t.originalOffer], ['counterOffers', t.counterOffers], ['whyItWorked', t.whyItWorked], ['doDifferently', t.doDifferently], ['condition', t.condition]];
+      if (t.zip && t.zip !== known.zip && data.zones[t.zip]) map.push(['zip', t.zip], ['zone', data.zones[t.zip].name]);
       known.corrections = [];
       for (const [kk, v] of map) if (v != null && JSON.stringify(known[kk]) !== JSON.stringify(v)) { known.corrections.push({ field: String(kk), from: known[kk] ?? null, to: v, by: t.history[t.history.length - 1]?.by ?? '', at: t.updatedAt }); (known as unknown as Record<string, unknown>)[kk] = v; }
       const comp = data.comps.find((c) => c.dealId === known.id);

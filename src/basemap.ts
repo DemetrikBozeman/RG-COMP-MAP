@@ -47,8 +47,20 @@ export async function lightStyle(): Promise<StyleSpecification> {
     const l = style.layers.find((x) => x.id === id) as (LayerSpecification & { paint?: Record<string, unknown> }) | undefined;
     if (l) (l.paint ||= {})[key] = value;
   };
-  paint('background', 'background-color', '#eef1e7');
-  paint('water', 'fill-color', '#9ec7ea');
+  // Warm off-white land, muted greens and blues, softer orange roads: the zones and pins carry the colour.
+  paint('background', 'background-color', '#f6f3ec');
+  paint('water', 'fill-color', '#b8d2e6');
+  for (const l of style.layers) {
+    const p = ((l as { paint?: Record<string, unknown> }).paint ||= {});
+    if (l.type === 'fill' && /park|wood|grass|forest|landcover|cemetery|pitch/.test(l.id)) { p['fill-color'] = '#dfe7d2'; p['fill-opacity'] = 0.75; }
+    else if (l.type === 'fill' && /residential|landuse/.test(l.id)) p['fill-color'] = '#f1ede4';
+    else if (l.type === 'fill' && l.id.startsWith('building')) { p['fill-color'] = '#e8e3d9'; delete p['fill-outline-color']; }
+    else if (l.type === 'line' && /waterway|river/.test(l.id)) p['line-color'] = '#b8d2e6';
+    else if (l.type === 'line' && !/casing|rail|path|bridge-casing|tunnel-casing/.test(l.id)) {
+      if (/motorway|trunk/.test(l.id)) p['line-color'] = '#efc58f';
+      else if (/primary|secondary|tertiary/.test(l.id)) p['line-color'] = '#f6dcb4';
+    }
+  }
   for (const l of style.layers) {
     if (l.type !== 'symbol' || !l.id.startsWith('highway-name')) continue;
     const p = ((l as { paint?: Record<string, unknown> }).paint ||= {});

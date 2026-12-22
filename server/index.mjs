@@ -10,7 +10,15 @@
 //                            Only set this when the proxy strips that header from client requests.
 //   RG_MAPS_ALLOWED_DOMAINS  with TRUSTED_HEADER: comma list of email domains allowed in
 //   RG_MAPS_SESSION_HOURS    default 12
-//   RG_MAPS_APPROVERS        comma list of emails allowed to approve ranges, pin corrections and publishing
+//   RG_MAPS_APPROVERS        comma list of emails allowed to approve ranges, pin corrections, neighborhood boundaries and publishing
+//   RG_MAPS_ADMINS           comma list: admins (edit deal information, confirm closings)
+//   RG_MAPS_DISPO_MANAGERS   comma list: dispositions managers (edit deal information, confirm closings)
+//   RG_MAPS_BUYBOX_MANAGERS  comma list: may edit and publish Buy Box rules (admins can too)
+//   RG_MAPS_PUBLIC_URL       this server's public origin, used in links sent to Acquisitions (e.g. https://maps.rgbuyshomes.com)
+//   RG_MAPS_ACQ_OPP_URL      Acquisitions opportunity URL template with {id}, for "Back to Opportunity"
+//   RG_MAPS_ACQ_WEBHOOK_URL  where attachments are pushed (POST, X-RG-Idempotency-Key); RG_MAPS_ACQ_WEBHOOK_SECRET is sent as X-RG-Hook-Secret
+//   RG_MAPS_ACQ_PROVIDER=outbox  FIXTURE: write attachments to <data>/acq-outbox.jsonl instead
+//                            If neither ADMINS nor DISPO_MANAGERS is set, approvers keep these rights (as before).
 //   RG_MAPS_DATA_DIR         where saved reports, reviews, offers, estimates live (default ./var)
 //   RG_MAPS_STORE_DURABLE    set 1 only when RG_MAPS_DATA_DIR is on a persistent disk
 //   RG_MAPS_HOOK_SECRET      shared secret for /api/hooks/* (Dispo closings, offers, website estimates)
@@ -20,15 +28,18 @@
 //   PORT / HOST              default 8080 / 0.0.0.0
 import http from 'node:http';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createSessions, createLimiter, loadUsers, verifyPassword } from './auth.mjs';
-import { geocodeSubject } from './geocode.mjs';
+import { geocodeSubject, suggestAddresses } from './geocode.mjs';
 import { createStore } from './store.mjs';
+import { importOriginalZones } from './original-zones.mjs';
 import { createApi } from './api.mjs';
+import { createWorkApi } from './work.mjs';
 import { emailStatus, crmStatus, sheetStatus } from './integrations.mjs';
 
-const root = path.resolve(new URL('..', import.meta.url).pathname);
+const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DIST = path.resolve(process.env.RG_MAPS_DIST ?? path.join(root, 'dist'));
 const LIVE = path.resolve(process.env.RG_MAPS_LIVE ?? path.join(root, 'data/live'));
 const PORT = Number(process.env.PORT ?? 8080);
@@ -47,14 +58,25 @@ if (!users.size && !TRUSTED) console.warn('No users configured: add one with `no
 const sessions = createSessions(SECRET, Number(process.env.RG_MAPS_SESSION_HOURS ?? 12));
 const limiter = createLimiter();
 const geoLimiter = createLimiter(60, 60e3); // subject lookups: 60 a minute per user
+const suggestLimiter = createLimiter(120, 60e3); // address type-ahead: 120 a minute per user
 const COOKIE = 'rgm_session';
 const DUMMY_HASH = 'scrypt$16384$c2FsdHNhbHRzYWx0$' + Buffer.alloc(32).toString('base64url');
 const LIVE_FILES = new Set(['zones.json', 'deals.json', 'comps.json', 'sources.json', 'buyers.json']);
 const APPROVERS = new Set((process.env.RG_MAPS_APPROVERS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
 const isApprover = (email) => APPROVERS.has(String(email).toLowerCase());
+const emails = (k) => new Set((process.env[k] ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
+const ADMINS = emails('RG_MAPS_ADMINS'), DISPO = emails('RG_MAPS_DISPO_MANAGERS'), BUYBOX = emails('RG_MAPS_BUYBOX_MANAGERS');
+const LEGACY_ROLES = !ADMINS.size && !DISPO.size; // older setups: approvers were the only elevated role
+const roles = (email) => {
+  const e = String(email).toLowerCase();
+  const admin = ADMINS.has(e) || (LEGACY_ROLES && APPROVERS.has(e));
+  return { approver: APPROVERS.has(e), admin, dispoManager: DISPO.has(e), dealEditor: admin || DISPO.has(e), buyboxManager: BUYBOX.has(e) || admin };
+};
 const DATA_DIR = path.resolve(process.env.RG_MAPS_DATA_DIR ?? path.join(root, 'var'));
 const store = createStore(DATA_DIR, { durable: process.env.RG_MAPS_STORE_DURABLE === '1' });
-const api = createApi({ store, isApprover, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', funnelUrl: process.env.RG_MAPS_SELLER_FUNNEL_URL ?? '' });
+{ const r = importOriginalZones(store); if (r.created || r.updated) console.log(`Original Offer Zones: ${r.created} created, ${r.updated} updated, ${r.unchanged} unchanged${r.keptStaffBoundary ? `, ${r.keptStaffBoundary} staff-edited boundaries kept` : ''}`); }
+const api = createApi({ store, isApprover, roles, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', funnelUrl: process.env.RG_MAPS_SELLER_FUNNEL_URL ?? '' });
+const work = createWorkApi({ store, roles, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', publicUrl: (process.env.RG_MAPS_PUBLIC_URL ?? '').replace(/\/$/, '') });
 const EMBED_ANCESTORS = process.env.RG_MAPS_EMBED_ANCESTORS ?? 'https:';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.geojson': 'application/geo+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webm': 'video/webm', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
@@ -171,7 +193,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/session') {
       if (!user) return send(res, 401, '{"error":"sign-in required"}', { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return send(res, 200, JSON.stringify({ ...user, approver: isApprover(user.email) }), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return send(res, 200, JSON.stringify({ ...user, approver: isApprover(user.email), roles: roles(user.email) }), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     }
 
     if (p.startsWith('/api/data/')) {
@@ -190,6 +212,16 @@ const server = http.createServer(async (req, res) => {
       catch (e) { return send(res, 502, JSON.stringify({ error: 'Geocoder unavailable', unavailable: true }), json); }
     }
 
+    if (p === '/api/geocode/suggest') {
+      const json = { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' };
+      if (!user) return send(res, 401, '{"error":"sign-in required"}', json);
+      if (suggestLimiter.blocked(`sg:${user.email}`)) return send(res, 429, '{"suggestions":[],"error":"Too many lookups. Wait a minute."}', json);
+      suggestLimiter.fail(`sg:${user.email}`);
+      try { return send(res, 200, JSON.stringify(await suggestAddresses(url.searchParams.get('q'))), json); }
+      catch { return send(res, 200, '{"suggestions":[],"unavailable":true}', json); }
+    }
+
+    if (await work(req, res, url, user)) return;
     if (await api(req, res, url, user)) return;
 
     // Published seller-proof map (public, frameable). Content comes only from /api/public/proof/<id>.

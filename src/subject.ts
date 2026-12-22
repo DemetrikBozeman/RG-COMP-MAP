@@ -38,6 +38,15 @@ export function recordMatches(data: Dataset, q: string): SubjectCandidate[] {
   return out.slice(0, 5);
 }
 
+/** Type-ahead address suggestions (OpenStreetMap street names + the typed house number). Never throws. */
+export async function addressSuggest(q: string, signal?: AbortSignal): Promise<{ label: string; zip: string | null }[]> {
+  try {
+    const r = await fetch(`/api/geocode/suggest?q=${encodeURIComponent(q)}`, { credentials: 'same-origin', signal });
+    if (!r.ok) return [];
+    return ((await r.json()).suggestions ?? []) as { label: string; zip: string | null }[];
+  } catch { return []; }
+}
+
 export async function geocodeLookup(q: string): Promise<SubjectCandidate[]> {
   const r = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`, { credentials: 'same-origin' });
   if (r.status === 401) throw Object.assign(new Error('Sign-in required'), { status: 401 });

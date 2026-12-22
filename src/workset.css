@@ -87,6 +87,7 @@ li.pickable > .row { flex: 1; min-width: 0; }
 
 /* ---------------------------------------------------------------- report preview */
 body.report-open { overflow: auto; }
+.report-print-copy { display: none; }
 .report-overlay { position: fixed; inset: 0; z-index: 70; overflow: auto; background: #50555e; }
 .report-toolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; background: #1e2126; border-bottom: 1px solid var(--line); }
 .report-toolbar .spacer { flex: 1; }
@@ -151,6 +152,9 @@ body.report-open { overflow: auto; }
   body.report-open > *:not(#report) { display: none !important; }
   body.report-open #report { position: static; overflow: visible; background: #fff; }
   .report-toolbar, .report-hint { display: none !important; }
+  /* Print and PDF always use the Buyer Comp Report (filled in just before printing), never the internal view on screen. */
+  #report .report-body, #report .report-status { display: none !important; }
+  #report .report-print-copy { display: block !important; }
   .report { box-shadow: none; margin: 0; padding: 0; max-width: none; }
   .report a { color: #1d4ed8; }
   .report-map img, .report-map .pin, .report-map, .cmp .subj, .report-note, .cmp thead th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

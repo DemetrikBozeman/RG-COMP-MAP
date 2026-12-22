@@ -2,16 +2,16 @@
 // /api/hooks/* (shared secret) and /api/public/proof/* (published seller-proof maps only).
 // Writes must be JSON with the X-RG-Request header (blocks cross-site form posts).
 import crypto from 'node:crypto';
-import { emailStatus, sendEmail, emailDeliveryStatus, crmStatus, searchContacts, sheetStatus, syncSheetRow } from './integrations.mjs';
+import { emailStatus, sendEmail, emailDeliveryStatus, crmStatus, searchContacts, sheetStatus, syncSheetRow, estimatorStatus, runEstimator, crmSyncProperty, buyersStatus, loadBuyers } from './integrations.mjs';
+import { renderBuyerReport, buyerText, buyerDocument, assertBuyerSafe, BUYER_TITLE } from './buyer-report.mjs';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' };
 const now = () => new Date().toISOString();
 const err = (status, message) => Object.assign(new Error(message), { status });
 const str = (v, max = 2000) => (v == null ? null : String(v).slice(0, max));
 const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
-const PRIVATE_LINK = /(drive|docs)\.google\.com/i;
 
-export const OFFER_STATUSES = ['recorded', 'sent', 'countered', 'accepted', 'declined', 'withdrawn', 'closed'];
+export const OFFER_STATUSES = ['draft', 'recorded', 'sent', 'countered', 'accepted', 'declined', 'withdrawn', 'closed'];
 const TIERS = ['light', 'medium', 'heavy'];
 /** Facts a verification vouches for; changing one sends the closing back for re-verification. */
 const VERIFY_FIELDS = ['status', 'contractPrice', 'dispoPrice', 'assignmentFee', 'closeDate', 'address', 'lon', 'lat'];
@@ -22,21 +22,167 @@ async function readJson(req, limit) {
   for await (const c of req) { size += c.length; if (size > limit) throw err(413, 'Request too large'); chunks.push(c); }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw err(400, 'Body must be JSON'); }
 }
-function withHistory(rec, by, action, data = {}, note = null) {
-  return { ...rec, history: [...(rec.history ?? []), { at: now(), by, action, ...(Object.keys(data).length ? { data } : {}), ...(note ? { note } : {}) }] };
+function withHistory(rec, by, action, data = {}, note = null, where = null) {
+  return { ...rec, history: [...(rec.history ?? []), { at: now(), by, action, ...(Object.keys(data).length ? { data } : {}), ...(note ? { note } : {}), ...(where ? { where } : {}) }] };
 }
-const summary = (r, sends) => {
+/** Lead source is required on new staff submissions; this is the explicit answer for unknown/legacy records. */
+export const LEAD_UNKNOWN = 'Unknown — needs review';
+/** Columns a list can show and export. Seller contact details and private photo or listing links are never exported. */
+export const LIST_COLUMNS = [
+  ['address', 'Address'], ['zip', 'ZIP'], ['record_type', 'Record type'], ['property_type', 'Property type'], ['beds', 'Beds'], ['baths', 'Baths'], ['sqft', 'Sq ft'], ['year_built', 'Year built'],
+  ['occupancy', 'Occupancy'], ['condition', 'Overall condition'], ['rehab_level', 'Rehab level'], ['comps_selected', 'Comps selected'], ['assessment', 'Assessment'], ['latest_estimate', 'Latest generated estimate'],
+  ['offer_status', 'Latest offer status'], ['offer_amount', 'Latest offer amount'], ['draft_offer', 'Draft offer'], ['assigned_to', 'Assigned to'], ['next_step', 'Next step'], ['due', 'Due'], ['notes', 'List notes'],
+  ['other_lists', 'Also on lists'], ['added_by', 'Added by'], ['added_at', 'Added'],
+];
+const NOT_EXPORTABLE = ['Seller contact details', 'Private Drive photo links', 'Listing links'];
+const COL_IDS = LIST_COLUMNS.map((c) => c[0]);
+const BASE_COLS = ['address', 'zip', 'record_type', 'property_type', 'beds', 'baths', 'sqft', 'assigned_to', 'next_step', 'due', 'notes'];
+export const NEXT_STEPS = ['Needs Comps', 'Ready for Review', 'Needs Walkthrough', 'Call Seller', 'Offer Follow-up', 'Research'];
+const LIST_TEMPLATES = [
+  { id: 'needs-comps', name: 'Needs Comps', kind: 'team', builtIn: true, hint: 'Properties waiting for comps', columns: ['address', 'zip', 'property_type', 'beds', 'baths', 'sqft', 'rehab_level', 'comps_selected', 'assigned_to', 'next_step', 'due'], defaults: { nextStep: 'Needs Comps' } },
+  { id: 'offer-follow-up', name: 'Offer Follow-up', kind: 'team', builtIn: true, hint: 'Offers made that need a follow-up', columns: ['address', 'zip', 'offer_status', 'offer_amount', 'latest_estimate', 'assigned_to', 'next_step', 'due', 'notes'], defaults: { nextStep: 'Offer Follow-up' } },
+  { id: 'neighborhood-research', name: 'Neighborhood Research', kind: 'personal', builtIn: true, hint: 'Properties to study in an area', columns: ['address', 'zip', 'record_type', 'property_type', 'beds', 'sqft', 'condition', 'notes'], defaults: { nextStep: 'Research' } },
+  { id: 'follow-up', name: 'Follow up', kind: 'personal', builtIn: true, columns: BASE_COLS, defaults: {} }, { id: 'hot-leads', name: 'Hot leads', kind: 'team', builtIn: true, columns: BASE_COLS, defaults: {} },
+  { id: 'offers-out', name: 'Offers out', kind: 'team', builtIn: true, columns: ['address', 'zip', 'offer_status', 'offer_amount', 'assigned_to', 'next_step', 'due'], defaults: { nextStep: 'Offer Follow-up' } }, { id: 'comp-research', name: 'Comp research', kind: 'personal', builtIn: true, columns: BASE_COLS, defaults: {} },
+];
+const cleanCols = (v) => (Array.isArray(v) ? [...new Set(v.map(String).filter((c) => COL_IDS.includes(c)))] : null);
+const cleanDefaults = (d) => ({ nextStep: str(d?.nextStep, 300) || null, assignee: str(d?.assignee, 120) || null, dueDays: Number.isInteger(Number(d?.dueDays)) && Number(d?.dueDays) > 0 && Number(d?.dueDays) <= 365 ? Number(d.dueDays) : null });
+const csvCell = (v) => { const t = v == null ? '' : String(v); return /[",\n\r]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"` : t; };
+const SOURCE_KINDS = ['deal', 'comp', 'search', 'saved'];
+const cleanSources = (v) => (Array.isArray(v) ? v.slice(0, 12).map((x) => ({ kind: SOURCE_KINDS.includes(x?.kind) ? x.kind : 'search', id: str(x?.id, 160), label: str(x?.label, 120) })).filter((x) => x.id || x.kind === 'search') : []);
+const mergeSources = (a = [], b = []) => { const out = [...a]; for (const x of b) if (!out.some((y) => y.kind === x.kind && y.id === x.id)) out.push(x); return out; };
+const addrKey = (a) => String(a ?? '').toLowerCase().split(',')[0].replace(/[.#]/g, ' ').replace(/\b(street)\b/g, 'st').replace(/\b(avenue)\b/g, 'ave').replace(/\b(drive)\b/g, 'dr').replace(/\b(road)\b/g, 'rd').replace(/\b(boulevard)\b/g, 'blvd').replace(/\b(circle)\b/g, 'cir').replace(/\b(lane)\b/g, 'ln').replace(/\b(court)\b/g, 'ct').replace(/\s+/g, ' ').trim();
+const summary = (r, sends, events = []) => {
   const mine = sends.filter((s) => s.reportId === r.id).sort((a, b) => b.attemptedAt.localeCompare(a.attemptedAt));
+  const ev = events.filter((e) => e.reportId === r.id);
   return {
+    activity: { prints: ev.filter((e) => e.kind === 'print').length, downloads: ev.filter((e) => e.kind === 'download').length, internalExports: ev.filter((e) => e.mode === 'internal' && e.kind !== 'save').length },
     id: r.id, family: r.family, version: r.version, parentId: r.parentId ?? null, createdAt: r.createdAt, createdBy: r.createdBy,
     title: r.title, address: r.subject?.label ?? null, zip: r.subject?.zip ?? null, compCount: r.snapshot?.rows?.length ?? 0, gaps: r.gaps?.length ?? 0,
     email: mine[0] ? { status: mine[0].status, to: mine[0].to, at: mine[0].attemptedAt, count: mine.length } : null,
   };
 };
 
-export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
+// ---- listing photos for the Buyer Comp Report: fetched once by the server and embedded, never linked.
+// Only the listing-photo host the comp data uses is fetched (the snapshot can come from the browser).
+const GALLERY_HOST = /^https:\/\/static\.wixstatic\.com\/media\/[A-Za-z0-9_~.-]+$/;
+const galleryCache = new Map(); // url -> { data: dataURL | null, at }
+const galleryUrls = (c) => (Array.isArray(c?.photos?.gallery) ? c.photos.gallery : []).filter((u) => typeof u === 'string' && GALLERY_HOST.test(u)).slice(0, 3);
+async function fetchGalleryPhoto(u) {
+  const hit = galleryCache.get(u);
+  if (hit && (hit.data || Date.now() - hit.at < 10 * 60e3)) return hit.data; // failures are retried after 10 minutes
+  let data = null;
+  try {
+    const r = await fetch(`${u}/v1/fit/w_640,h_480,q_75/photo.jpg`, { redirect: 'error', signal: AbortSignal.timeout(8000) });
+    const type = (r.headers.get('content-type') ?? '').split(';')[0].trim();
+    if (r.ok && ['image/jpeg', 'image/png', 'image/webp'].includes(type)) {
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length && buf.length <= 1.5 * 1024 * 1024) data = `data:${type};base64,${buf.toString('base64')}`;
+    }
+  } catch { /* unavailable: the comp simply has no photo in the buyer copy */ }
+  if (galleryCache.size > 400) galleryCache.delete(galleryCache.keys().next().value);
+  galleryCache.set(u, { data, at: Date.now() });
+  return data;
+}
+/** Fetch the listing photos of the snapshot's third-party comps before the buyer copy is built. */
+async function prepPhotos(snapshot) {
+  const urls = [...new Set((snapshot?.rows ?? []).filter((r) => !r?.comp?.dealId).flatMap((r) => galleryUrls(r.comp)))].slice(0, 45);
+  await Promise.all(urls.map(fetchGalleryPhoto));
+}
+
+export function createApi({ store, isApprover, roles = (e) => ({ approver: isApprover(e), dealEditor: isApprover(e) }), hookSecret, funnelUrl }) {
   const send = (res, status, body) => { res.writeHead(status, { ...JSON_HEADERS, 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' }); res.end(JSON.stringify(body)); };
   const needApprover = (user) => { if (!isApprover(user.email)) throw err(403, 'Only an approver can do this. Approvers are listed in RG_MAPS_APPROVERS on the server.'); };
+  const needDealEditor = (user) => { if (!roles(user.email).dealEditor) throw err(403, 'Only an admin or a dispositions manager can change deal information or confirm a closing.'); };
+  /** Embeddable photos for a buyer copy, as data URLs so the file stands alone and never links anywhere.
+   *  RG closing: photos uploaded to that deal in RG Maps, cover first. Third-party comp: its public listing
+   *  photos, fetched by the server beforehand (prepPhotos) from the one listing-photo host the data uses. */
+  const photosFor = (c) => {
+    if (!c?.dealId) return galleryUrls(c).map((u) => galleryCache.get(u)?.data).filter(Boolean);
+    const tx = store.list('deals').find((t) => (c.txId && t.id === c.txId) || `TX:${t.id}` === c.dealId || (t.dealId && t.dealId === c.dealId));
+    if (!tx) return [];
+    return store.list('photos').filter((p) => p.for === `deal:${tx.id}` && ['image/jpeg', 'image/png', 'image/webp'].includes(p.type))
+      .sort((a, b) => (b.id === tx.coverPhotoId) - (a.id === tx.coverPhotoId) || String(a.at).localeCompare(String(b.at))).slice(0, 3)
+      .map((p) => { const buf = store.readFile(p.id); return buf && buf.length <= 3 * 1024 * 1024 ? `data:${p.type};base64,${buf.toString('base64')}` : null; }).filter(Boolean);
+  };
+  /** The Buyer Comp Report, always rebuilt from the saved snapshot with today's public-field rules (older saved reports included). */
+  const buyerOf = async (snapshot, mapImage) => { await prepPhotos(snapshot); const o = { mapImage, photosFor }; return { html: assertBuyerSafe(renderBuyerReport(snapshot, o)), text: buyerText(snapshot, o) }; };
+  const buyerOfReport = async (r) => (r.snapshot ? buyerOf(r.snapshot, r.mapImage) : { html: '<p>This saved report has no snapshot, so no Buyer Comp Report can be built.</p>', text: '' });
+  const listVisible = (l, by) => !!l && (l.kind === 'team' || l.owner === by);
+  /** The shared property for an address, created once; a new source record (deal, listing) is linked to it. */
+  const propertyFor = (pIn, by) => {
+    if (!str(pIn?.address) || num(pIn.lon) == null || num(pIn.lat) == null) throw err(400, 'Give propertyId, or a property with address, lon and lat');
+    const srcs = cleanSources(pIn.sources);
+    const found = store.list('properties').find((x) => addrKey(x.address) === addrKey(pIn.address) && Math.abs(x.lon - num(pIn.lon)) < 0.002 && Math.abs(x.lat - num(pIn.lat)) < 0.002);
+    if (found) {
+      const merged = mergeSources(found.sources, srcs);
+      // Facts from the source record fill only what the shared record does not know yet.
+      const add = Object.fromEntries(Object.entries(pIn.details && typeof pIn.details === 'object' ? pIn.details : {}).filter(([k2, v]) => v != null && v !== '' && (found.details?.[k2] == null || found.details[k2] === '')));
+      if (merged.length === (found.sources ?? []).length && !Object.keys(add).length) return found;
+      return store.put('properties', withHistory({ ...found, sources: merged, details: { ...(found.details ?? {}), ...add }, updatedAt: now() }, by, 'link-source', { sources: srcs.map((x) => `${x.kind}:${x.id}`), ...(Object.keys(add).length ? { filled: Object.keys(add) } : {}) }), by);
+    }
+    return store.insert('properties', withHistory({ id: store.newId('PROP'), address: str(pIn.address, 200), zip: str(pIn.zip, 10), lon: num(pIn.lon), lat: num(pIn.lat), details: pIn.details && typeof pIn.details === 'object' ? pIn.details : {}, sources: srcs, createdAt: now(), createdBy: by, updatedAt: now() }, by, 'create'), by);
+  };
+  const dueIn = (days) => (days ? new Date(Date.now() + days * 864e5).toISOString().slice(0, 10) : null);
+  /** Add one property to a list; an existing (not removed) membership is returned, never duplicated. */
+  const addEntry = (l, prop, b, by) => {
+    const dup = store.list('listentries').find((e) => e.listId === l.id && e.propertyId === prop.id && !e.removed);
+    if (dup) return { entry: dup, property: prop, existed: true };
+    const d = l.defaults ?? {};
+    const entry = store.insert('listentries', withHistory({ id: store.newId('ENT'), listId: l.id, propertyId: prop.id, notes: str(b.notes, 4000) ?? '', assignee: str(b.assignee, 120) ?? d.assignee ?? null, nextStep: str(b.nextStep, 300) ?? d.nextStep ?? null, due: /^\d{4}-\d{2}-\d{2}$/.test(b.due ?? '') ? b.due : dueIn(d.dueDays), removed: false, addedBy: by, addedAt: now() }, by, 'add', b.where ? { where: str(b.where, 60) } : {}), by);
+    return { entry, property: prop, existed: false };
+  };
+  const templatesFor = (by) => [...LIST_TEMPLATES, ...store.list('listtemplates').filter((t) => t.kind === 'team' || t.owner === by)];
+  /** One CSV row per list entry, only with exportable columns. */
+  const exportRow = (e, by) => {
+    const p = store.get('properties', e.propertyId) ?? { details: {} }; const d = p.details ?? {};
+    const offers = store.list('offers').filter((o) => o.propertyId === p.id || (p.address && addrKey(o.address) === addrKey(p.address))).sort((x, y) => String(x.updatedAt).localeCompare(String(y.updatedAt)));
+    const made = offers.filter((o) => o.status !== 'draft'); const last = made[made.length - 1];
+    const est = store.list('estimates').filter((x) => x.propertyId === p.id && x.result).sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt))).pop();
+    const kinds = { deal: 'RG deal', comp: 'Outside listing', search: 'Searched address', saved: 'Saved property' };
+    return {
+      address: p.address, zip: p.zip, record_type: [...new Set((p.sources ?? []).map((x) => kinds[x.kind] ?? x.kind))].join(' + ') || 'Saved property', property_type: d.propertyType, beds: d.beds, baths: d.baths, sqft: d.sqft, year_built: d.yearBuilt,
+      occupancy: d.occupancy, condition: p.condition?.overall ?? '', rehab_level: p.condition?.rehab ?? p.work?.tier ?? '', comps_selected: p.work?.picks?.length ?? 0, assessment: p.assessment?.status ?? '',
+      latest_estimate: est ? `${est.result.low ?? ''}-${est.result.high ?? ''}` : '', offer_status: last?.status ?? '', offer_amount: last?.amount ?? '', draft_offer: offers.some((o) => o.status === 'draft') ? 'yes' : '',
+      assigned_to: e.assignee, next_step: e.nextStep, due: e.due, notes: e.notes, added_by: e.addedBy, added_at: String(e.addedAt ?? '').slice(0, 10),
+      other_lists: store.list('listentries').filter((x) => x.propertyId === e.propertyId && x.listId !== e.listId && !x.removed).map((x) => store.get('lists', x.listId)).filter((l) => listVisible(l, by)).map((l) => l.name).join('; '),
+    };
+  };
+  /** Cash-buyer matches for a property (read only: viewing never contacts a buyer). */
+  const buyerMatches = (p, ctx) => {
+    const d = p.details ?? {}; const rehab = p.condition?.rehab && p.condition.rehab !== 'unknown' ? p.condition.rehab : p.work?.tier ?? null;
+    const est = store.list('estimates').filter((x) => x.propertyId === p.id && x.result).sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt))).pop();
+    const price = est ? (est.result.high ?? est.result.low) : null; const key = addrKey(p.address);
+    const out = [];
+    for (const b of loadBuyers()) {
+      const c = b.criteria ?? {}; const matched = [], unknown = [], missed = [];
+      const areas = [...(c.zips ?? []), ...(c.areas ?? [])];
+      if (areas.length) { const hit = (c.zips ?? []).includes(p.zip) || (c.areas ?? []).some((a) => [ctx.zoneName, ctx.neighborhood].filter(Boolean).some((n) => n.toLowerCase() === String(a).toLowerCase())); (hit ? matched : missed).push(hit ? `Target area: ${[p.zip, ctx.zoneName, ctx.neighborhood].filter(Boolean).find((x) => (c.zips ?? []).includes(x) || (c.areas ?? []).map((a) => String(a).toLowerCase()).includes(String(x).toLowerCase()))}` : 'Outside the target areas'); }
+      else unknown.push('Buyer has no target areas on file');
+      if (c.propertyTypes?.length) { if (!d.propertyType) unknown.push('Property type unknown'); else (c.propertyTypes.includes(d.propertyType) ? matched : missed).push(c.propertyTypes.includes(d.propertyType) ? `Property type: ${d.propertyType}` : `Buys ${c.propertyTypes.join(', ')}, not ${d.propertyType}`); }
+      else unknown.push('Buyer has no property-type preference on file');
+      if (c.budgetMin != null || c.budgetMax != null) { if (price == null) unknown.push('No generated estimate to compare with the budget'); else { const ok = (c.budgetMin == null || price >= c.budgetMin) && (c.budgetMax == null || price <= c.budgetMax); (ok ? matched : missed).push(ok ? `Budget fits the estimate ($${price.toLocaleString('en-US')})` : 'Estimate is outside the budget'); } }
+      else unknown.push('Buyer has no budget on file');
+      if (c.rehab?.length) { if (!rehab) unknown.push('Rehab level not assessed'); else (c.rehab.includes(rehab) ? matched : missed).push(c.rehab.includes(rehab) ? `Rehab preference: ${rehab}` : `Prefers ${c.rehab.join(', ')} rehab`); }
+      else unknown.push('Buyer has no rehab preference on file');
+      const interest = (b.interest ?? []).find((i) => addrKey(i.address) === key && i.status === 'confirmed');
+      if (!interest && (missed.length || !matched.length)) continue;
+      out.push({ id: b.id, name: b.name, url: b.url ?? null, label: interest ? 'Confirmed interest' : 'Potential match', interest: interest ? { at: interest.at ?? null, note: interest.note ?? null } : null, matched, unknown, missed: interest ? missed : [] });
+    }
+    return out.sort((x, y) => (y.label === 'Confirmed interest') - (x.label === 'Confirmed interest') || y.matched.length - x.matched.length);
+  };
+  const photoTarget = (key) => {
+    const m = /^(deal|property):(.+)$/.exec(String(key ?? '')); if (!m) throw err(400, 'for must be deal:<id> or property:<id>');
+    const col = m[1] === 'deal' ? 'deals' : 'properties'; const rec = store.get(col, m[2]); if (!rec) throw err(404, 'Record not found');
+    return { col, rec };
+  };
+  const canPhoto = (t, user) => {
+    if (t.col === 'properties') return; // shared property record: any signed-in staff
+    const d = t.rec;
+    if (!(d.source === 'manual' || d.crmOpportunityId || d.crmPropertyId)) throw err(400, 'Photos can be uploaded to manually added or CRM-linked deals.');
+    if (!roles(user.email).dealEditor && d.createdBy !== user.email) throw err(403, 'Only the person who added this deal, an admin or a dispositions manager can change its photos.');
+  };
+  const reportEvent = (reportId, kind, mode, by, extra = {}) => { const ev = { id: store.newId('EVT'), reportId, kind, mode, by, at: now(), ...extra }; store.insert('reportevents', ev, by); return ev; };
 
   async function syncRow(col, rec) {
     const row = col === 'offers'
@@ -71,7 +217,7 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
       lon, lat, zone: str(input.zone, 80), propertyType: str(input.propertyType, 40), beds: num(input.beds), baths: num(input.baths), sqft: num(input.sqft), tier: TIERS.includes(input.tier) ? input.tier : null,
       dealId: str(input.dealId, 80), propertyId: str(input.propertyId, 80), reportId: str(input.reportId, 80), estimateId: str(input.estimateId, 80), leadRef: str(input.leadRef, 120),
       emailStatus: str(input.emailStatus, 40), sendId: str(input.sendId, 80),
-      sentAt: str(input.sentAt, 40) ?? (status === 'recorded' ? null : now()), createdAt: now(), updatedAt: now(), createdBy: by,
+      sentAt: str(input.sentAt, 40) ?? (status === 'recorded' || status === 'draft' ? null : now()), createdAt: now(), updatedAt: now(), createdBy: by,
     }, by, 'create', { status, amount }, str(input.note, 500));
     return { rec: store.insert('offers', rec, by), changed: true };
   }
@@ -86,7 +232,9 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
       tier: TIERS.includes(input.tier) ? input.tier : undefined, condition: str(input.condition, 200), propertyType: str(input.propertyType, 40), beds: num(input.beds), baths: num(input.baths), sqft: num(input.sqft),
       leadSource: str(input.leadSource, 80), transactionSource: str(input.transactionSource, 80), whyItWorked: str(input.whyItWorked, 2000), doDifferently: str(input.doDifferently, 2000),
       dealId: str(input.dealId, 40), propertyId: str(input.propertyId, 80),
+      crmPropertyId: str(input.crmPropertyId, 80), crmOpportunityId: str(input.crmOpportunityId, 80),
     };
+    const where = str(input.where, 60);
     // "verified" is never taken from the request: only an approver verifies a closing (POST /api/deals/:id/verify).
     for (const [k, v] of Object.entries(fields)) if (v === undefined || v === null) delete fields[k];
     if (fields.closeDate && !/^\d{4}-\d{2}-\d{2}$/.test(fields.closeDate)) throw err(400, 'closeDate must be YYYY-MM-DD');
@@ -98,8 +246,9 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
       // Keep what each field was, so a correction never loses the original value.
       const before = input.previous && typeof input.previous === 'object' ? input.previous : {};
       const fromTo = Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, { from: prev[k] ?? before[k] ?? null, to: v }]));
-      let rec = withHistory({ ...prev, ...changes, updatedAt: now() }, by, 'update', fromTo, str(input.note, 500));
-      if (prev.verified && Object.keys(changes).some((k) => VERIFY_FIELDS.includes(k))) rec = withHistory({ ...rec, verified: false, verifiedBy: null, verifiedAt: null }, by, 'unverify', {}, 'Closing facts changed after verification; needs re-verification.');
+      let rec = withHistory({ ...prev, ...changes, updatedAt: now() }, by, 'update', fromTo, str(input.note, 500), where);
+      if (prev.verified && Object.keys(changes).some((k) => VERIFY_FIELDS.includes(k))) rec = withHistory({ ...rec, verified: false, verifiedBy: null, verifiedAt: null, closingStatus: rec.status === 'closed' ? 'pending' : null }, by, 'unverify', {}, 'Closing facts changed after confirmation; needs confirming again.', where);
+      else if (changes.status === 'closed' && !rec.verified) rec = { ...rec, closingStatus: 'pending' };
       return { rec: store.put('deals', rec, by, 'update'), changed: true };
     }
     if (!fields.address && !fields.dealId) throw err(400, 'A new transaction needs an address, or the RG deal ID (dealId) it updates');
@@ -107,7 +256,10 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
     // A first correction to a deal-sheet deal records what the deal sheet said (sent by the client) as "from".
     const prevVals = input.previous && typeof input.previous === 'object' ? input.previous : null;
     const created = prevVals ? Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, k in prevVals ? { from: prevVals[k] ?? null, to: v } : v])) : fields;
-    return { rec: store.insert('deals', withHistory({ id, source, status: 'closed', ...fields, verified: false, createdAt: now(), updatedAt: now(), createdBy: by }, by, fields.dealId && !fields.address ? 'correct' : 'create', created, str(input.note, 500)), by), changed: true };
+    const status = fields.status ?? 'closed';
+    // A newly submitted closing is pending until an authorized user confirms it (POST /api/deals/:id/confirm).
+    const closingStatus = !fields.dealId && status === 'closed' ? 'pending' : null;
+    return { rec: store.insert('deals', withHistory({ id, source, status, ...fields, verified: false, closingStatus, createdAt: now(), updatedAt: now(), createdBy: by }, by, fields.dealId && !fields.address ? 'correct' : 'create', created, str(input.note, 500), where), by), changed: true };
   }
   function insertEstimate(input, by, source) {
     const id = str(input.estimateId ?? input.id, 120) || store.newId('EST');
@@ -163,11 +315,15 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
       const [a, id, action] = parts;
 
       if (a === 'config' && req.method === 'GET') {
-        return send(res, 200, { user: user.email, approver: isApprover(user.email), store: { durable: store.durable }, email: emailStatus(), crm: crmStatus(), sheet: sheetStatus(), hooks: { configured: !!hookSecret }, funnelUrl: funnelUrl || null }), true;
+        return send(res, 200, { user: user.email, approver: isApprover(user.email), roles: roles(user.email), store: { durable: store.durable }, email: emailStatus(), crm: crmStatus(), sheet: sheetStatus(), estimator: estimatorStatus(), buyers: buyersStatus(), hooks: { configured: !!hookSecret }, funnelUrl: funnelUrl || null, nextSteps: NEXT_STEPS }), true;
       }
       if (a === 'store' && req.method === 'GET') { // read-only listing for the client
-        const allowed = ['ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps'];
+        const allowed = ['ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'opplinks', 'attachments', 'listtemplates'];
+        if (id === 'listtemplates') return send(res, 200, templatesFor(by)), true;
         if (!allowed.includes(id)) throw err(404, 'Not found');
+        // Personal lists (and their entries) are visible only to their owner.
+        if (id === 'lists') return send(res, 200, store.list('lists').filter((l) => listVisible(l, by))), true;
+        if (id === 'listentries') { const vis = new Set(store.list('lists').filter((l) => listVisible(l, by)).map((l) => l.id)); return send(res, 200, store.list('listentries').filter((e) => vis.has(e.listId))), true; }
         return send(res, 200, store.list(id)), true;
       }
 
@@ -177,7 +333,8 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
           const q = (url.searchParams.get('q') ?? '').toLowerCase(), byQ = (url.searchParams.get('by') ?? '').toLowerCase();
           const from = url.searchParams.get('from'), to = url.searchParams.get('to'), em = url.searchParams.get('email');
           const sends = store.list('sends');
-          let list = store.list('reports').map((r) => summary(r, sends));
+          const events = store.list('reportevents');
+          let list = store.list('reports').map((r) => summary(r, sends, events));
           if (q) list = list.filter((r) => `${r.address} ${r.zip} ${r.title}`.toLowerCase().includes(q));
           if (byQ) list = list.filter((r) => r.createdBy.toLowerCase().includes(byQ));
           if (from) list = list.filter((r) => r.createdAt.slice(0, 10) >= from);
@@ -185,15 +342,38 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
           if (em === 'none') list = list.filter((r) => !r.email); else if (em) list = list.filter((r) => r.email?.status === em);
           return send(res, 200, list.sort((x, y) => y.createdAt.localeCompare(x.createdAt))), true;
         }
-        if (req.method === 'GET' && id) {
+        if (req.method === 'GET' && id && !action) {
           const r = store.get('reports', id); if (!r) throw err(404, 'Report not found');
           const fam = store.list('reports').filter((x) => x.family === r.family).map((x) => ({ id: x.id, version: x.version, createdAt: x.createdAt, createdBy: x.createdBy }));
-          return send(res, 200, { ...r, versions: fam.sort((x, y) => x.version - y.version), sends: store.list('sends').filter((s) => s.reportId === id).sort((x, y) => y.attemptedAt.localeCompare(x.attemptedAt)) }), true;
+          return send(res, 200, { ...r, external: await buyerOfReport(r), versions: fam.sort((x, y) => x.version - y.version), sends: store.list('sends').filter((s) => s.reportId === id).sort((x, y) => y.attemptedAt.localeCompare(x.attemptedAt)), events: store.list('reportevents').filter((e) => e.reportId === id).sort((x, y) => y.at.localeCompare(x.at)) }), true;
+        }
+        if (req.method === 'POST' && id === 'buyer-preview') {
+          const b = await readJson(req, 8 * 1024 * 1024);
+          return send(res, 200, { html: (await buyerOf(b.snapshot, b.mapImage)).html }), true;
+        }
+        if (req.method === 'POST' && id && action === 'events') {
+          const r = store.get('reports', id); if (!r) throw err(404, 'Report not found');
+          const b = await readJson(req, 4096);
+          const kind = ['print', 'preview'].includes(b.kind) ? b.kind : null; if (!kind) throw err(400, 'kind must be print or preview');
+          // Printing always prints the Buyer Comp Report; there is no internal print.
+          return send(res, 200, reportEvent(id, kind, 'buyer', by)), true;
+        }
+        if (req.method === 'GET' && id && action === 'download') {
+          const r = store.get('reports', id); if (!r) throw err(404, 'Report not found');
+          // Downloads are always the Buyer Comp Report. The internal copy is viewed in RG Maps only, for every role.
+          const asked = url.searchParams.get('mode'); if (asked && !['buyer', 'seller'].includes(asked)) throw err(403, `The internal report can only be viewed in RG Maps. Download the ${BUYER_TITLE} instead.`);
+          const html = buyerDocument((await buyerOfReport(r)).html, r.subject?.label);
+          reportEvent(id, 'download', 'buyer', by);
+          const name = `buyer-comp-report-${r.id}-v${r.version}.html`;
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+          res.end(html); return true;
         }
         if (req.method === 'POST' && !id) {
           const b = await readJson(req, 8 * 1024 * 1024);
           if (!b.snapshot || !Array.isArray(b.snapshot.rows) || !b.snapshot.rows.length) throw err(400, 'A report needs at least one selected comp');
-          if (typeof b.external?.html !== 'string' || PRIVATE_LINK.test(b.external.html)) throw err(400, 'External report content is missing or contains a private Drive link');
+          // The complete snapshot is kept for staff (Comp Report History). The buyer copy is never stored as
+          // trusted HTML: it is rebuilt from the snapshot's public fields whenever it is shown or sent.
+          await buyerOf(b.snapshot, b.mapImage);
           const parent = b.parentId ? store.get('reports', String(b.parentId)) : null;
           if (b.parentId && !parent) throw err(400, 'Parent report not found');
           const family = parent?.family ?? null;
@@ -203,9 +383,11 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
             id: rid, family: family ?? rid, version, parentId: parent?.id ?? null, createdAt: now(), createdBy: by, title: str(b.title, 200),
             subject: b.snapshot.subject ?? null, snapshot: b.snapshot, gaps: Array.isArray(b.gaps) ? b.gaps : [], guidance: b.guidance ?? null,
             mapImage: typeof b.mapImage === 'string' && b.mapImage.startsWith('data:image/') ? b.mapImage : null,
-            internalHtml: typeof b.internalHtml === 'string' ? b.internalHtml : null, external: { html: b.external.html, text: str(b.external.text, 200000) },
+            internalHtml: typeof b.internalHtml === 'string' ? b.internalHtml : null,
           };
-          return send(res, 201, summary(store.insert('reports', rec, by), [])), true;
+          const saved = store.insert('reports', rec, by);
+          reportEvent(rid, 'save', 'both', by);
+          return send(res, 201, summary(saved, [])), true;
         }
         if (req.method === 'POST' && id && action === 'send') {
           const r = store.get('reports', id); if (!r) throw err(404, 'Report not found');
@@ -213,10 +395,11 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
           const to = String(b.to ?? '').trim();
           if (!/^[^@\s<>"']+@[^@\s<>"']+\.[^@\s<>"']+$/.test(to)) throw err(400, 'Enter a valid email address');
           const subject = str(b.subject, 200) || `Comparable properties: ${r.subject?.label ?? 'report'}`;
+          const buyer = await buyerOfReport(r);
           const intro = str(b.message, 4000) ?? '';
           const escHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-          const html = `${intro ? `<p>${escHtml(intro).replace(/\n/g, '<br>')}</p>` : ''}${r.external.html}`;
-          const result = await sendEmail(store.dir, { to, subject, html, text: `${intro}\n\n${r.external.text ?? ''}`, attachments: [{ filename: 'comp-report.html', content: `<!doctype html><meta charset="utf-8"><title>${escHtml(subject)}</title>${r.external.html}` }] });
+          const html = `${intro ? `<p>${escHtml(intro).replace(/\n/g, '<br>')}</p>` : ''}${buyer.html}`;
+          const result = await sendEmail(store.dir, { to, subject, html, text: `${intro}\n\n${buyer.text}`, attachments: [{ filename: `buyer-comp-report-${r.id}-v${r.version}.html`, content: buyerDocument(buyer.html, r.subject?.label) }] });
           const sid = store.newId('SND');
           const rec = { id: sid, reportId: r.id, family: r.family, version: r.version, to, toSource: b.contactId ? 'crm' : 'manual', contactId: str(b.contactId, 80), contactName: str(b.contactName, 120), subject, message: intro, provider: emailStatus().provider, status: result.status, providerId: result.providerId, detail: result.detail, attemptedAt: now(), by, history: [{ at: now(), status: result.status, detail: result.detail }] };
           // Offer stated in this email: logged automatically as "sent" (or "recorded" if the email did not go out).
@@ -231,6 +414,7 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
             rec.offerId = o.id;
           }
           store.insert('sends', rec, by);
+          reportEvent(r.id, 'email', 'buyer', by, { status: result.status, sendId: sid });
           return send(res, result.status === 'failed' ? 502 : 200, rec), true;
         }
       }
@@ -293,32 +477,238 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
         return send(res, 200, store.put('overrides', withHistory({ ...prev, fields: { ...prev.fields, ...fields }, updatedAt: now() }, by, 'edit', fields, str(b.note, 500)), by)), true;
       }
       // ---- saved subject properties (search results are temporary until saved)
+      if (a === 'properties' && req.method === 'POST' && id && action === 'work') {
+        // Work in progress on a property (selected comps, comp notes, subject rehab): shared by every list it is on.
+        const p0 = store.get('properties', id); if (!p0) throw err(404, 'Property not found');
+        const b = await readJson(req, 64 * 1024);
+        const picks = Array.isArray(b.picks) ? b.picks.slice(0, 40).map((x) => ({ id: str(x?.id, 160), note: str(x?.note, 1000) ?? '' })).filter((x) => x.id) : p0.work?.picks ?? [];
+        const work = { picks, tier: TIERS.includes(b.tier) ? b.tier : p0.work?.tier ?? null, updatedAt: now(), updatedBy: by };
+        return send(res, 200, store.put('properties', { ...p0, work }, by, 'work')), true;
+      }
+      if (a === 'properties' && req.method === 'POST' && id && action === 'assessment') {
+        // Draft: the guided form's progress (any step). Final: confirmed facts and condition go to the shared property profile.
+        const p0 = store.get('properties', id); if (!p0) throw err(404, 'Property not found');
+        const b = await readJson(req, 32 * 1024);
+        const F = ['propertyType', 'beds', 'baths', 'sqft', 'yearBuilt', 'occupancy'];
+        const facts = Object.fromEntries(F.map((k2) => [k2, ['beds', 'baths', 'sqft', 'yearBuilt'].includes(k2) ? num(b.facts?.[k2]) : str(b.facts?.[k2], 80) || null]));
+        if (facts.beds != null && (facts.beds < 0 || facts.beds > 40)) throw err(400, 'Beds must be between 0 and 40');
+        if (facts.baths != null && (facts.baths < 0 || facts.baths > 40)) throw err(400, 'Baths must be between 0 and 40');
+        if (facts.sqft != null && (facts.sqft < 100 || facts.sqft > 30000)) throw err(400, 'Square footage must be between 100 and 30,000');
+        if (facts.yearBuilt != null && (facts.yearBuilt < 1800 || facts.yearBuilt > 2100)) throw err(400, 'Year built must be between 1800 and 2100');
+        const OVERALL = ['Excellent', 'Good', 'Fair', 'Poor', 'Not assessed'];
+        const c = b.condition ?? {};
+        const condition = { overall: OVERALL.includes(c.overall) ? c.overall : 'Not assessed', rehab: [...TIERS, 'unknown'].includes(c.rehab) ? c.rehab : 'unknown', repairs: Array.isArray(c.repairs) ? c.repairs.slice(0, 20).map((x) => str(x, 80)).filter(Boolean) : [], notes: str(c.notes, 2000) ?? '' };
+        const step = [1, 2, 3].includes(Number(b.step)) ? Number(b.step) : 1;
+        const final = !!b.final;
+        const assessment = { facts, condition, step, status: final ? 'saved' : 'draft', updatedAt: now(), updatedBy: by, savedAt: final ? now() : p0.assessment?.savedAt ?? null };
+        if (!final) return send(res, 200, store.put('properties', { ...p0, assessment }, by, 'assessment-draft')), true;
+        const details = { ...(p0.details ?? {}), ...facts, condition: condition.notes || p0.details?.condition || null };
+        const diff = Object.fromEntries(Object.keys(details).filter((k2) => JSON.stringify(p0.details?.[k2] ?? null) !== JSON.stringify(details[k2] ?? null)).map((k2) => [k2, { from: p0.details?.[k2] ?? null, to: details[k2] ?? null }]));
+        if (JSON.stringify(p0.condition ?? null) !== JSON.stringify(condition)) diff.condition = { from: p0.condition ?? null, to: condition };
+        const work = condition.rehab !== 'unknown' ? { ...(p0.work ?? { picks: [] }), tier: condition.rehab, updatedAt: now(), updatedBy: by } : p0.work;
+        let rec = withHistory({ ...p0, details, condition, assessment, work, updatedAt: now() }, by, 'assessment', diff, str(b.note, 500), 'workspace/offer-estimate');
+        rec = { ...rec, crmSync: { ...(await crmSyncProperty(store.dir, rec)), at: now() } };
+        return send(res, 200, store.put('properties', rec, by, 'assessment')), true;
+      }
+      if (a === 'properties' && req.method === 'POST' && id && action === 'estimate') {
+        const p0 = store.get('properties', id); if (!p0) throw err(404, 'Property not found');
+        if (p0.assessment?.status !== 'saved') throw err(409, 'Save the property and condition assessment before generating an estimate.');
+        const b = await readJson(req, 32 * 1024);
+        const inputs = { address: p0.address, zip: p0.zip, facts: p0.assessment.facts, condition: p0.assessment.condition, zone: b.zone && typeof b.zone === 'object' ? JSON.parse(JSON.stringify(b.zone).slice(0, 4000)) : null, comps: (p0.work?.picks ?? []).map((x) => x.id) };
+        const result = await runEstimator(inputs);
+        const rec = { id: store.newId('EST'), source: 'maps-estimator', kind: 'generated', status: 'generated', propertyId: p0.id, createdAt: now(), createdBy: by, subject: { address: p0.address, zip: p0.zip }, inputs, missing: Object.entries(inputs.facts).filter(([, v]) => v == null).map(([k2]) => k2), rules: null, result: { low: result.low, high: result.high, basis: result.basis }, confidence: result.version ? { score: null, version: result.version } : null, reviewReasons: [], funnel: null, page: null, leadRef: null };
+        store.insert('estimates', rec, by);
+        store.put('properties', withHistory({ ...p0, updatedAt: now() }, by, 'estimate', { estimateId: rec.id, low: result.low, high: result.high }, null, 'workspace/offer-estimate'), by);
+        return send(res, 201, rec), true;
+      }
+      if (a === 'buyers' && id === 'match' && req.method === 'GET') {
+        const st = buyersStatus();
+        if (!st.available) return send(res, 200, { ...st, matches: [] }), true;
+        const p0 = store.get('properties', url.searchParams.get('propertyId') ?? ''); if (!p0) throw err(404, 'Property not found');
+        return send(res, 200, { ...st, matches: buyerMatches(p0, { zoneName: str(url.searchParams.get('zone'), 80), neighborhood: str(url.searchParams.get('nbh'), 80) }) }), true;
+      }
+      if (a === 'properties' && req.method === 'POST' && id && action === 'link') {
+        const p0 = store.get('properties', id); if (!p0) throw err(404, 'Property not found');
+        const b = await readJson(req, 8 * 1024);
+        const crm = { contactId: str(b.contactId, 80) ?? p0.crm?.contactId ?? null, contactName: str(b.contactName, 120) ?? p0.crm?.contactName ?? null, crmPropertyId: str(b.crmPropertyId, 80) ?? p0.crm?.crmPropertyId ?? null, crmOpportunityId: str(b.crmOpportunityId, 80) ?? p0.crm?.crmOpportunityId ?? null };
+        return send(res, 200, store.put('properties', withHistory({ ...p0, crm }, by, 'link', { contactId: crm.contactId, crmPropertyId: crm.crmPropertyId, crmOpportunityId: crm.crmOpportunityId }), by, 'link')), true;
+      }
       if (a === 'properties' && req.method === 'POST') {
         const b = await readJson(req, 32 * 1024);
         if (!str(b.address) || num(b.lon) == null || num(b.lat) == null) throw err(400, 'address, lon and lat are required');
-        const pid = id ?? store.newId('PROP');
+        // One shared record per address: saving the same address again returns the existing property.
+        const same = !id ? store.list('properties').find((x) => addrKey(x.address) === addrKey(b.address) && Math.abs(x.lon - num(b.lon)) < 0.002 && Math.abs(x.lat - num(b.lat)) < 0.002) : null;
+        const pid = id ?? same?.id ?? store.newId('PROP');
         const prev = store.get('properties', pid);
-        const rec = { ...(prev ?? { id: pid, createdAt: now(), createdBy: by }), address: str(b.address, 200), zip: str(b.zip, 10), lon: num(b.lon), lat: num(b.lat), details: b.details ?? {}, updatedAt: now() };
-        return send(res, 200, store.put('properties', withHistory(rec, by, prev ? 'edit' : 'create'), by)), true;
+        const details = { ...(prev?.details ?? {}), ...(b.details && typeof b.details === 'object' ? b.details : {}) };
+        const diff = prev ? Object.fromEntries(Object.keys(details).filter((k2) => JSON.stringify(prev.details?.[k2] ?? null) !== JSON.stringify(details[k2] ?? null)).map((k2) => [k2, { from: prev.details?.[k2] ?? null, to: details[k2] ?? null }])) : {};
+        const sources = mergeSources(prev?.sources, cleanSources(b.sources));
+        if (prev && !Object.keys(diff).length) return send(res, 200, sources.length !== (prev.sources ?? []).length ? store.put('properties', withHistory({ ...prev, sources }, by, 'link-source', { sources: sources.map((x) => `${x.kind}:${x.id}`) }), by) : prev), true;
+        const rec = { ...(prev ?? { id: pid, createdAt: now(), createdBy: by }), address: str(b.address, 200), zip: str(b.zip, 10), lon: num(b.lon), lat: num(b.lat), details, sources, updatedAt: now() };
+        return send(res, 200, store.put('properties', withHistory(rec, by, prev ? 'edit' : 'create', diff, str(b.note, 500), str(b.where, 60)), by)), true;
+      }
+
+      // ---- saved lists: personal or team; entries link a shared property record to a list
+      if (a === 'lists' && req.method === 'GET' && !id) {
+        const entries = store.list('listentries').filter((e) => !e.removed);
+        return send(res, 200, { templates: templatesFor(by), columns: LIST_COLUMNS, notExportable: NOT_EXPORTABLE, nextSteps: NEXT_STEPS, lists: store.list('lists').filter((l) => listVisible(l, by)).map((l) => ({ ...l, count: entries.filter((e) => e.listId === l.id).length })) }), true;
+      }
+      if (a === 'lists' && req.method === 'POST') {
+        const b = await readJson(req, 8 * 1024);
+        if (id) {
+          const l = store.get('lists', id); if (!listVisible(l, by)) throw err(404, 'List not found');
+          if (l.kind === 'personal' && l.owner !== by) throw err(403, 'Not your list');
+          if (action === 'export') {
+            // Rows from a list the user can see, only the columns allowed for export (seller contact details and private links never are).
+            const want = cleanCols(b.columns) ?? l.columns ?? BASE_COLS; if (!want.length) throw err(400, 'Choose at least one column');
+            const asked = Array.isArray(b.columns) ? b.columns.map(String).filter((c) => !COL_IDS.includes(c)) : [];
+            let entries = store.list('listentries').filter((e) => e.listId === l.id && !e.removed);
+            if (Array.isArray(b.entryIds)) { const ids = new Set(b.entryIds.map(String)); entries = entries.filter((e) => ids.has(e.id)); }
+            const head = want.map((c) => LIST_COLUMNS.find((x) => x[0] === c)[1]);
+            const csv = [head.map(csvCell).join(','), ...entries.map((e) => { const r = exportRow(e, by); return want.map((c) => csvCell(r[c])).join(','); })].join('\r\n');
+            store.insert('activity', { id: store.newId('ACT'), kind: 'list-export', listId: l.id, rows: entries.length, columns: want, by, at: now() }, by);
+            return send(res, 200, { csv, rows: entries.length, columns: want, omitted: asked, notExportable: NOT_EXPORTABLE, filename: `rg-list-${l.name.replace(/[^\w-]+/g, '-').toLowerCase()}-${now().slice(0, 10)}.csv` }), true;
+          }
+          if (l.kind === 'personal' && l.owner !== by) throw err(403, 'Not your list');
+          if (l.kind === 'team' && l.owner !== by && b.kind) throw err(403, 'Only the person who made a team list can change who sees it');
+          const patch = { name: str(b.name, 80) || l.name, ...(cleanCols(b.columns) ? { columns: cleanCols(b.columns) } : {}), ...(b.defaults ? { defaults: cleanDefaults(b.defaults) } : {}) };
+          return send(res, 200, store.put('lists', withHistory({ ...l, ...patch }, by, patch.name !== l.name ? 'rename' : 'edit', patch.name !== l.name ? { from: l.name, to: patch.name } : {}), by)), true;
+        }
+        const tpl = templatesFor(by).find((t) => t.id === b.template);
+        const name = str(b.name, 80) || tpl?.name; if (!name) throw err(400, 'Name the list');
+        const kind = (b.kind ?? tpl?.kind) === 'team' ? 'team' : 'personal';
+        const rec = withHistory({ id: store.newId('LST'), name, kind, owner: by, template: tpl?.id ?? null, columns: cleanCols(b.columns) ?? tpl?.columns ?? BASE_COLS, defaults: cleanDefaults(b.defaults ?? tpl?.defaults), createdAt: now() }, by, 'create');
+        return send(res, 201, store.insert('lists', rec, by)), true;
+      }
+      if (a === 'listtemplates' && req.method === 'POST' && !id) {
+        const b = await readJson(req, 8 * 1024);
+        const name = str(b.name, 80); if (!name) throw err(400, 'Name the template');
+        const from = b.fromList ? store.get('lists', str(b.fromList, 80)) : null; if (b.fromList && !listVisible(from, by)) throw err(404, 'List not found');
+        const rec = withHistory({ id: store.newId('TPL'), name, kind: b.kind === 'team' ? 'team' : 'personal', owner: by, hint: str(b.hint, 160), columns: cleanCols(b.columns) ?? from?.columns ?? BASE_COLS, defaults: cleanDefaults(b.defaults ?? from?.defaults), createdAt: now() }, by, 'create', from ? { fromList: from.id } : {});
+        return send(res, 201, store.insert('listtemplates', rec, by)), true;
+      }
+      if (a === 'listentries' && req.method === 'POST' && id === 'bulk') {
+        // Save a group (a map selection) to one list. Each property is reused or created once; existing memberships are reported, not duplicated.
+        const b = await readJson(req, 512 * 1024);
+        const l = store.get('lists', str(b.listId, 80)); if (!listVisible(l, by)) throw err(404, 'List not found');
+        const items = Array.isArray(b.items) ? b.items.slice(0, 500) : []; if (!items.length) throw err(400, 'Nothing to save');
+        const added = [], existed = [], failed = [];
+        for (const it of items) {
+          try {
+            const prop = it.propertyId ? store.get('properties', str(it.propertyId, 80)) : propertyFor(it.property, by);
+            if (!prop) throw err(404, 'Property not found');
+            const r = addEntry(l, prop, { ...b, where: 'map-selection' }, by); (r.existed ? existed : added).push({ entryId: r.entry.id, propertyId: prop.id, address: prop.address });
+          } catch (e) { failed.push({ address: str(it.property?.address ?? it.propertyId, 200), error: e.message }); }
+        }
+        return send(res, 200, { listId: l.id, added, existed, failed }), true;
+      }
+      if (a === 'listentries' && req.method === 'POST' && id === 'bulk-update') {
+        // Assign and follow up on several entries at once; every entry keeps its own history.
+        const b = await readJson(req, 64 * 1024);
+        const ids = Array.isArray(b.ids) ? b.ids.slice(0, 500).map(String) : [];
+        const fields = { assignee: b.assignee === undefined ? undefined : str(b.assignee, 120) || null, nextStep: b.nextStep === undefined ? undefined : str(b.nextStep, 300) || null, due: b.due === undefined ? undefined : b.due === '' || b.due == null ? null : /^\d{4}-\d{2}-\d{2}$/.test(b.due) ? b.due : (() => { throw err(400, 'due must be YYYY-MM-DD'); })() };
+        const out = [];
+        for (const eid of ids) {
+          const e = store.get('listentries', eid); if (!e || e.removed || !listVisible(store.get('lists', e.listId), by)) throw err(404, `Entry ${eid} not found`);
+          const changes = Object.fromEntries(Object.entries(fields).filter(([k2, v]) => v !== undefined && v !== (e[k2] ?? null)));
+          out.push(Object.keys(changes).length ? store.put('listentries', withHistory({ ...e, ...changes, updatedAt: now() }, by, 'edit', Object.fromEntries(Object.entries(changes).map(([k2, v]) => [k2, { from: e[k2] ?? null, to: v }])), null, 'list/bulk'), by) : e);
+        }
+        return send(res, 200, { entries: out }), true;
+      }
+      if (a === 'listentries' && req.method === 'POST') {
+        const b = await readJson(req, 32 * 1024);
+        if (!id) {
+          const l = store.get('lists', str(b.listId, 80)); if (!listVisible(l, by)) throw err(404, 'List not found');
+          let prop = b.propertyId ? store.get('properties', str(b.propertyId, 80)) : null;
+          if (b.propertyId && !prop) throw err(404, 'Property not found');
+          if (!prop) prop = propertyFor(b.property, by);
+          else if (b.property?.sources) prop = propertyFor({ ...b.property, address: prop.address, lon: prop.lon, lat: prop.lat }, by);
+          const r = addEntry(l, prop, b, by);
+          return send(res, r.existed ? 200 : 201, r), true;
+        }
+        const e = store.get('listentries', id); if (!e || !listVisible(store.get('lists', e.listId), by)) throw err(404, 'Entry not found');
+        if (action === 'restore' && e.removed && store.list('listentries').some((x) => x.id !== e.id && x.listId === e.listId && x.propertyId === e.propertyId && !x.removed)) throw err(409, 'This property is already on the list again, so the old entry was not restored.');
+        if (action === 'remove' || action === 'restore') return send(res, 200, store.put('listentries', withHistory({ ...e, removed: action === 'remove' }, by, action), by, action)), true;
+        if (action === 'move') {
+          const to = store.get('lists', str(b.listId, 80)); if (!listVisible(to, by)) throw err(404, 'Target list not found');
+          const dup = store.list('listentries').find((x) => x.listId === to.id && x.propertyId === e.propertyId && !x.removed);
+          if (b.copy) {
+            if (dup) return send(res, 200, { entry: dup, existed: true }), true;
+            return send(res, 201, { entry: store.insert('listentries', withHistory({ ...e, id: store.newId('ENT'), listId: to.id, history: [], addedBy: by, addedAt: now() }, by, 'copy', { from: e.listId }), by) }), true;
+          }
+          if (dup) { store.put('listentries', withHistory({ ...e, removed: true }, by, 'move-merged', { to: to.id }), by); return send(res, 200, { entry: dup, merged: true }), true; }
+          return send(res, 200, { entry: store.put('listentries', withHistory({ ...e, listId: to.id }, by, 'move', { from: e.listId, to: to.id }), by) }), true;
+        }
+        const fields = { notes: str(b.notes, 4000), assignee: str(b.assignee, 120), nextStep: str(b.nextStep, 300), due: b.due === '' ? null : /^\d{4}-\d{2}-\d{2}$/.test(b.due ?? '') ? b.due : undefined };
+        const changes = Object.fromEntries(Object.entries(fields).filter(([k2, v]) => v !== undefined && b[k2] !== undefined && v !== e[k2]));
+        if (!Object.keys(changes).length) return send(res, 200, e), true;
+        return send(res, 200, store.put('listentries', withHistory({ ...e, ...changes, updatedAt: now() }, by, 'edit', Object.fromEntries(Object.entries(changes).map(([k2, v]) => [k2, { from: e[k2] ?? null, to: v }]))), by)), true;
+      }
+
+      // ---- photos for manually added / CRM-linked deals and saved properties (stored on this server)
+      if (a === 'photos' && req.method === 'GET' && id) {
+        const ph = store.get('photos', id); const buf = ph ? store.readFile(ph.id) : null; if (!buf) throw err(404, 'Photo not found');
+        res.writeHead(200, { 'Content-Type': ph.type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Length': buf.length }); res.end(buf); return true;
+      }
+      if (a === 'photos' && req.method === 'POST' && !id) {
+        const t = photoTarget(url.searchParams.get('for')); canPhoto(t, user);
+        const type = String(req.headers['content-type'] ?? '').split(';')[0].trim();
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) throw err(415, 'Upload a JPEG, PNG or WebP image');
+        // Client-chosen upload id makes a retry of the same file idempotent.
+        const uid = String(req.headers['x-upload-id'] ?? ''); const pid = /^[A-Za-z0-9-]{8,40}$/.test(uid) ? `PH-${uid}` : store.newId('PH');
+        const prevPh = store.get('photos', pid); if (prevPh) return send(res, 200, prevPh), true;
+        const chunks = []; let size = 0; for await (const c of req) { size += c.length; if (size > 10 * 1024 * 1024) throw err(413, 'Photos must be 10 MB or smaller'); chunks.push(c); }
+        const buf = Buffer.concat(chunks); if (!buf.length) throw err(400, 'Empty upload');
+        const magic = buf.subarray(0, 12).toString('hex');
+        if (!(magic.startsWith('ffd8ff') || magic.startsWith('89504e47') || (magic.startsWith('52494646') && buf.subarray(8, 12).toString() === 'WEBP'))) throw err(415, 'The file is not a JPEG, PNG or WebP image');
+        store.putFile(pid, buf);
+        const ph = store.insert('photos', { id: pid, for: url.searchParams.get('for'), type, bytes: buf.length, filename: str(decodeURIComponent(String(req.headers['x-filename'] ?? 'photo')), 120), by, at: now() }, by);
+        if (!t.rec.coverPhotoId) store.put(t.col, withHistory({ ...t.rec, coverPhotoId: pid }, by, 'cover', { photoId: pid }), by, 'cover');
+        return send(res, 201, ph), true;
+      }
+      if (a === 'photos' && req.method === 'POST' && id && action === 'cover') {
+        const ph = store.get('photos', id); if (!ph) throw err(404, 'Photo not found');
+        const t = photoTarget(ph.for); canPhoto(t, user);
+        return send(res, 200, store.put(t.col, withHistory({ ...t.rec, coverPhotoId: id }, by, 'cover', { photoId: id }), by, 'cover')), true;
       }
       // ---- RG transactions (manual add / correct) and offers (manual log / status)
-      if (a === 'deals' && req.method === 'POST' && id && (action === 'verify' || action === 'unverify')) {
-        const d = store.get('deals', id); if (!d) throw err(404, 'Transaction not found');
-        needApprover(user);
+      if (a === 'deals' && req.method === 'POST' && id && (action === 'verify' || action === 'confirm' || action === 'unverify')) {
+        let d = store.get('deals', id); if (!d) throw err(404, 'Transaction not found');
+        needDealEditor(user);
         const b = await readJson(req, 16 * 1024);
-        if (!str(b.note)) throw err(400, action === 'verify' ? 'Say what confirms the closing (e.g. settlement statement, title company email)' : 'Say why verification is withdrawn');
-        if (action === 'verify') {
+        if (!str(b.note)) throw err(400, action !== 'unverify' ? 'Name the supporting evidence (e.g. settlement statement, title company email)' : 'Say why the confirmation is withdrawn');
+        if (action !== 'unverify') {
+          // The confirming user reviews or enters the close date and the financial fields; changes are recorded first.
+          const edits = { closeDate: str(b.closeDate, 20) ?? undefined, contractPrice: num(b.contractPrice) ?? undefined, dispoPrice: num(b.dispoPrice) ?? undefined, assignmentFee: num(b.assignmentFee) ?? undefined };
+          for (const k2 of Object.keys(edits)) if (edits[k2] === undefined || JSON.stringify(edits[k2]) === JSON.stringify(d[k2])) delete edits[k2];
+          if (Object.keys(edits).length) d = upsertDeal({ ...edits, transactionId: id, note: `Entered while confirming the closing: ${str(b.note, 300)}`, where: str(b.where, 60) ?? 'confirm-closing', previous: b.previous }, by, d.source).rec;
           // A correction record for a deal-sheet deal holds only what staff changed; the client sends the facts
           // the approver is looking at, and they are recorded with the verification.
           const facts = { status: d.status ?? str(b.facts?.status, 20), closeDate: d.closeDate ?? str(b.facts?.closeDate, 20), contractPrice: d.contractPrice ?? num(b.facts?.contractPrice), dispoPrice: d.dispoPrice ?? num(b.facts?.dispoPrice) };
           if (facts.status !== 'closed') throw err(400, 'Only a closed transaction can be verified');
           if (!facts.closeDate || facts.contractPrice == null) throw err(400, 'Add the close date and the contract price before verifying');
           if (d.verified) return send(res, 200, d), true;
-          return send(res, 200, store.put('deals', withHistory({ ...d, verified: true, verifiedBy: by, verifiedAt: now(), verifyNote: str(b.note, 500), verifiedFacts: facts }, by, 'verify', facts, str(b.note, 500)), by, 'verify')), true;
+          Object.assign(facts, { assignmentFee: d.assignmentFee ?? num(b.facts?.assignmentFee) });
+          return send(res, 200, store.put('deals', withHistory({ ...d, verified: true, closingStatus: 'confirmed', verifiedBy: by, verifiedAt: now(), verifyNote: str(b.note, 500), verifiedFacts: facts }, by, 'confirm-closing', facts, str(b.note, 500), str(b.where, 60)), by, 'verify')), true;
         }
-        return send(res, 200, store.put('deals', withHistory({ ...d, verified: false, verifiedBy: null, verifiedAt: null }, by, 'unverify', {}, str(b.note, 500)), by, 'unverify')), true;
+        return send(res, 200, store.put('deals', withHistory({ ...d, verified: false, closingStatus: d.status === 'closed' ? 'pending' : null, verifiedBy: null, verifiedAt: null }, by, 'unverify', {}, str(b.note, 500), str(b.where, 60)), by, 'unverify')), true;
       }
-      if (a === 'deals' && req.method === 'POST') { const b = await readJson(req, 64 * 1024); const out = upsertDeal({ ...b, transactionId: id ?? b.transactionId }, by, 'manual'); return send(res, 200, out.rec), true; }
+      if (a === 'deals' && req.method === 'POST') {
+        const b = await readJson(req, 64 * 1024);
+        const txId = id ?? b.transactionId;
+        const prev = txId ? store.get('deals', txId) : null;
+        if (prev || b.dealId) {
+          // Changing an existing deal (or the deal sheet's record of one) is an admin / dispositions-manager action.
+          needDealEditor(user);
+          if (!str(b.note)) throw err(400, 'Give the reason or source for this change');
+        } else if (!str(b.leadSource)) throw err(400, `Answer the lead source (choose “${LEAD_UNKNOWN}” if it is not known)`);
+        const out = upsertDeal({ ...b, transactionId: txId }, by, 'manual');
+        return send(res, 200, out.rec), true;
+      }
+      if (a === 'offers' && req.method === 'POST' && id && action === 'sync') {
+        const o = store.get('offers', id); if (!o) throw err(404, 'Offer not found');
+        return send(res, 200, await syncRow('offers', o)), true; // the sheet row is matched by ID, so a retry never duplicates it
+      }
       if (a === 'offers' && req.method === 'POST') { const b = await readJson(req, 64 * 1024); let out = upsertOffer({ ...b, offerId: id ?? b.offerId }, by, 'staff'); if (out.changed) out = { rec: await syncRow('offers', out.rec) }; return send(res, 200, out.rec), true; }
       if (a === 'estimates' && req.method === 'POST') { const b = await readJson(req, 128 * 1024); let out = insertEstimate(b, by, 'staff'); if (out.changed) out = { rec: await syncRow('estimates', out.rec) }; return send(res, 200, out.rec), true; }
 
@@ -330,7 +720,13 @@ export function createApi({ store, isApprover, hookSecret, funnelUrl }) {
         if (!str(b.name)) throw err(400, 'Name the neighborhood');
         if (!ring || ring.length < 3) throw err(400, 'Draw a boundary with at least three points');
         const prev = store.get('neighborhoods', nid);
-        const rec = withHistory({ ...(prev ?? { id: nid, createdAt: now(), createdBy: by }), name: str(b.name, 80), zip: str(b.zip, 10), polygon: ring, status: b.status === 'active' ? 'active' : 'candidate', updatedAt: now() }, by, prev ? 'edit' : 'create', { status: b.status === 'active' ? 'active' : 'candidate' }, str(b.note, 500));
+        // A boundary becomes active for pricing only after an approver reviews it; an edit to an active
+        // boundary by anyone else sends it back to candidate.
+        const wantActive = b.status === 'active';
+        const unchangedActive = prev?.status === 'active' && JSON.stringify(prev.polygon) === JSON.stringify(ring);
+        if (wantActive && !isApprover(by) && !unchangedActive) throw err(403, 'An approver must review a neighborhood boundary before it becomes active for pricing. Save it as a candidate.');
+        const status = wantActive ? 'active' : 'candidate';
+        const rec = withHistory({ ...(prev ?? { id: nid, createdAt: now(), createdBy: by }), name: str(b.name, 80), zip: str(b.zip, 10), polygon: ring, status, boundarySource: str(b.boundarySource, 200) ?? prev?.boundarySource ?? 'Drawn by staff', boundaryVersion: str(b.boundaryVersion, 60) ?? prev?.boundaryVersion ?? now().slice(0, 10), reviewedBy: status === 'active' ? (unchangedActive && !isApprover(by) ? prev.reviewedBy ?? null : by) : null, ...(prev?.original ? { boundaryReview: status === 'active' ? 'approved' : prev.polygon && JSON.stringify(prev.polygon) !== JSON.stringify(ring) ? 'edited' : prev.boundaryReview ?? 'needs-review', ...(prev.polygon && JSON.stringify(prev.polygon) !== JSON.stringify(ring) ? { boundaryEditedBy: by, boundaryEditedAt: now() } : {}) } : {}), updatedAt: now() }, by, prev ? 'edit' : 'create', { status }, str(b.note, 500));
         return send(res, 200, store.put('neighborhoods', rec, by)), true;
       }
       // ---- seller-proof maps: staff build; publish is explicit and approver-only

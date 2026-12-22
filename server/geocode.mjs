@@ -41,6 +41,47 @@ async function photon(q) {
   }).filter((c) => !num || c.precision === 'address' || c.precision === 'street');
 }
 
+const SUFFIX = { street: 'St', avenue: 'Ave', boulevard: 'Blvd', drive: 'Dr', road: 'Rd', circle: 'Cir', lane: 'Ln', court: 'Ct', place: 'Pl', cove: 'Cv', parkway: 'Pkwy', highway: 'Hwy', terrace: 'Ter', trail: 'Trl', alley: 'Aly', north: 'N', south: 'S', east: 'E', west: 'W' };
+const abbreviate = (s) => s.replace(/\b[A-Za-z]+\b/g, (w) => SUFFIX[w.toLowerCase()] ?? w);
+const suggestCache = new Map();
+
+/**
+ * Type-ahead for subject addresses ("1263 Plant" → "1263 Plantation Blvd, Jackson, MS 39211").
+ * Photon matches street-name prefixes but not "number + partial street", so the house number is
+ * split off, the street matched in the Jackson metro, and the number put back. These are only
+ * suggestions: picking one runs the normal lookup (Census first) to place the subject.
+ */
+export async function suggestAddresses(qRaw) {
+  const q = String(qRaw ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const m = q.match(/^(\d+[A-Za-z]?)\s+(.{2,})$/);
+  if (!m) return { suggestions: [] };
+  const [, num, rest] = m;
+  const streetPart = rest.split(',')[0].trim();
+  const key = `${num}|${streetPart.toLowerCase()}`;
+  if (suggestCache.has(key)) return suggestCache.get(key);
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(streetPart)}&limit=12&lang=en&layer=street&bbox=${METRO_BBOX.join(',')}`;
+  const j = await fetchJson(url, 4000);
+  // Closest to downtown Jackson first, as for full lookups.
+  const centre = { lon: -90.18, lat: 32.3 };
+  const dist = (f) => { const [lon, lat] = f.geometry?.coordinates ?? [0, 0]; return metres({ lon, lat }, centre); };
+  const features = (j.features ?? []).slice().sort((a, b) => dist(a) - dist(b));
+  const seen = new Set();
+  const suggestions = [];
+  for (const f of features) {
+    const p = f.properties ?? {};
+    const street = p.name ?? p.street; const city = p.city ?? p.county ?? '';
+    if (!street) continue;
+    const label = `${num} ${abbreviate(street)}${city ? `, ${city}` : ''}, MS${p.postcode ? ` ${p.postcode}` : ''}`;
+    if (seen.has(label)) continue; seen.add(label);
+    suggestions.push({ label, zip: p.postcode ?? null });
+    if (suggestions.length >= 5) break;
+  }
+  const result = { suggestions };
+  if (suggestCache.size > 500) suggestCache.delete(suggestCache.keys().next().value);
+  suggestCache.set(key, result);
+  return result;
+}
+
 /** → { candidates: [...], tried: [...] }. Throws { unavailable: true } when every provider fails. */
 export async function geocodeSubject(qRaw) {
   const q = String(qRaw ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);

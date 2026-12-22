@@ -1,0 +1,9 @@
+[
+  { "id": "fixture-buyer-1", "name": "Fixture Buyer One (test)", "url": "https://crm.example.test/buyers/fixture-buyer-1",
+    "criteria": { "zips": ["39211", "39206"], "areas": ["Fondren"], "propertyTypes": ["SFH"], "budgetMin": 20000, "budgetMax": 90000, "rehab": ["light", "medium"] },
+    "interest": [{ "address": "1264 Plantation Blvd", "status": "confirmed", "at": "2026-12-10", "note": "Asked for this one by phone (fixture)" }] },
+  { "id": "fixture-buyer-2", "name": "Fixture Buyer Two (test)", "url": "https://crm.example.test/buyers/fixture-buyer-2",
+    "criteria": { "zips": ["39211"], "propertyTypes": [], "budgetMax": null, "rehab": ["medium", "heavy"] }, "interest": [] },
+  { "id": "fixture-buyer-3", "name": "Fixture Buyer Three (test)", "url": "https://crm.example.test/buyers/fixture-buyer-3",
+    "criteria": { "zips": ["39209"], "propertyTypes": ["Duplex"], "budgetMin": 30000, "budgetMax": 60000, "rehab": [] }, "interest": [] }
+]

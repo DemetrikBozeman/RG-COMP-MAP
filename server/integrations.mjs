@@ -7,11 +7,17 @@
 //                          RG_MAPS_CRM_PROVIDER=fixture → FIXTURE: data/fixtures/crm-contacts.json
 //   Offer-tracking sheet   GOOGLE_SERVICE_ACCOUNT_JSON (JSON or base64) + RG_MAPS_OFFER_SHEET_ID [+ RG_MAPS_OFFER_SHEET_TAB]
 //                          RG_MAPS_SHEET_PROVIDER=outbox → FIXTURE: writes rows to <data>/sheet-outbox.jsonl
+//   Offer estimator        RG_MAPS_ESTIMATOR_URL [+ RG_MAPS_ESTIMATOR_TOKEN]: POST { inputs } → { low, high, basis?, version? }
+//   CRM property profile   RG_MAPS_CRM_PROVIDER=fixture → FIXTURE: writes the saved facts to <data>/crm-outbox.jsonl
+//                          HighLevel: not written until RG maps its property fields (status stays "pending")
+//   CRM cash buyers        RG_MAPS_CRM_PROVIDER=fixture → FIXTURE: data/fixtures/crm-buyers.json
+//                          HighLevel: unavailable until RG maps its buyer-criteria fields
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const root = path.resolve(new URL('..', import.meta.url).pathname);
+const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const env = (k) => (process.env[k] ?? '').trim();
 
 // ---------------------------------------------------------------- email
@@ -119,4 +125,49 @@ export async function syncSheetRow(dataDir, row) {
     if (!r.ok) return { status: 'failed', detail: `Google Sheets refused the write (${r.status})` };
     return { status: 'synced', detail: at >= 0 ? `Updated row ${at + 1}` : 'Appended a row' };
   } catch (e) { return { status: 'failed', detail: e.message }; }
+}
+
+// ---------------------------------------------------------------- offer estimator
+export function estimatorStatus() {
+  const u = env('RG_MAPS_ESTIMATOR_URL');
+  if (!u) return { configured: false, provider: null, needs: 'RG_MAPS_ESTIMATOR_URL (the offer estimator endpoint)' };
+  return { configured: true, provider: 'http', fixture: false };
+}
+/** Ask the connected estimator for an offer estimate. Throws with a plain message when it cannot. */
+export async function runEstimator(inputs) {
+  const s = estimatorStatus(); if (!s.configured) throw Object.assign(new Error('Estimator not connected'), { status: 503 });
+  let r;
+  try {
+    r = await fetch(env('RG_MAPS_ESTIMATOR_URL'), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(env('RG_MAPS_ESTIMATOR_TOKEN') ? { Authorization: `Bearer ${env('RG_MAPS_ESTIMATOR_TOKEN')}` } : {}) }, body: JSON.stringify({ inputs }), signal: AbortSignal.timeout(20000) });
+  } catch (e) { throw Object.assign(new Error(`Could not reach the estimator: ${e.message}`), { status: 502 }); }
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j) throw Object.assign(new Error(`The estimator refused the request (${r.status})`), { status: 502 });
+  const n = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  const low = n(j.low ?? j.result?.low), high = n(j.high ?? j.result?.high);
+  if (low == null && high == null) throw Object.assign(new Error('The estimator returned no estimate'), { status: 502 });
+  return { low, high, basis: j.basis ? String(j.basis).slice(0, 300) : null, version: j.version ? String(j.version).slice(0, 40) : null };
+}
+
+// ---------------------------------------------------------------- CRM: property profile and cash buyers
+/** Send a property's saved facts and condition to the CRM's property profile. Returns a sync status; never throws. */
+export async function crmSyncProperty(dataDir, prop) {
+  const s = crmStatus();
+  if (!s.configured) return { status: 'not-connected', detail: 'CRM not connected. The facts are saved in RG Maps and will sync once the CRM is connected.' };
+  const facts = { propertyId: prop.id, address: prop.address, crmPropertyId: prop.crm?.crmPropertyId ?? null, details: prop.details ?? {}, condition: prop.condition ?? null };
+  if (s.provider === 'fixture') {
+    fs.appendFileSync(path.join(dataDir, 'crm-outbox.jsonl'), JSON.stringify({ at: new Date().toISOString(), facts }) + '\n');
+    return { status: 'written-to-outbox', detail: 'Fixture CRM: facts written to the server outbox, not to HighLevel.' };
+  }
+  return { status: 'pending', detail: 'Connected to HighLevel, but RG has not mapped its property fields yet, so the CRM record is not updated.' };
+}
+/** Cash buyers with their buy criteria, when the CRM provides them. */
+export function buyersStatus() {
+  const s = crmStatus();
+  if (s.provider === 'fixture') return { available: true, provider: 'fixture', fixture: true };
+  if (s.configured) return { available: false, provider: s.provider, reason: 'Connected to HighLevel, but RG has not mapped the buyer-criteria fields (target areas, property types, budget, rehab), so buyer matching is unavailable.' };
+  return { available: false, provider: null, reason: `CRM not connected (needs ${s.needs}).` };
+}
+export function loadBuyers() {
+  const b = buyersStatus(); if (!b.available) return [];
+  return JSON.parse(fs.readFileSync(path.join(root, 'data/fixtures/crm-buyers.json'), 'utf8'));
 }

@@ -113,12 +113,12 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 export function bandText(z: Zone, tier: Tier) {
   const g = z.guidance[tier];
   if (g.low == null || g.high == null) return '—';
-  if (g.high <= 0) return 'No formula spread';
+  if (g.high <= 0) return 'No offer at this rehab level';
   if (g.low < 0) return `Up to ${k(g.high)}`;
   return range(g.low, g.high);
 }
 export function zoneRangeText(z: Zone, tier: Tier) {
-  if (!z.approved) return 'Review needed';
+  if (!z.approved) return 'No zone range yet';
   return bandText(z, tier);
 }
 export const bandLabel = (z: Zone) => (z.bandStatus === 'approved' ? 'Approved' : 'Draft');

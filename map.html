@@ -14,6 +14,8 @@
       <button role="tab" id="tab-deals" data-mode="deals" aria-selected="true">Deal Map</button>
       <button role="tab" id="tab-offers" data-mode="offers" aria-selected="false">Offer Map</button>
     </div>
+    <button type="button" id="lists-btn" class="lists-btn">Saved Lists</button>
+    <button type="button" id="offers-log-btn" class="lists-btn offers-log-btn">Offers Log</button>
     <div class="search" role="search">
       <div class="search-field">
         <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -23,7 +25,6 @@
       </div>
     </div>
     <button type="button" id="style-toggle" class="style-toggle" aria-pressed="false" title="Switch between the dark map and a light map">Light map</button>
-    <div class="tier-control top-tier" role="radiogroup" aria-label="Rehab tier"></div>
     <div id="data-mode" class="data-mode"></div>
     <div id="account" class="account"></div>
   </header>
@@ -36,6 +37,7 @@
       <div id="panel-body" class="panel-body"></div>
     </aside>
     <aside id="tray" class="tray" aria-label="Selected comps" data-open="false"></aside>
+    <section id="dock" class="dock" hidden></section>
     <div id="dialog-host"></div>
     <div class="map-note"><span id="data-note"></span> · ZIP boundaries: 2020 US Census ZCTA · <button id="motion-toggle" type="button">Motion: system</button></div>
   </main>

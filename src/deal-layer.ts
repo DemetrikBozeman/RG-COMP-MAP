@@ -13,6 +13,8 @@ export interface DealLayerOptions {
   cardHtml?: (d: Deal) => string;
   /** On touch devices, a tap shows the photo card instead of selecting. */
   tapShowsCard?: boolean;
+  /** While true (map selection mode) pin and cluster clicks are left to the caller. */
+  suppress?: () => boolean;
 }
 
 export function defaultCard(d: Deal, approximate = false) {
@@ -87,7 +89,7 @@ export function createDealLayer(map: MLMap, initial: Deal[], opts: DealLayerOpti
   const hideCard = () => popup.remove();
 
   map.on('click', `${id}-clusters`, async (e: MapLayerMouseEvent) => {
-    const f = e.features?.[0]; if (!f) return;
+    const f = e.features?.[0]; if (!f || opts.suppress?.()) return;
     const zoom = await (map.getSource(id) as GeoJSONSource).getClusterExpansionZoom(f.properties!.cluster_id);
     ease(map, { center: (f.geometry as GeoJSON.Point).coordinates as [number, number], zoom: zoom + 0.4, duration: 800 });
   });
@@ -101,7 +103,7 @@ export function createDealLayer(map: MLMap, initial: Deal[], opts: DealLayerOpti
   map.on('mouseenter', `${id}-clusters`, () => (map.getCanvas().style.cursor = 'pointer'));
   map.on('mouseleave', `${id}-clusters`, () => (map.getCanvas().style.cursor = ''));
   map.on('click', pinLayer, (e) => {
-    const d = byId.get(e.features?.[0]?.properties!.id); if (!d) return;
+    const d = byId.get(e.features?.[0]?.properties!.id); if (!d || opts.suppress?.()) return;
     if (opts.tapShowsCard || !opts.onSelect) { showCard(d); highlighted = d.id; applyHalo(); return; }
     hideCard(); opts.onSelect(d);
   });
