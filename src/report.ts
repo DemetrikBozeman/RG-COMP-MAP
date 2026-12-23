@@ -4,7 +4,7 @@
 // Everything that leaves the app (print, PDF, download, email) is the Buyer Comp Report, which the server
 // builds from the snapshot's public fields (server/buyer-report.mjs). Saving stores the complete snapshot.
 import maplibregl, { type StyleSpecification } from 'maplibre-gl';
-import { esc, money, shortDate, TIER_LABEL, COMP_COLOR, COMP_SOURCE_LABEL, compSource, type Comp, type DriveLink } from './data';
+import { esc, money, shortDate, TIER_LABEL, COMP_COLOR, COMP_SOURCE_LABEL, compSource, noPhotoHtml, type Comp, type DriveLink } from './data';
 import type { Subject } from './compset';
 import type { Gap } from './guidance';
 import { compDate } from './requirements';
@@ -96,7 +96,7 @@ function detail(r: ReportRow, m: Mode) {
     ${r.note.trim() ? `<h4>${m === 'internal' ? 'Staff comparison note' : 'Comparison note'}</h4><p class="staff-note">${esc(r.note)}</p>` : m === 'internal' ? '<h4>Staff comparison note</h4><p class="muted">None</p>' : ''}
     ${c.listingUrl ? `<h4>Listing</h4><p><a href="${esc(c.listingUrl)}" target="_blank" rel="noopener noreferrer">${esc(c.listingUrl)}</a></p>` : ''}
     <h4>Photos</h4>
-    ${photos.length ? `<div class="photos">${photos.map((u, i) => `<figure><img src="${esc(wix(u))}" alt="Listing photo ${i + 1}" referrerpolicy="no-referrer" data-fallback="1" /></figure>`).join('')}</div><p class="muted small">Public listing photos from the source website.</p>` : '<p class="muted">No public listing photos.</p>'}
+    ${photos.length ? `<div class="photos">${photos.map((u, i) => `<figure><img src="${esc(wix(u))}" alt="Listing photo ${i + 1}" referrerpolicy="no-referrer" data-fallback="1" /></figure>`).join('')}</div><p class="muted small">Public listing photos from the source website.</p>` : noPhotoHtml('', 'compact')}
     ${m === 'internal' ? driveText(c.drive) : ''}
   </section>`;
 }
@@ -116,7 +116,7 @@ export function renderReport(s: ReportSnapshot, m: Mode, mapHtml: string) {
   const gaps = s.gaps?.length ? `<section class="report-gaps"><h2>Evidence gaps disclosed</h2><ul>${s.gaps.map((x) => `<li><strong>${esc(x.text)}</strong> ${esc(x.fix)}</li>`).join('')}</ul></section>` : '';
   return `<article class="report${m === 'external' ? ' external' : ''}" data-report-count="${s.rows.length}" data-report-mode="${m}">
       <header class="report-head">
-        <div><div class="report-brand"><span class="logo">RG</span> ${m === 'external' ? 'RG Investment Group · Comparable properties' : 'RG Comp Report'}</div><h1>${subj ? esc(subj.label) : 'No subject property set'}</h1>
+        <div><div class="report-brand"><img class="report-logo" src="/brand/rg-logo-black.png" width="40" height="28" alt="RG Investment Group"> ${m === 'external' ? 'RG Investment Group · Comparable properties' : 'RG Comp Report'}</div><h1>${subj ? esc(subj.label) : 'No subject property set'}</h1>
           <p>${s.zone ? `${esc(s.zone.name)} · ZIP ${esc(s.zone.zip)}${m === 'internal' ? ` · offer band ${esc(s.zone.band)} <span class="tag">${esc(s.zone.status)}</span>` : ''}` : subj ? `ZIP ${esc(subj.zip ?? 'unknown')} · <strong>Outside the mapped offer zones</strong>` : ''}</p></div>
         <dl><dt>Report date</dt><dd>${dateText2}</dd>${m === 'internal' ? `<dt>Prepared by</dt><dd>${esc(s.preparedBy ?? 'Signed-in staff')}</dd>` : '<dt>Prepared by</dt><dd>RG Investment Group</dd>'}<dt>Data</dt><dd>${s.live ? `Records as of ${s.dataAsOf ? esc(shortDate(s.dataAsOf)) : 'today'}` : 'Demo sample data'}</dd></dl>
       </header>

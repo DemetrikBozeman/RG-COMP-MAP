@@ -7,7 +7,7 @@ import './history.css';
 import './stage.css';
 import {
   loadData, loadLiveData, STATUS, STATUS_ORDER, TIERS, TIER_LABEL, SOURCE_LABEL, k, range, money, esc, shortDate, miles, zoneRangeText, bandText, bandLabel, dealPrice, opt,
-  COMP_SOURCES, COMP_COLOR, COMP_SOURCE_LABEL, compSource, DEAL_VIEWS,
+  COMP_SOURCES, COMP_COLOR, COMP_SOURCE_LABEL, compSource, DEAL_VIEWS, noPhotoHtml,
   type Dataset, type Deal, type Comp, type Zone, type Tier, type DealStatus, type DriveLink, type SourceId,
 } from './data';
 import { charcoalStyle, lightStyle, FONT_BOLD, FONT_REGULAR } from './basemap';
@@ -30,6 +30,8 @@ import { initSelect, selectClick, selectionActive, selectedItems, selectionSideb
 import { loadBuyBox, addBuyBoxLayer, setBuyBoxLayer, resolveAt, buyBoxSection, legendHtml as buyBoxLegend, rulesListHtml, ruleDetailHtml, ruleAction, MARKET_ID, type AreaRef } from './buybox';
 import { enterFromUrl, confirmHtml, confirmCandidate, clearOpp, oppBar, attachmentsHtml, openAttach, retrySync, refreshOpp, currentOpp } from './acq';
 import { openSavedReport } from './reports-ui';
+import { openOfferProof } from './offer-proof-ui';
+import { openSellerProof } from './proof-ui';
 import { quickViewHtml, wireQuickView, listingPhotos, type QuickPhoto } from './quickview';
 import { loadView, saveView, DEFAULT_VIEW, propPasses, listIndex, compInLists, offersShown, addMapListLayer, setMapListLayer, layersHtml, listLegendHtml, viewChanged, toggleLayerFilters, setLayerOpen, toggleMoreFilters, toggleExtras, collapseLayers, listColors, MAX_MAP_LISTS, type LayerId, type MapView, type ListIndex, type PropType } from './mapview';
 import { photosFor as storedPhotos, openListDock, dockTabOpen, closeDock } from './stage';
@@ -261,7 +263,7 @@ async function boot() {
   });
   initPropertyWs({
     store, subject: () => workset.subject, property: () => subjectProperty(), ensureProperty: () => ensureProperty(), view: () => state.wsView,
-    setView: (v, o) => setWsView(v, o?.step), rerender: () => rerenderWorkspace(), toast, reload: async (...cols) => { await reloadAndApply(...(cols as Parameters<typeof reloadAndApply>)); },
+    setView: (v, o) => setWsView(v, o?.step), rerender: () => rerenderWorkspace(), expandSheet: () => { if (isMobile()) sheet.set('full'); }, toast, reload: async (...cols) => { await reloadAndApply(...(cols as Parameters<typeof reloadAndApply>)); },
     applyAssessment, zoneInputs,
   });
   // The offers log opens in its own bottom panel; ?panel=offers-log deep links there.
@@ -298,7 +300,8 @@ function renderIdentity(who: { email: string; via: string } | null) {
   $('#data-mode').innerHTML = DEMO
     ? `<span class="mode-chip demo" title="Seeded sample records on real streets">Demo · sample data</span><a href="${esc(other)}">Live data</a>`
     : `<span class="mode-chip live">Live data</span><a href="${esc(other)}" title="Seeded sample records for demos and training">Demo</a>`;
-  $('#account').innerHTML = who ? `<span class="who" title="Signed in via ${esc(who.via)}">${esc(who.email)}${store?.config?.roles?.admin ? ' <span class="role-chip" title="Can change deal information, confirm closings and export internal reports">Admin</span>' : ''}${store?.config?.roles?.dispoManager ? ' <span class="role-chip" title="Can change deal information and confirm closings">Dispositions manager</span>' : ''}${store?.config?.approver ? ' <span class="role-chip" title="Can approve offer ranges and pin corrections">Approver</span>' : ''}</span><form method="post" action="/logout"><button type="submit">Sign out</button></form>` : '';
+  if (!$('#account').dataset.wired) { $('#account').dataset.wired = '1'; $('#account').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-open-proof]')) void openSellerProof(toast); }); }
+  $('#account').innerHTML = who ? `<span class="who" title="Signed in via ${esc(who.via)}">${esc(who.email)}${store?.config?.roles?.admin ? ' <span class="role-chip" title="Can change deal information, confirm closings and export internal reports">Admin</span>' : ''}${store?.config?.roles?.dispoManager ? ' <span class="role-chip" title="Can change deal information and confirm closings">Dispositions manager</span>' : ''}${store?.config?.approver ? ' <span class="role-chip" title="Can approve offer ranges and pin corrections">Approver</span>' : ''}</span>${store?.config?.roles?.proofPublisher ? '<button type="button" class="acct-btn" data-open-proof title="Build, preview, publish and unpublish Seller Proof Map cards">Seller Proof</button>' : ''}<form method="post" action="/logout"><button type="submit">Sign out</button></form>` : '';
   const note = $('#data-note');
   note.textContent = DEMO
     ? 'Demo mode: sample comps & deals on real streets'
@@ -965,7 +968,7 @@ function compView(c: Comp) {
   const gallery = c.photos?.gallery?.length
     ? `<figure class="gallery listing"><div class="gallery-main"><img src="${esc(listingPhoto(c.photos.gallery[state.photo % c.photos.gallery.length]))}" alt="Listing photo ${state.photo % c.photos.gallery.length + 1} of ${c.photos.gallery.length}" loading="lazy" referrerpolicy="no-referrer" />
         ${c.photos.gallery.length > 1 ? `<button type="button" class="gal-nav prev" data-action="photo" data-idx="${(state.photo + c.photos.gallery.length - 1) % c.photos.gallery.length}" aria-label="Previous photo">‹</button><button type="button" class="gal-nav next" data-action="photo" data-idx="${(state.photo + 1) % c.photos.gallery.length}" aria-label="Next photo">›</button>` : ''}
-        <figcaption>Public listing photo · ${state.photo % c.photos.gallery.length + 1}/${c.photos.gallery.length}</figcaption></div></figure>` : '';
+        <figcaption>Public listing photo · ${state.photo % c.photos.gallery.length + 1}/${c.photos.gallery.length}</figcaption></div></figure>` : noPhotoHtml();
   const rgPrices = p && (p.sellerAgreement != null || p.buyerDispo != null || p.reportedContract != null)
     ? `<div><span>RG seller agreement</span><strong>${m(p.sellerAgreement)}</strong></div><div><span>RG buyer dispo</span><strong>${m(p.buyerDispo)}</strong></div>${p.reportedContract != null ? `<div><span>Reported contract (pending reconciliation)</span><strong>${money(p.reportedContract)}</strong></div>` : ''}` : '';
   const rentRows = r && (r.inPlace != null || r.projected != null || r.unspecifiedBasis != null || r.stated)
@@ -1597,6 +1600,7 @@ function workspaceAction(el: HTMLElement): boolean {
     case 'sel-review': openReview(); return true;
     case 'sel-locate': locateKey(el.dataset.key!); return true;
     case 'draft-offer': openDraftOffer(); return true;
+    case 'offer-proof': void (async () => { const p = await ensureProperty({ where: 'offer-proof' }); if (!p) { toast('Save the property first: offer proofs belong to a saved property.', true); return; } void openOfferProof(el.dataset.kind === 'formal' ? 'formal' : 'preliminary', { property: p, config: () => store?.config ?? null, toast, onChanged: () => void 0 }); })(); return true;
     case 'log-offer': openNewOffer(); return true;
     case 'edit-property': openEditProperty(); return true;
     case 'compare': toggleCompare(el.dataset.comp!); return true;

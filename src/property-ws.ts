@@ -13,7 +13,7 @@ import type { Subject } from './compset';
 import { PROPERTY_TYPES } from './workspace';
 import { OFFER_STATUS_LABEL } from './history';
 import { ICON } from './icons';
-import { PRICE_BOOK, REPAIR_TIERS, UNIT_TEXT, BASIS_TEXT, emptyRepairs, findItem, tierLabel, allowance, defaultQty, calculate, snapshot, type RepairAssessment, type RepairTier, type Calc, type Line } from './repair-estimate';
+import { PRICE_BOOK, REPAIR_TIERS, UNIT_TEXT, BASIS_TEXT, emptyRepairs, findItem, tierLabel, allowance, defaultQty, calculate, snapshot, evidenceSig, type RepairAssessment, type RepairTier, type Calc, type Line, type TierDecision } from './repair-estimate';
 
 export type WsView = 'overview' | 'estimate' | 'zone' | 'comps' | 'profile';
 export const WS_VIEW_LABEL: Record<WsView, string> = { overview: 'Property', estimate: 'Generate Offer Estimate', zone: 'View Offer Zone', comps: 'Comps', profile: 'Property Profile' };
@@ -35,6 +35,8 @@ export interface PwHost {
   setView: (v: WsView, opts?: { step?: number }) => void;
   view: () => WsView;
   rerender: () => void;
+  /** Phones: open the bottom sheet fully so a menu that opened below the fold is reachable. */
+  expandSheet: () => void;
   toast: (m: string, bad?: boolean) => void;
   reload: (...cols: string[]) => Promise<void>;
   /** Zone pricing guidance for a rehab level, as plain values for the estimator inputs. */
@@ -94,6 +96,8 @@ export function overviewHtml(x: OverviewCtx) {
         <button type="button" class="btn quiet sm" data-action="ws-more" aria-expanded="${moreOpen}" aria-controls="ws-more-menu">${ICON.more}<span>More actions</span></button>
         <div class="ws-more-menu" id="ws-more-menu"${moreOpen ? '' : ' hidden'}>
           <button type="button" class="btn quiet sm" data-action="draft-offer"${x.drafts ? '' : off} title="An internal draft, not sent to the seller">${x.drafts ? `Review Draft Offer${x.drafts > 1 ? `s (${x.drafts})` : ''}` : 'Draft Offer'}</button>
+          <button type="button" class="btn quiet sm" data-action="offer-proof" data-kind="preliminary"${off} title="Prepare a preliminary range for the seller and review the exact message first">Preliminary Offer Range</button>
+          <button type="button" class="btn quiet sm" data-action="offer-proof" data-kind="formal"${off} title="Prepare a formal offer letter with a response deadline and review it first">Formal Offer Letter</button>
           <button type="button" class="btn quiet sm" data-action="subject-clear">Clear Property</button>
         </div>
       </div>
@@ -103,8 +107,9 @@ export function overviewHtml(x: OverviewCtx) {
 /** Overview-only actions (More actions). */
 export function overviewAction(el: HTMLElement): boolean {
   if (el.dataset.action !== 'ws-more') return false;
-  moreOpen = !moreOpen; H.rerender();
-  (document.querySelector('[data-action="ws-more"]') as HTMLElement | null)?.focus({ preventScroll: true });
+  moreOpen = !moreOpen; if (moreOpen) H.expandSheet(); H.rerender();
+  const b = document.querySelector('[data-action="ws-more"]') as HTMLElement | null; b?.focus({ preventScroll: true });
+  if (moreOpen) document.getElementById('ws-more-menu')?.scrollIntoView({ block: 'nearest' });
   return true;
 }
 
@@ -159,13 +164,66 @@ function rangeHtml(w: Wizard, c: Calc) {
   return `<div class="wz-range"><span class="wz-range-k">Working repair range</span><strong class="wz-range-v">${c.range ? span(c.range) : '—'}</strong>${c.basis ? `<span class="wz-range-b">${BASIS_TEXT[c.basis]}</span>` : ''}${testTag(w.repairs)}</div>
     <p class="wz-range-x">${esc(c.explain)}${miss.length ? ` <span class="wz-miss">Not in the range yet: ${esc(miss.join(', '))}.</span>` : ''}</p>`;
 }
+/** Whether the known work points to a different level that staff have not resolved for this evidence yet. */
+function pendingRec(w: Wizard, c: Calc): { tier: RepairTier; reasons: string[]; sig: string } | null {
+  const sg = c.suggestion; if (!sg) return null;
+  const r = w.repairs; const sig = evidenceSig(r, c);
+  if (r.dismissed && r.dismissed.sig === sig) return null;
+  if (r.decision && r.decision.choice === 'kept' && r.decision.sig === sig && r.decision.selected === r.tier) return null;
+  return { tier: sg.tier, reasons: sg.reasons, sig };
+}
+const fmtWhen = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 function suggestHtml(w: Wizard, c: Calc) {
   const sg = c.suggestion; const r = w.repairs;
-  if (!sg) return '';
-  if (r.kept && r.kept.tier === r.tier && r.kept.suggested === sg.tier) return `<p class="wz-kept">Kept ${esc(tierLabel(r.tier))} (the repairs suggest ${esc(tierLabel(sg.tier))}). <button type="button" class="linkish" data-action="wz-unkeep">Show the suggestion</button></p>`;
-  return `<div class="wz-suggest" role="status"><p><strong>Review ${esc(tierLabel(sg.tier))}.</strong> ${sg.reasons.map(esc).join(' ')}</p>
-    <div class="wz-suggest-acts"><button type="button" class="btn secondary sm" data-action="wz-accept" data-to-tier="${sg.tier}">Use ${esc(tierLabel(sg.tier))}</button><button type="button" class="btn quiet sm" data-action="wz-keep">Keep ${esc(tierLabel(r.tier))}</button></div></div>`;
+  if (!sg) return r.decision?.choice === 'changed' && r.decision.selected === r.tier ? `<p class="wz-kept">Level changed to ${esc(tierLabel(r.tier))} on the recommendation${r.decision.by ? ` · ${esc(r.decision.by)}, ${esc(fmtWhen(r.decision.at))}` : ''}.</p>` : '';
+  const sig = evidenceSig(r, c);
+  if (r.dismissed && r.dismissed.sig === sig) return `<p class="wz-kept">Recommendation hidden for this estimate (${esc(tierLabel(sg.tier))}).${r.decision?.reason ? ` Kept ${esc(tierLabel(r.decision.selected))}: “${esc(r.decision.reason)}”` : ''} <button type="button" class="linkish" data-action="wz-unkeep">Show it again</button></p>`;
+  if (r.decision?.choice === 'kept' && r.decision.sig === sig && r.decision.selected === r.tier) return `<p class="wz-kept">Kept ${esc(tierLabel(r.tier))} (the known work points to ${esc(tierLabel(sg.tier))}): “${esc(r.decision.reason ?? '')}”${r.decision.by ? ` · ${esc(r.decision.by)}, ${esc(fmtWhen(r.decision.at))}` : ' · saved with the next save'} <button type="button" class="linkish" data-action="wz-unkeep">Review again</button></p>`;
+  return `<div class="wz-warn" role="alert"><p class="wz-warn-t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg><strong>The known work points to ${esc(tierLabel(sg.tier))}.</strong></p>
+    <p>You selected ${esc(tierLabel(r.tier))}. ${sg.reasons.map(esc).join(' ')}</p>
+    <div class="wz-suggest-acts"><button type="button" class="btn primary sm" data-action="wz-accept" data-to-tier="${sg.tier}">Change to ${esc(tierLabel(sg.tier))}</button><button type="button" class="btn secondary sm" data-action="wz-keep">Keep ${esc(tierLabel(r.tier))}</button></div></div>`;
 }
+/** The decision dialog shown before Continue, Save or Generate while a recommendation is unresolved. */
+function decisionDialog(w: Wizard, rec: { tier: RepairTier; reasons: string[]; sig: string }, then: (() => void) | null, keepFirst = false) {
+  const host = document.getElementById('dialog-host'); if (!host) return;
+  const sel = w.repairs.tier; const to = rec.tier;
+  host.innerHTML = `<div class="modal" role="presentation"><div class="modal-card wz-decide" role="alertdialog" aria-modal="true" aria-labelledby="wz-decide-t" aria-describedby="wz-decide-d">
+    <h2 id="wz-decide-t"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>The known work points to ${esc(tierLabel(to))}</h2>
+    <div id="wz-decide-d"><p>You selected <strong>${esc(tierLabel(sel))}</strong>. Before ${then ? 'continuing' : 'going on'}, change the level or say why it stays.</p><ul>${rec.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+    <div class="modal-actions wz-decide-acts"><button type="button" class="btn primary" data-decide="change">Change to ${esc(tierLabel(to))}</button><button type="button" class="btn secondary" data-decide="keep" aria-expanded="${keepFirst}" aria-controls="wz-keep-form">Keep ${esc(tierLabel(sel))}</button><button type="button" class="btn quiet" data-decide="cancel">Cancel</button></div>
+    <form id="wz-keep-form" class="wz-keep-form" novalidate${keepFirst ? '' : ' hidden'}><label for="wz-keep-reason">Why keep ${esc(tierLabel(sel))}? <span class="req">Required</span></label>
+      <textarea id="wz-keep-reason" rows="3" required placeholder="e.g. roof is covered by a pending insurance claim; foundation report shows minor settling only">${w.repairs.decision?.selected === sel && w.repairs.decision.choice === 'kept' ? esc(w.repairs.decision.reason ?? '') : ''}</textarea>
+      <label class="chk"><input type="checkbox" id="wz-keep-hide"> Don’t show this recommendation again for this offer estimate</label>
+      <p class="muted small">Hidden only while the evidence stays the same; a new major system, a different recommendation or a different cost band shows a fresh warning. The decision, reason, evidence, your name and the time are saved with the assessment.</p>
+      <p class="err" id="wz-keep-err" role="alert" hidden>Enter a reason to keep ${esc(tierLabel(sel))}.</p>
+      <div class="modal-actions"><button type="submit" class="btn primary">Keep ${esc(tierLabel(sel))}${then ? ' and continue' : ''}</button></div></form></div></div>`;
+  const card = host.querySelector('.wz-decide') as HTMLElement; const form = host.querySelector('#wz-keep-form') as HTMLFormElement;
+  const close = () => { host.innerHTML = ''; };
+  const record = (d: TierDecision, hide: boolean) => {
+    w.repairs.decision = d; w.repairs.dismissed = hide ? { recommended: d.recommended, sig: d.sig } : null;
+    w.repairs.kept = d.choice === 'kept' ? { tier: d.selected, suggested: d.recommended } : null; w.dirty = true;
+  };
+  card.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') { e.stopPropagation(); close(); H.rerender(); } });
+  card.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-decide]'); if (!b) return;
+    if (b.dataset.decide === 'cancel') { close(); H.rerender(); (document.querySelector('[data-action="wz-keep"], [data-action="wz-next"]') as HTMLElement | null)?.focus(); return; }
+    if (b.dataset.decide === 'keep') { form.hidden = false; b.setAttribute('aria-expanded', 'true'); (form.querySelector('textarea') as HTMLTextAreaElement).focus(); return; }
+    record({ selected: to, recommended: to, choice: 'changed', reason: null, evidence: rec.reasons, sig: rec.sig }, false);
+    applyTier(w, to); close(); H.rerender(); H.toast(`Rehab level changed to ${tierLabel(to)}.`);
+    if (then) then(); else (document.getElementById(`wz-tier-${to}`) as HTMLElement | null)?.focus();
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault(); const reason = (form.querySelector('textarea') as HTMLTextAreaElement).value.trim();
+    if (!reason) { (form.querySelector('#wz-keep-err') as HTMLElement).hidden = false; (form.querySelector('textarea') as HTMLTextAreaElement).focus(); return; }
+    record({ selected: sel, recommended: to, choice: 'kept', reason, evidence: rec.reasons, sig: rec.sig }, (form.querySelector('#wz-keep-hide') as HTMLInputElement).checked);
+    close(); H.rerender(); H.toast(`Kept ${tierLabel(sel)}. The reason is saved with the assessment.`);
+    if (then) then(); else (document.getElementById(`wz-tier-${sel}`) as HTMLElement | null)?.focus();
+  });
+  (card.querySelector(keepFirst ? '#wz-keep-reason' : '[data-decide="change"]') as HTMLElement).focus();
+}
+function applyTier(w: Wizard, t: RepairTier) { w.repairs.tier = t; w.repairs.rule = null; w.condition.rehab = zoneTierOf(t); w.condition.level = t; w.dirty = true; }
+/** Run an action that continues or generates, after the level recommendation is resolved. */
+function gated(w: Wizard, go: () => void) { const rec = pendingRec(w, calcFor(w)); if (rec) decisionDialog(w, rec, go); else go(); }
 function lineHtml(l: Line, tier: RepairTier) {
   const tl = tierLabel(tier);
   if (l.state === 'inspect') return '<span class="tag draft">Needs inspection</span> Not priced until someone inspects it.';
@@ -180,7 +238,7 @@ function repairsSummary(c: Calc) {
   const flags = [c.missing.price ? `${c.missing.price} need${c.missing.price === 1 ? 's' : ''} price` : '', c.missing.qty ? `${c.missing.qty} need${c.missing.qty === 1 ? 's' : ''} quantity` : '', c.missing.inspect ? `${c.missing.inspect} to inspect` : ''].filter(Boolean);
   return `${n} repair${n === 1 ? '' : 's'} selected${c.itemized.high ? ` · ${span(c.itemized)}` : ''}${flags.length ? ` · ${flags.join(' · ')}` : ''}`;
 }
-const notesSummary = (w: Wizard) => [w.repairs.notes.trim() ? 'Notes added' : '', w.condition.overall !== 'Not assessed' ? `Overall: ${w.condition.overall}` : ''].filter(Boolean).join(' · ') || 'None added';
+const notesSummary = (w: Wizard) => [w.repairs.notes.trim() ? 'Notes added' : '', w.condition.overall !== 'Not assessed' ? `Overall: ${w.condition.overall}` : '', w.repairs.buyerNote?.text ? (w.repairs.buyerNote.reviewed ? 'Buyer note reviewed' : 'Buyer note needs review') : ''].filter(Boolean).join(' · ') || 'None added';
 
 function repairItemsHtml(w: Wizard, c: Calc) {
   return `<p class="wz-hint">Check the areas you know need work. Choose the scope; quantities start from the property facts and can be replaced with known measurements. ${testTag(w.repairs)} <span class="muted small">Price book ${esc(w.repairs.book)}</span></p>
@@ -235,7 +293,8 @@ export function estimateHtml(s: Subject, p: PropertyRecord | null, neighborhood:
       <div id="wz-suggest">${suggestHtml(w, c)}</div>
       <div class="wz-subs">${subHtml(w, 'repairs', 'Known repairs', repairsSummary(c), repairItemsHtml(w, c))}
         ${subHtml(w, 'notes', 'Condition notes', notesSummary(w), `<div class="wz-field"><label for="wz-overall">Overall condition</label><select id="wz-overall" data-wz-cond="overall">${OVERALL.map((o) => `<option${o === w.condition.overall ? ' selected' : ''}>${o}</option>`).join('')}</select></div>
-          <div class="wz-field"><label for="wz-notes">Observations, unknowns and questions to verify at the walkthrough</label><textarea id="wz-notes" rows="4" data-wz-cond="notes" placeholder="What you saw or were told, and by whom; what to check on site">${esc(r.notes)}</textarea></div>`)}</div></section>
+          <div class="wz-field"><label for="wz-notes">Observations, unknowns and questions to verify at the walkthrough</label><textarea id="wz-notes" rows="4" data-wz-cond="notes" placeholder="What you saw or were told, and by whom; what to check on site">${esc(r.notes)}</textarea><p class="muted small">Internal only. Never shared with buyers or sellers.</p></div>
+          ${buyerNoteHtml(w)}`)}</div></section>
       <div class="wz-foot"><div id="wz-calc">${rangeHtml(w, c)}</div><div class="wz-actions"><button type="button" class="btn secondary" data-action="wz-prev">← Back</button><button type="button" class="btn primary" data-action="wz-next">Continue</button><button type="button" class="btn quiet" data-action="wz-draft">Save draft</button>${status}</div></div>`;
   } else {
     const r = w.repairs;
@@ -253,7 +312,8 @@ export function estimateHtml(s: Subject, p: PropertyRecord | null, neighborhood:
       <table class="wz-review"><tbody>${FACT_FIELDS.map((f) => row(f.key === 'sqft' ? 'Finished sq ft' : f.label, `${fmtFact(f, w.facts[f.key])}${f.key === 'sqft' && r.sqftEstimated && w.facts.sqft != null ? ' <span class="src est">estimated</span>' : ''}`, 1)).join('')}
         ${row('Rehab level', r.tier === 'unknown' ? '<span class="miss">Not assessed</span>' : esc(tierLabel(r.tier)), 2)}
         ${sg ? row('Suggested level', `${esc(tierLabel(sg.tier))}${r.kept?.suggested === sg.tier && r.kept.tier === r.tier ? ' <span class="muted">(staff kept the selected level)</span>' : ''}<br><span class="muted small">${sg.reasons.map(esc).join(' ')}</span>`, 2) : ''}
-        ${row('Overall condition', esc(w.condition.overall), 2)}${row('Condition notes', r.notes ? esc(r.notes) : '<span class="miss">None</span>', 2)}
+        ${r.decision ? row('Level decision', `${r.decision.choice === 'kept' ? `Kept ${esc(tierLabel(r.decision.selected))} over ${esc(tierLabel(r.decision.recommended))}: “${esc(r.decision.reason ?? '')}”` : `Changed to ${esc(tierLabel(r.decision.selected))} on the recommendation`}<br><span class="muted small">${r.decision.by ? `${esc(r.decision.by)} · ${esc(fmtWhen(r.decision.at))}` : 'Saved with the next save'}${r.dismissed ? ' · recommendation hidden for this estimate' : ''}</span>`, 2) : ''}
+        ${row('Overall condition', esc(w.condition.overall), 2)}${row('Condition notes', r.notes ? esc(r.notes) : '<span class="miss">None</span>', 2)}${row('Buyer condition note', r.buyerNote?.text ? `${esc(r.buyerNote.text)}<br><span class="tag ${r.buyerNote.reviewed ? 'approved' : 'review'}">${r.buyerNote.reviewed ? 'Reviewed for sharing' : 'Not reviewed: not shared'}</span>` : '<span class="miss">None</span>', 2)}
         <tr><th scope="row">Zone pricing guidance</th><td colspan="2">${opts.zoneSummary}</td></tr><tr><th scope="row">Comps selected</th><td colspan="2">${opts.picks}</td></tr></tbody></table>
       <h4>Known repairs</h4>${c.lines.length ? `<div class="table-scroll"><table class="wz-review rp-review"><thead><tr><th scope="col">Repair</th><th scope="col">Quantity and price basis</th><th scope="col">Cost</th></tr></thead><tbody>${c.lines.map((l) => `<tr><th scope="row">${esc(l.def.label)}<br><span class="muted small">${esc(l.scope.label)}${l.item.area ? ` · ${l.item.area === 'whole' ? 'whole house' : 'partial area'}` : ''}</span></th><td>${esc(l.basis)}${l.qtySource === 'assumed' ? `<br><span class="muted small">${esc(l.assumption)}</span>` : l.qtySource === 'entered' ? '<br><span class="muted small">Entered measurement</span>' : ''}</td><td>${l.state === 'priced' ? span(l) : l.state === 'covered' ? `<span class="muted">${span(l)}</span><br><span class="tag approved">In allowance</span>` : `<span class="tag ${l.state === 'inspect' ? 'draft' : 'review'}">${lineAmt(l)}</span>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">None recorded.</p>'}
       <h4>Assumptions</h4><ul class="wz-assume">${assumptions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
@@ -267,6 +327,15 @@ export function estimateHtml(s: Subject, p: PropertyRecord | null, neighborhood:
   return `${wsHead(s, 'estimate', zoneLine(s, neighborhood))}${stepper(w)}${body}`;
 }
 const depHtml = (sq: number | null, c: Calc) => `${sq ? '' : '<strong>Square footage is not on file.</strong> Enter an estimate and tick Estimated. '}Finished sq ft sizes the rehab tier allowance, paint and flooring areas, roof area, and per-sq-ft repairs (major electrical, repipe).${c.sqftUsers.length ? ` In this estimate: ${esc(c.sqftUsers.join(', '))}.` : ''}`;
+const buyerNoteState = (w: Wizard) => { const b = w.repairs.buyerNote; if (!b?.text) return 'No buyer note. Buyer Comp Reports show no condition note for this property.'; if (!b.reviewed) return '<span class="tag review">Not reviewed</span> Not shared until someone reviews it.'; return `<span class="tag approved">Reviewed for sharing</span>${b.reviewedBy ? ` ${esc(b.reviewedBy)} · ${esc(fmtWhen(b.reviewedAt))}` : ' Saved with the next save.'}`; };
+function buyerNoteHtml(w: Wizard) {
+  const b = w.repairs.buyerNote;
+  return `<div class="wz-field wz-buyer"><label for="wz-buyer-note">Condition note for buyers</label>
+    <textarea id="wz-buyer-note" rows="3" data-wz-buyer="text" placeholder="What a buyer should know about the condition, in plain words. No prices, codes or contact details.">${esc(b?.text ?? '')}</textarea>
+    <label class="chk"><input type="checkbox" id="wz-buyer-ok" data-wz-buyer="reviewed"${b?.reviewed ? ' checked' : ''}${b?.text ? '' : ' disabled'}> Reviewed: OK to share in Buyer Comp Reports</label>
+    <p class="muted small" id="wz-buyer-st" aria-live="polite">${buyerNoteState(w)}</p>
+    <p class="muted small">Separate from the internal notes. Links, phone numbers, emails and access codes are removed from what buyers see.</p></div>`;
+}
 function patchDep(w: Wizard) { const el = document.getElementById('wz-dep'); if (!el) return; const sq = numOr(w.facts.sqft); el.innerHTML = depHtml(sq, calcFor(w)); el.classList.toggle('warn', !sq); }
 /** Refresh the calculated parts of Condition & Repairs in place (typing a quantity never re-renders the panel). */
 function patchCalc(w: Wizard) {
@@ -289,9 +358,21 @@ export function wizardChange(t: HTMLInputElement, live = false): boolean {
     if (f.key === 'sqft') patchDep(w);
     return true;
   }
+  if (t.dataset.wzBuyer === 'text') {
+    const txt = t.value; const was = w.repairs.buyerNote;
+    w.repairs.buyerNote = txt.trim() ? { text: txt, reviewed: was?.text === txt ? !!was?.reviewed : false } : null; touch();
+    const ok = document.getElementById('wz-buyer-ok') as HTMLInputElement | null; if (ok) { ok.checked = !!w.repairs.buyerNote?.reviewed; ok.disabled = !w.repairs.buyerNote; }
+    const st = document.getElementById('wz-buyer-st'); if (st) st.innerHTML = buyerNoteState(w);
+    const el = document.getElementById('wz-sum-notes'); if (el) el.textContent = notesSummary(w); return true;
+  }
+  if (t.dataset.wzBuyer === 'reviewed') {
+    if (w.repairs.buyerNote) w.repairs.buyerNote = { text: w.repairs.buyerNote.text, reviewed: t.checked }; touch();
+    const st = document.getElementById('wz-buyer-st'); if (st) st.innerHTML = buyerNoteState(w);
+    const el = document.getElementById('wz-sum-notes'); if (el) el.textContent = notesSummary(w); return true;
+  }
   if (live && !t.dataset.wzQty && t.dataset.wzCond !== 'notes') return false;
   if (t.matches('[data-wz-sqft-est]')) { w.repairs.sqftEstimated = t.checked; if (w.facts.sqft != null) w.source.sqft = t.checked ? 'estimated' : 'staff'; touch(); H.rerender(); return true; }
-  if (t.matches('[data-wz-tier]')) { const v = t.value as RepairTier; w.repairs.tier = v; w.repairs.rule = null; w.repairs.kept = null; w.condition.rehab = zoneTierOf(v); w.condition.level = v; touch(); H.rerender(); return true; }
+  if (t.matches('[data-wz-tier]')) { const v = t.value as RepairTier; applyTier(w, v); w.repairs.kept = null; touch(); H.rerender(); return true; }
   if (t.dataset.wzCond) {
     const key = t.dataset.wzCond as 'overall' | 'notes';
     if (key === 'notes') { w.repairs.notes = t.value; w.condition.notes = t.value; } else { w.condition.overall = t.value; w.repairs.overall = t.value; }
@@ -340,17 +421,17 @@ export function wizardAction(el: HTMLElement): boolean {
   const w = wizardFor(s, H.property());
   const focus = (sel: string) => (document.querySelector(sel) as HTMLElement | null)?.focus({ preventScroll: true });
   switch (a) {
-    case 'wz-step': w.step = Number(el.dataset.step) as 1 | 2 | 3; H.rerender(); focus('.wz-steps [aria-current] button'); return true;
+    case 'wz-step': { const to = Number(el.dataset.step) as 1 | 2 | 3; const go = () => { w.step = to; H.rerender(); focus('.wz-steps [aria-current] button'); }; if (to === 3 && w.step === 2) gated(w, go); else go(); return true; }
     case 'wz-prev': w.step = Math.max(1, w.step - 1) as 1 | 2 | 3; H.rerender(); focus('.wz-steps [aria-current] button'); return true;
-    case 'wz-next': { const to = Math.min(3, w.step + 1) as 1 | 2 | 3; w.step = to; void persist(false).then((ok) => { if (!ok) { w.step = (to - 1) as 1 | 2; H.rerender(); } else { H.toast(`Draft saved. Step ${to} of 3: ${STEP_NAMES[to - 1]}.`); focus('.wz-steps [aria-current] button'); } }); return true; }
+    case 'wz-next': { const go = () => { const to = Math.min(3, w.step + 1) as 1 | 2 | 3; w.step = to; void persist(false).then((ok) => { if (!ok) { w.step = (to - 1) as 1 | 2; H.rerender(); } else { H.toast(`Draft saved. Step ${to} of 3: ${STEP_NAMES[to - 1]}.`); focus('.wz-steps [aria-current] button'); } }); }; if (w.step === 2) gated(w, go); else go(); return true; }
     case 'wz-draft': void persist(false).then((ok) => { if (ok) H.toast('Estimate draft saved to the property. You can leave and come back.'); }); return true;
-    case 'wz-save': void persist(true).then((ok) => { if (ok) H.toast('Assessment saved to the shared property profile, with its repairs and pricing.'); }); return true;
+    case 'wz-save': gated(w, () => void persist(true).then((ok) => { if (ok) H.toast('Assessment saved to the shared property profile, with its repairs and pricing.'); })); return true;
     case 'wz-sub': { const id = el.dataset.sub as 'repairs' | 'notes'; w.open[id] = !w.open[id]; H.rerender(); focus(`[data-action="wz-sub"][data-sub="${id}"]`); return true; }
-    case 'wz-accept': { const t = el.dataset.toTier as RepairTier; w.repairs.tier = t; w.repairs.rule = null; w.repairs.kept = null; w.condition.rehab = zoneTierOf(t); w.condition.level = t; w.dirty = true; H.rerender(); focus(`#wz-tier-${t}`); H.toast(`Rehab level set to ${tierLabel(t)}.`); return true; }
-    case 'wz-keep': { const c = calcFor(w); if (c.suggestion) w.repairs.kept = { tier: w.repairs.tier, suggested: c.suggestion.tier }; w.dirty = true; H.rerender(); focus(`#wz-tier-${w.repairs.tier}`); return true; }
-    case 'wz-unkeep': w.repairs.kept = null; H.rerender(); return true;
+    case 'wz-accept': { const c = calcFor(w); const t = el.dataset.toTier as RepairTier; if (c.suggestion) w.repairs.decision = { selected: t, recommended: c.suggestion.tier, choice: 'changed', reason: null, evidence: c.suggestion.reasons, sig: evidenceSig(w.repairs, c) }; w.repairs.dismissed = null; w.repairs.kept = null; applyTier(w, t); H.rerender(); focus(`#wz-tier-${t}`); H.toast(`Rehab level changed to ${tierLabel(t)}.`); return true; }
+    case 'wz-keep': { const c = calcFor(w); if (c.suggestion) decisionDialog(w, { tier: c.suggestion.tier, reasons: c.suggestion.reasons, sig: evidenceSig(w.repairs, c) }, null, true); return true; }
+    case 'wz-unkeep': w.repairs.kept = null; w.repairs.dismissed = null; if (w.repairs.decision?.choice === 'kept') w.repairs.decision = { ...w.repairs.decision, sig: '' }; w.dirty = true; H.rerender(); focus('[data-action="wz-keep"]'); return true;
     case 'wz-qty-reset': { const it = w.repairs.items.find((x) => x.id === el.dataset.item); if (it) it.qty = null; w.dirty = true; H.rerender(); focus(`#wz-qty-${el.dataset.item}`); return true; }
-    case 'wz-generate': void (async () => {
+    case 'wz-generate': gated(w, () => void (async () => {
       if (w.dirty || w.status !== 'saved') { if (!(await persist(true))) return; }
       const p = H.property(); if (!p) return;
       try {
@@ -358,7 +439,7 @@ export function wizardAction(el: HTMLElement): boolean {
         H.store.estimates.push(rec); await H.reload('properties', 'estimates'); H.rerender();
         H.toast(`Estimate generated: ${k(rec.result?.low ?? 0)}–${k(rec.result?.high ?? 0)}. Saved to the property history (not an offer).`);
       } catch (e) { w.error = (e as Error).message; H.rerender(); H.toast((e as Error).message, true); }
-    })(); return true;
+    })()); return true;
   }
   return false;
 }

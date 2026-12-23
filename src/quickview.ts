@@ -1,7 +1,7 @@
 // Quick view: the popup that opens when a property dot is clicked on the map. It shows the address,
 // the property's configuration, price and date, condition and repair notes, and its photos with
 // previous / next arrows (also arrow keys and swipe). The side panel still opens with the full record.
-import { esc, money, shortDate, TIER_LABEL, COMP_SOURCE_LABEL, compSource, type Comp } from './data';
+import { esc, money, shortDate, TIER_LABEL, COMP_SOURCE_LABEL, compSource, noPhotoHtml, type Comp } from './data';
 import { compDate } from './requirements';
 
 export interface QuickPhoto { src: string; caption: string }
@@ -39,7 +39,7 @@ export function quickViewHtml(c: Comp, photos: QuickPhoto[], pick: { on: boolean
         <button type="button" class="qv-nav next" data-qv="next" aria-label="Next photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` : ''}
         <span class="qv-count" aria-live="polite">1 / ${photos.length}</span>
       </div>`
-    : `<div class="qv-photos empty"><span>${opts.privateDrive ? 'Photos are in the private Drive folder (link in the side panel)' : 'No photos on file'}</span></div>`;
+    : `<div class="qv-photos empty">${noPhotoHtml(opts.privateDrive ? 'Photos may be in the private Drive folder (link in the side panel).' : '', 'compact')}</div>`;
   return `${gallery}
     <div class="qv-body">
       <div class="qv-head"><strong class="qv-addr">${esc(c.address)}</strong><span class="muted">${esc([c.city, c.zip].filter(Boolean).join(', '))}</span>

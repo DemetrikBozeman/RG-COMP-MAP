@@ -4,7 +4,7 @@
 // Buyer Comp Report, which the server rebuilds from the snapshot's public fields every time.
 import type { StyleSpecification } from 'maplibre-gl';
 import { esc } from './data';
-import { apiGet, apiPost, type ApiConfig, type ReportSummary, type SendRecord } from './api';
+import { apiGet, apiPost, type ApiConfig, type ReportSummary, type SendRecord, type HistoryTab } from './api';
 import { mapFigure, openOverlay, renderReport, reportText, snapshotReport, type OverlayHandle, type ReportSnapshot } from './report';
 
 interface SavedReport extends Omit<ReportSummary, "gaps"> {
@@ -120,31 +120,60 @@ export async function openSavedReport(ctx: ReportsCtx, id: string) {
   });
 }
 
-export async function openPastReports(ctx: ReportsCtx, initial: { q?: string } = {}) {
-  const m = modal(`<div class="modal-head"><h2>Comp Report History</h2><button type="button" class="btn ghost" data-close>Close</button></div>
+const TABS: { id: HistoryTab; label: string; empty: string }[] = [
+  { id: 'saved', label: 'Saved Internally', empty: 'No saved report versions match. A version appears here after Save Report (Download and Email save first).' },
+  { id: 'downloaded', label: 'Downloaded', empty: 'No downloaded versions match. Each Download is recorded on the exact version it came from.' },
+  { id: 'emailed', label: 'Emailed', empty: 'No emailed versions match. Each email is recorded on the exact version that was sent.' },
+];
+export async function openPastReports(ctx: ReportsCtx, initial: { q?: string; tab?: HistoryTab } = {}) {
+  let tab: HistoryTab = initial.tab ?? 'saved';
+  let rows: ReportSummary[] = [];
+  const m = modal(`<div class="modal-head history-head"><div class="history-brand"><img src="/brand/rg-logo-white.png" width="46" height="32" alt="RG Investment Group"><h2>Comp Report History</h2></div><button type="button" class="btn ghost" data-close>Close</button></div>
     ${durability(ctx.config())}${ctx.offline() ? `<p class="notice warn">${esc(ctx.offline()!)}</p>` : ''}
     <form class="pr-filters" role="search"><input type="search" name="q" placeholder="Search by address" value="${esc(initial.q ?? '')}" aria-label="Search by address">
       <label>From <input type="date" name="from"></label><label>To <input type="date" name="to"></label>
       <input type="search" name="by" placeholder="Created by" aria-label="Created by">
       <select name="email" aria-label="Delivery"><option value="">Any delivery</option><option value="none">Not emailed</option><option value="accepted">Accepted by provider</option><option value="delivered">Delivered</option><option value="written-to-outbox">Fixture outbox</option><option value="failed">Failed</option><option value="not-configured">Not configured</option></select></form>
-    <div class="pr-list" aria-live="polite"><p class="muted">Loading…</p></div>`, 'Comp Report History');
+    <div class="pr-tabs" role="tablist" aria-label="Report activity">${TABS.map((t) => `<button type="button" role="tab" id="pr-tab-${t.id}" data-pr-tab="${t.id}" aria-controls="pr-panel" aria-selected="${t.id === tab}" tabindex="${t.id === tab ? 0 : -1}">${t.label} <span class="pr-count" data-pr-count="${t.id}">…</span></button>`).join('')}</div>
+    <p class="muted small pr-help">Each row is one exact saved version. A version can be in more than one tab: saved, then downloaded and emailed.</p>
+    <div class="pr-list" id="pr-panel" role="tabpanel" aria-labelledby="pr-tab-${tab}" aria-live="polite"><p class="muted">Loading…</p></div>`, 'Comp Report History');
   const form = m.el.querySelector('form') as HTMLFormElement; const list = m.el.querySelector('.pr-list') as HTMLElement;
+  const also = (r: ReportSummary) => (r.tabs ?? []).filter((t) => t !== tab).map((t) => `<span class="tag">${t === 'saved' ? 'Saved' : t === 'downloaded' ? 'Downloaded' : 'Emailed'}</span>`).join(' ');
+  const open = (r: ReportSummary) => `<button type="button" class="btn secondary sm" data-open="${esc(r.id)}" aria-label="Open version ${r.version} of ${esc(r.address ?? 'the report')}">Open v${r.version}</button>`;
+  const ver = (r: ReportSummary) => `v${r.version}${r.parentId ? ' <small>revision</small>' : ''}`;
+  const render = () => {
+    for (const t of TABS) { const el = m.el.querySelector(`[data-pr-count="${t.id}"]`); if (el) el.textContent = String(rows.filter((r) => (r.tabs ?? ['saved']).includes(t.id)).length); }
+    m.el.querySelectorAll<HTMLElement>('[data-pr-tab]').forEach((b) => { const on = b.dataset.prTab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+    list.setAttribute('aria-labelledby', `pr-tab-${tab}`);
+    const shown = rows.filter((r) => (r.tabs ?? ['saved']).includes(tab));
+    if (!shown.length) { list.innerHTML = `<p class="muted">${TABS.find((t) => t.id === tab)!.empty}</p>`; return; }
+    const head = tab === 'saved' ? ['Address', 'Version', 'Saved', 'By', 'Comps', 'Gaps', 'Also', '']
+      : tab === 'downloaded' ? ['Address', 'Version', 'Last downloaded', 'By', 'Downloads', 'Also', '']
+        : ['Address', 'Version', 'Recipient', 'Delivery', 'Sent', 'By', 'Also', ''];
+    const cells = (r: ReportSummary) => tab === 'saved'
+      ? [esc(r.address ?? '—'), ver(r), esc(fmtTime(r.createdAt)), esc(r.createdBy), String(r.compCount), String(r.gaps), also(r), open(r)]
+      : tab === 'downloaded'
+        ? [esc(r.address ?? '—'), ver(r), r.downloads?.last ? esc(fmtTime(r.downloads.last.at)) : '—', esc(r.downloads?.last?.by ?? '—'), String(r.downloads?.count ?? r.activity?.downloads ?? 0), also(r), open(r)]
+        : [esc(r.address ?? '—'), ver(r), (r.emails ?? []).slice(0, 3).map((e) => esc(e.to)).join('<br>') + ((r.emails?.length ?? 0) > 3 ? `<small>+${r.emails!.length - 3} more</small>` : ''), r.email ? esc(statusLabel[r.email.status] ?? r.email.status) : '—', r.email ? esc(fmtTime(r.email.at)) : '—', esc(r.emails?.[0]?.by ?? '—'), also(r), open(r)];
+    list.innerHTML = `<div class="table-scroll"><table class="pr-table"><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${shown.map((r) => `<tr>${cells(r).map((c, i) => (i === 0 ? `<th scope="row">${c}</th>` : `<td>${c}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  };
   const load = async () => {
     const q = new URLSearchParams([...new FormData(form).entries()].filter(([, v]) => v) as [string, string][]);
-    try {
-      const rows = await apiGet<ReportSummary[]>(`/api/reports?${q}`);
-      list.innerHTML = rows.length ? `<table class="pr-table"><thead><tr><th>Address</th><th>Version</th><th>Saved</th><th>By</th><th>Comps</th><th>Gaps</th><th>Delivery</th><th>Activity</th><th></th></tr></thead><tbody>${rows.map((r) => `<tr>
-        <td>${esc(r.address ?? '—')}</td><td>v${r.version}${r.parentId ? ' <small>revision</small>' : ''}</td><td>${esc(fmtTime(r.createdAt))}</td><td>${esc(r.createdBy)}</td><td>${r.compCount}</td><td>${r.gaps}</td>
-        <td>${r.email ? `${esc(statusLabel[r.email.status] ?? r.email.status)}<small>${esc(r.email.to)}${r.email.count > 1 ? ` +${r.email.count - 1}` : ''}</small>` : '<span class="muted">Not emailed</span>'}</td>
-        <td>${r.activity ? `${r.activity.prints} print${r.activity.prints === 1 ? '' : 's'} · ${r.activity.downloads} download${r.activity.downloads === 1 ? '' : 's'}${r.activity.internalExports ? ` · <strong>${r.activity.internalExports} internal (earlier)</strong>` : ''}` : ''}</td>
-        <td><button type="button" class="btn ghost" data-open="${esc(r.id)}">Open</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted">No saved reports match. Reports appear here after Save Report or an email send.</p>';
-    } catch (e) { list.innerHTML = `<p class="err">${esc((e as Error).message)}</p>`; }
+    try { rows = await apiGet<ReportSummary[]>(`/api/reports?${q}`); render(); }
+    catch (e) { list.innerHTML = `<p class="err">${esc((e as Error).message)}</p>`; }
   };
   form.addEventListener('input', () => void load()); form.addEventListener('submit', (e) => { e.preventDefault(); void load(); });
   m.el.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-close]') || t === m.el) { m.close(); return; }
+    const tb = t.closest<HTMLElement>('[data-pr-tab]'); if (tb) { tab = tb.dataset.prTab as HistoryTab; render(); tb.focus(); return; }
     const id = t.closest<HTMLElement>('[data-open]')?.dataset.open; if (id) { m.close(); void openSavedReport(ctx, id); }
+  });
+  m.el.querySelector('.pr-tabs')!.addEventListener('keydown', (e) => {
+    const k = (e as KeyboardEvent).key; if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(k)) return;
+    e.preventDefault(); const i = TABS.findIndex((x) => x.id === tab);
+    tab = TABS[k === 'Home' ? 0 : k === 'End' ? TABS.length - 1 : (i + (k === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length].id;
+    render(); (m.el.querySelector(`[data-pr-tab="${tab}"]`) as HTMLElement).focus();
   });
   await load();
   (form.querySelector('input') as HTMLInputElement).focus();

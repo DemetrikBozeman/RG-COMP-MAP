@@ -4,9 +4,11 @@ export interface IntegrationState { configured: boolean; provider: string | null
 export interface ApiConfig {
   user: string; approver: boolean; roles?: Roles; store: { durable: boolean }; email: IntegrationState; crm: IntegrationState; sheet: IntegrationState;
   hooks: { configured: boolean }; funnelUrl: string | null;
+  offerProofs?: OfferProofDelivery;
   estimator?: IntegrationState; buyers?: { available: boolean; provider: string | null; fixture?: boolean; reason?: string }; nextSteps?: string[];
 }
-export interface Roles { approver: boolean; admin: boolean; dispoManager: boolean; dealEditor: boolean }
+export interface Roles { approver: boolean; admin: boolean; dispoManager: boolean; dealEditor: boolean; proofPublisher?: boolean; buyboxManager?: boolean }
+export interface OfferProofDelivery { templatesApproved: boolean; templateVersion: string; email: IntegrationState; sms: { configured: boolean; needs: string }; testAddress: string }
 export interface HistoryEntry { at: string; by: string; action: string; data?: Record<string, unknown>; note?: string; where?: string }
 export interface ListDefaults { nextStep: string | null; assignee: string | null; dueDays: number | null }
 export interface ListRecord { id: string; name: string; kind: 'personal' | 'team'; owner: string; template: string | null; columns?: string[]; defaults?: ListDefaults; createdAt: string; history: HistoryEntry[] }
@@ -45,7 +47,8 @@ export interface NeighborhoodRecord { id: string; name: string; zip: string | nu
 /** Workbook figures for a zone restored from the original RG offer map (reference only, never an approved range). */
 export interface OriginalZoneRef { workbookRow: number | null; label: string; capText: string | null; capLow: number | null; capHigh: number | null; upperUnknown: boolean; useMls: boolean; approximate: boolean; status: string; basis: string; notes: string | null }
 export interface ProofMapRecord { id: string; draft?: { title: string; items: Record<string, unknown>[]; cta: { label: string; url: string | null } }; published: unknown; publishedAt?: string; publishedBy?: string; history: HistoryEntry[] }
-export interface ReportSummary { activity?: { prints: number; downloads: number; internalExports: number }; id: string; family: string; version: number; parentId: string | null; createdAt: string; createdBy: string; title: string | null; address: string | null; zip: string | null; compCount: number; gaps: number; email: { status: string; to: string; at: string; count: number } | null }
+export type HistoryTab = 'saved' | 'downloaded' | 'emailed';
+export interface ReportSummary { tabs?: HistoryTab[]; downloads?: { count: number; last: { at: string; by: string } | null }; emails?: { id: string; to: string; status: string; at: string; by: string }[]; activity?: { prints: number; downloads: number; internalExports: number }; id: string; family: string; version: number; parentId: string | null; createdAt: string; createdBy: string; title: string | null; address: string | null; zip: string | null; compCount: number; gaps: number; email: { status: string; to: string; at: string; count: number } | null }
 export interface SendRecord { id: string; offerId?: string; reportId: string; to: string; toSource: string; contactName: string | null; subject: string; provider: string | null; status: string; providerId: string | null; detail: string; attemptedAt: string; by: string }
 
 async function handle<T>(r: Response): Promise<T> {

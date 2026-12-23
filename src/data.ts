@@ -1,3 +1,4 @@
+import { propertyPhotos, NO_PHOTO_TEXT } from '../server/photo-rules.mjs';
 export type Tier = 'light' | 'medium' | 'heavy';
 export const TIERS: Tier[] = ['light', 'medium', 'heavy'];
 export const TIER_LABEL: Record<Tier, string> = { light: 'Light', medium: 'Medium', heavy: 'Heavy' };
@@ -97,6 +98,9 @@ export async function loadLiveData(base = import.meta.env.BASE_URL): Promise<Dat
     fetchJson('/api/data/zones.json'), fetchJson(`${base}data/zones.geojson`), fetchJson(`${base}data/zone-labels.geojson`),
     fetchJson('/api/data/comps.json'), fetchJson('/api/data/deals.json'), fetchJson('/api/data/sources.json'),
   ]);
+  // Listing images that are not property photos (a company logo standing in for a missing photo) are dropped here,
+  // once, so every surface shows the neutral placeholder instead.
+  for (const c of comps as Comp[]) if (c.photos?.gallery) c.photos.gallery = propertyPhotos(c.photos.gallery);
   return { live: true, zones, zonesGeo, zoneLabels, comps, deals, sources: src.sources, offerZoneReferences: src.offerZoneReferences ?? [], dataAsOf: src.dataAsOf ?? null };
 }
 
@@ -133,3 +137,6 @@ export function miles(a: [number, number], b: [number, number]) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * toR) * Math.cos(b[1] * toR) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
+
+/** The neutral placeholder shown wherever a property has no photo (never a company logo). */
+export const noPhotoHtml = (note = '', cls = '') => `<div class="no-photo${cls ? ` ${cls}` : ''}" role="img" aria-label="${NO_PHOTO_TEXT}"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 22 24 9l16 13"/><path d="M12 19v19h24V19"/><path d="M20 38V27h8v11"/></svg><span>${NO_PHOTO_TEXT}</span>${note ? `<small>${note}</small>` : ''}</div>`;

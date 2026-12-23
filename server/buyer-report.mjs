@@ -11,7 +11,24 @@
 // Never included: third-party company names (Atlas, USA Property Hunters), listing sections, listing links,
 // links of any kind (photos are embedded, not linked), photo counts, Drive links or access notes, lockbox or
 // gate codes, phone numbers and emails, staff notes, review flags, offer bands or formulas, and RG
-// contract/dispo/assignment figures or margins.
+// contract/dispo/assignment figures or margins. Company logos that a listing used in place of a property photo are
+// dropped (photo-rules.mjs); a comp without a property photo shows "No property photo available".
+//
+// The property's own condition note appears only when staff wrote a buyer-facing note and marked it reviewed for
+// sharing (assessment.repairs.buyerNote). Internal condition notes and repair pricing never appear.
+import fs from 'node:fs';
+import { NO_PHOTO_TEXT } from './photo-rules.mjs';
+
+/** The black RG logo as a data URL, so the buyer file shows it without linking anywhere. */
+const LOGO = (() => {
+  for (const rel of ['../public/brand/rg-logo-black.png', '../dist/brand/rg-logo-black.png']) {
+    try { const b = fs.readFileSync(new URL(rel, import.meta.url)); if (b.length && b.length < 64 * 1024) return `data:image/png;base64,${b.toString('base64')}`; } catch { /* try the next */ }
+  }
+  return null;
+})();
+const brandMark = () => (LOGO ? `<img class="report-logo" src="${LOGO}" width="48" height="34" alt="RG Investment Group">` : '<span class="logo">RG</span>');
+/** The buyer-facing condition note for the property, only when staff reviewed it for sharing. */
+export const subjectBuyerNote = (subj) => (subj?.buyerNote?.reviewed && subj.buyerNote.text ? conditionText(subj.buyerNote.text) : null);
 
 export const BUYER_DISCLAIMER = 'This report is provided for general market context. Third-party listing information, property details, and asking prices may be incomplete, inaccurate, or out of date. A listing marked sold or closed may not have a confirmed final sale price. Past RG sale prices reflect individual transactions and do not establish what any other property is worth. Please do your own research and independently verify any information you plan to rely on. RG Investment Group does not guarantee the accuracy or completeness of third-party information and is not responsible for decisions made in reliance on this report. This report is not an appraisal or an offer to purchase.';
 export const BUYER_TITLE = 'Buyer Comp Report';
@@ -110,11 +127,13 @@ export function renderBuyerReport(snapshot, opts = {}) {
     </tbody></table>` : '<p>No comparable properties are included in this report.</p>';
   // Condition notes and photos per comp; photos are embedded images, never links.
   // Comp details: every comp, with its price line (same figure and label as the table), condition notes and photos.
-  const photos = shown.length ? `<h2>Comp details</h2>${shown.map((r) => `<section class="seller-comp"><h3>${r.n}. ${esc(r.address ?? '')}</h3><p class="price-line"><strong>${esc(r.price != null ? r.basis : 'Price')}:</strong> ${esc(priceCell(r))}</p>${r.condition ? `<p><strong>Condition &amp; repair notes:</strong> ${esc(r.condition)}</p>` : ''}${r.photos.map((u, i) => `<img src="${u}" alt="Photo ${i + 1} of ${esc(r.address ?? 'the property')}" />`).join('')}</section>`).join('')}` : '';
+  const photos = shown.length ? `<h2>Comp details</h2>${shown.map((r) => `<section class="seller-comp"><h3>${r.n}. ${esc(r.address ?? '')}</h3><p class="price-line"><strong>${esc(r.price != null ? r.basis : 'Price')}:</strong> ${esc(priceCell(r))}</p>${r.condition ? `<p><strong>Condition &amp; repair notes:</strong> ${esc(r.condition)}</p>` : ''}${r.photos.length ? r.photos.map((u, i) => `<img src="${u}" alt="Photo ${i + 1} of ${esc(r.address ?? 'the property')}" />`).join('') : `<p class="no-photo-box">${NO_PHOTO_TEXT}</p>`}</section>`).join('')}` : '';
+  const note = subjectBuyerNote(subj);
   return `<article class="report external buyer" data-report-mode="buyer" data-report-count="${shown.length}">
-  <header class="report-head"><div><div class="report-brand"><span class="logo">RG</span> RG Investment Group · ${BUYER_TITLE}</div>
+  <header class="report-head"><div><div class="report-brand">${brandMark()} RG Investment Group · ${BUYER_TITLE}</div>
     <h1>${subj ? esc(String(subj.label ?? '').slice(0, 160)) : 'Comparable properties'}</h1></div>
     <dl><dt>Report date</dt><dd>${esc(date)}</dd><dt>Prepared by</dt><dd>RG Investment Group</dd></dl></header>
+  ${note ? `<h2>Property condition</h2><p class="buyer-note">${esc(note)}</p>` : ''}
   <h2>Side-by-side comparison</h2>${table}
   ${map ? `<h2>Map</h2>${map}<p class="small">S = the property. Numbers match the comparison table. Map © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors.</p>` : ''}
   ${photos}
@@ -125,7 +144,8 @@ export function renderBuyerReport(snapshot, opts = {}) {
 /** Plain-text version for email bodies, from the same public rows. */
 export function buyerText(snapshot, opts = {}) {
   const rows = buyerRows(snapshot, opts);
-  return [`${BUYER_TITLE}: ${snapshot?.subject?.label ?? 'the property'}`, '',
+  const note = subjectBuyerNote(snapshot?.subject);
+  return [`${BUYER_TITLE}: ${snapshot?.subject?.label ?? 'the property'}`, '', ...(note ? [`Property condition: ${note}`, ''] : []),
     ...rows.map((r) => `${r.n}. ${r.address ?? ''}${r.city ? `, ${r.city}` : ''} · ${r.kind} · ${r.distanceMi == null ? '' : `${r.distanceMi.toFixed(2)} mi · `}${r.price == null ? priceCell(r) : `${usd(r.price)} (${r.basis})`} · ${r.beds ?? '—'} bd / ${r.baths ?? '—'} ba · ${r.sqft ?? '—'} sqft${r.condition ? `\n   Condition: ${r.condition}` : ''}`),
     '', BUYER_DISCLAIMER].join('\n');
 }
@@ -133,7 +153,7 @@ export function buyerText(snapshot, opts = {}) {
 /** A complete standalone HTML file of the buyer copy (download and email attachment). */
 export function buyerDocument(html, subjectLabel) {
   const clean = (x) => String(x ?? '').replace(/[<>&"]/g, '');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${BUYER_TITLE} · ${clean(subjectLabel ?? 'Comparable properties')}</title><meta name="robots" content="noindex"><style>body{font:14px/1.45 system-ui,sans-serif;color:#1d2230;max-width:1000px;margin:24px auto;padding:0 16px}table{border-collapse:collapse;width:100%;margin:8px 0 16px}th,td{border:1px solid #d8dbe0;padding:6px 8px;text-align:left;vertical-align:top}small{color:#5d636e}img{max-width:100%}.seller-comp img{width:32%;aspect-ratio:4/3;object-fit:cover;margin:0 1% 8px 0;border-radius:4px;vertical-align:top}.logo{display:inline-grid;place-items:center;width:22px;height:22px;margin-right:4px;border-radius:5px;background:#1d2a44;color:#fff;font-size:11px}.report-head{display:flex;justify-content:space-between;gap:16px}.disclaimer{margin-top:24px;padding:12px;border:1px solid #d8dbe0;background:#f7f7f5;font-size:12px}</style></head><body>${html}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${BUYER_TITLE} · ${clean(subjectLabel ?? 'Comparable properties')}</title><meta name="robots" content="noindex"><style>body{font:14px/1.45 system-ui,sans-serif;color:#1d2230;max-width:1000px;margin:24px auto;padding:0 16px}table{border-collapse:collapse;width:100%;margin:8px 0 16px}th,td{border:1px solid #d8dbe0;padding:6px 8px;text-align:left;vertical-align:top}small{color:#5d636e}img{max-width:100%}.seller-comp img{width:32%;aspect-ratio:4/3;object-fit:cover;margin:0 1% 8px 0;border-radius:4px;vertical-align:top}.logo{display:inline-grid;place-items:center;width:22px;height:22px;margin-right:4px;border-radius:5px;background:#1d2a44;color:#fff;font-size:11px}.report-logo{height:34px;width:auto;margin-right:8px;vertical-align:middle}.report-brand{display:flex;align-items:center;font-weight:700}.no-photo-box{display:inline-grid;place-items:center;width:32%;aspect-ratio:4/3;margin:0 1% 8px 0;border:1px dashed #b8bec8;border-radius:4px;background:#f4f5f7;color:#5d636e;font-size:12px;text-align:center}.report-head{display:flex;justify-content:space-between;gap:16px}.disclaimer{margin-top:24px;padding:12px;border:1px solid #d8dbe0;background:#f7f7f5;font-size:12px}</style></head><body>${html}</body></html>`;
 }
 
 /** Last check before anything leaves the server: no links of any kind and no Drive references. */

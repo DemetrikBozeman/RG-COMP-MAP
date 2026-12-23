@@ -98,7 +98,14 @@ export interface RepairAssessment {
   /** Tier rule as saved (prices at the time). */
   rule: { perSqft: Range; min: Range; scale: boolean; covers: string[] } | null;
   opportunityId?: string | null; savedAt?: string | null;
+  /** The staff decision on a level recommendation: changed to it, or kept the selected level with a reason. */
+  decision?: TierDecision | null; decisions?: TierDecision[];
+  /** "Don't show this recommendation again" for this estimate: hides the warning only while the evidence is the same. */
+  dismissed?: { recommended: RepairTier; sig: string; by?: string; at?: string } | null;
+  /** Buyer-facing condition note: separate from internal notes, shared only once reviewed. */
+  buyerNote?: { text: string; reviewed: boolean; reviewedBy?: string; reviewedAt?: string; updatedBy?: string; updatedAt?: string } | null;
 }
+export interface TierDecision { selected: RepairTier; recommended: RepairTier; choice: 'changed' | 'kept'; reason: string | null; evidence: string[]; sig: string; by?: string; at?: string }
 export type Basis = 'allowance' | 'itemized' | 'allowance+items';
 export const BASIS_TEXT: Record<Basis, string> = { allowance: 'Tier allowance', itemized: 'Itemized known repairs', 'allowance+items': 'Tier allowance plus additional items' };
 
@@ -220,6 +227,15 @@ export function suggest(a: RepairAssessment, lines: Line[], itemized: { low: num
   return { tier, reasons };
 }
 
+/** What the recommendation rests on. It changes when the recommended level, the set of major systems, or the cost band of
+ * the itemized work changes, so a dismissed or kept recommendation comes back only when the evidence materially changes. */
+export function evidenceSig(a: RepairAssessment, c: Calc, book = PRICE_BOOK): string {
+  if (!c.suggestion) return '';
+  const majors = c.lines.filter((l) => l.major && l.state !== 'inspect').map((l) => `${l.item.id}:${l.scope.id}`).sort().join(',');
+  const mid = (c.itemized.low + c.itemized.high) / 2;
+  const band = mid > 0 ? REPAIR_TIERS.findIndex((t) => mid <= allowance(t, a.sqft, undefined, book).high) : -1;
+  return `${c.suggestion.tier}|${majors}|${band}`;
+}
 /** Snapshot prices and units onto each item and the tier rule, plus the calculated range, ready to save. */
 export function snapshot(a: RepairAssessment, book = PRICE_BOOK): RepairAssessment {
   const items = a.items.map((it) => { const s = findScope(it, book); return { ...it, price: it.price !== undefined ? it.price : s?.price ?? null, unit: it.unit ?? s?.unit, ref: s?.ref ?? it.ref }; });

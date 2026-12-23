@@ -14,6 +14,8 @@
 //   RG_MAPS_ADMINS           comma list: admins (edit deal information, confirm closings)
 //   RG_MAPS_DISPO_MANAGERS   comma list: dispositions managers (edit deal information, confirm closings)
 //   RG_MAPS_BUYBOX_MANAGERS  comma list: may edit and publish Buy Box rules (admins can too)
+//   RG_MAPS_PROOF_PUBLISHERS comma list: may build, publish and unpublish Seller Proof Map cards (approvers can too)
+//   RG_MAPS_OFFER_TEMPLATES_APPROVED  set 1 once RG approves the offer proof wording; until then proofs are drafts or tests
 //   RG_MAPS_PUBLIC_URL       this server's public origin, used in links sent to Acquisitions (e.g. https://maps.rgbuyshomes.com)
 //   RG_MAPS_ACQ_OPP_URL      Acquisitions opportunity URL template with {id}, for "Back to Opportunity"
 //   RG_MAPS_ACQ_WEBHOOK_URL  where attachments are pushed (POST, X-RG-Idempotency-Key); RG_MAPS_ACQ_WEBHOOK_SECRET is sent as X-RG-Hook-Secret
@@ -65,12 +67,12 @@ const LIVE_FILES = new Set(['zones.json', 'deals.json', 'comps.json', 'sources.j
 const APPROVERS = new Set((process.env.RG_MAPS_APPROVERS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
 const isApprover = (email) => APPROVERS.has(String(email).toLowerCase());
 const emails = (k) => new Set((process.env[k] ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
-const ADMINS = emails('RG_MAPS_ADMINS'), DISPO = emails('RG_MAPS_DISPO_MANAGERS'), BUYBOX = emails('RG_MAPS_BUYBOX_MANAGERS');
+const ADMINS = emails('RG_MAPS_ADMINS'), DISPO = emails('RG_MAPS_DISPO_MANAGERS'), BUYBOX = emails('RG_MAPS_BUYBOX_MANAGERS'), PROOF = emails('RG_MAPS_PROOF_PUBLISHERS');
 const LEGACY_ROLES = !ADMINS.size && !DISPO.size; // older setups: approvers were the only elevated role
 const roles = (email) => {
   const e = String(email).toLowerCase();
   const admin = ADMINS.has(e) || (LEGACY_ROLES && APPROVERS.has(e));
-  return { approver: APPROVERS.has(e), admin, dispoManager: DISPO.has(e), dealEditor: admin || DISPO.has(e), buyboxManager: BUYBOX.has(e) || admin };
+  return { approver: APPROVERS.has(e), admin, dispoManager: DISPO.has(e), dealEditor: admin || DISPO.has(e), buyboxManager: BUYBOX.has(e) || admin, proofPublisher: PROOF.has(e) || APPROVERS.has(e) };
 };
 const DATA_DIR = path.resolve(process.env.RG_MAPS_DATA_DIR ?? path.join(root, 'var'));
 const DURABLE = process.env.RG_MAPS_STORE_DURABLE === '1';
@@ -84,7 +86,14 @@ let store;
 try { store = createStore(DATA_DIR, { durable: DURABLE }); }
 catch (e) { console.error(e.message); process.exit(1); }
 { const r = importOriginalZones(store); if (r.created || r.updated) console.log(`Original Offer Zones: ${r.created} created, ${r.updated} updated, ${r.unchanged} unchanged${r.keptStaffBoundary ? `, ${r.keptStaffBoundary} staff-edited boundaries kept` : ''}`); }
-const api = createApi({ store, isApprover, roles, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', funnelUrl: process.env.RG_MAPS_SELLER_FUNNEL_URL ?? '' });
+/** Deal-sheet deals (location and close date for verified closings), re-read when the file changes. */
+let liveDealsCache = { mtime: 0, list: [] };
+const liveDeals = () => {
+  try { const f = path.join(LIVE, 'deals.json'); const m = fs.statSync(f).mtimeMs; if (m !== liveDealsCache.mtime) { const raw = JSON.parse(fs.readFileSync(f, 'utf8')); liveDealsCache = { mtime: m, list: Array.isArray(raw) ? raw : raw.deals ?? [] }; } }
+  catch { /* no live data: verified closings use their own fields */ }
+  return liveDealsCache.list;
+};
+const api = createApi({ store, isApprover, roles, liveDeals, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', funnelUrl: process.env.RG_MAPS_SELLER_FUNNEL_URL ?? '', offerTemplatesApproved: process.env.RG_MAPS_OFFER_TEMPLATES_APPROVED === '1' });
 const work = createWorkApi({ store, roles, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', publicUrl: (process.env.RG_MAPS_PUBLIC_URL ?? '').replace(/\/$/, '') });
 const EMBED_ANCESTORS = process.env.RG_MAPS_EMBED_ANCESTORS ?? 'https:';
 
@@ -139,19 +148,24 @@ async function body(req, limit = 4096) {
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function loginPage(next, error = '') {
+  // Staff sign-in. Follows the device theme (light or dark) and shows the RG logo in the matching color.
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in · RG Maps</title><meta name="robots" content="noindex"><meta name="theme-color" content="#16181c">
+<title>Sign in · RG Maps</title><meta name="robots" content="noindex"><meta name="theme-color" content="#16181c" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <style>
-:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#16181c;color:#eef1f5}
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(1200px 600px at 70% -10%,rgba(76,141,255,.18),transparent),#16181c}
-main{width:min(380px,calc(100vw - 32px));background:#1e2126;border:1px solid #343a44;border-radius:16px;padding:28px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
-.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}.logo{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#4c8dff;font-weight:800;font-size:13px}
-h1{font-size:18px;margin:0}p{color:#868e9b;font-size:13px;margin:4px 0 0}
-label{display:block;font-size:12px;color:#b4bbc6;margin:16px 0 6px}input{width:100%;box-sizing:border-box;height:40px;border-radius:10px;border:1px solid #343a44;background:#16181c;color:#eef1f5;padding:0 12px;font:inherit}
-input:focus{outline:2px solid #4c8dff;outline-offset:1px}button{margin-top:20px;width:100%;height:42px;border:0;border-radius:10px;background:#4c8dff;color:#fff;font:inherit;font-weight:700;cursor:pointer}
-.err{margin-top:14px;padding:9px 12px;border-radius:9px;background:rgba(255,122,122,.1);border:1px solid rgba(255,122,122,.4);color:#ffb4b4;font-size:13px}
+:root{color-scheme:light dark;--bg:#16181c;--card:#1e2126;--line:#343a44;--text:#eef1f5;--muted:#9aa2ae;--label:#b4bbc6;--field:#16181c;--blue:#2563eb;--focus:#9cc0ff;font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text)}
+@media (prefers-color-scheme: light){:root{--bg:#f4f5f7;--card:#fff;--line:#d5d9e0;--text:#16181c;--muted:#5d636e;--label:#3d434d;--field:#fff;--focus:#1d4ed8}}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(1200px 600px at 70% -10%,rgba(37,99,235,.16),transparent),var(--bg)}
+main{width:min(380px,calc(100vw - 32px));box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px;box-shadow:0 12px 32px rgba(0,0,0,.25)}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:20px}.brand img{display:block;width:72px;height:auto;aspect-ratio:240/168}
+.brand .light{display:none}@media (prefers-color-scheme: light){.brand .dark{display:none}.brand .light{display:block}}
+h1{font-size:19px;margin:0}p{color:var(--muted);font-size:13px;margin:4px 0 0}
+label{display:block;font-size:12px;color:var(--label);margin:16px 0 6px}input{width:100%;box-sizing:border-box;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:0 12px;font:inherit}
+input:focus{outline:2px solid var(--focus);outline-offset:1px}button{margin-top:20px;width:100%;height:44px;border:0;border-radius:10px;background:var(--blue);color:#fff;font:inherit;font-weight:700;cursor:pointer}button:hover{background:#1d4ed8}button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.err{margin-top:14px;padding:9px 12px;border-radius:9px;background:rgba(220,38,38,.1);border:1px solid rgba(220,38,38,.45);color:#b91c1c;font-size:13px}@media (prefers-color-scheme: dark){.err{color:#ffb4b4}}
+@media (max-width:420px){main{padding:22px 18px}.brand img{width:60px}}
 </style></head><body><main>
-<div class="brand"><span class="logo">RG</span><div><h1>RG Maps</h1><p>Jackson, MS · internal</p></div></div>
+<div class="brand"><img class="dark" src="/brand/rg-logo-white.png" width="72" height="50" alt="RG Investment Group"><img class="light" src="/brand/rg-logo-black.png" width="72" height="50" alt="RG Investment Group"><div><h1>RG Maps</h1><p>Jackson, MS · staff sign-in</p></div></div>
 <form method="post" action="/login"><input type="hidden" name="next" value="${esc(next)}">
 <label for="email">Work email</label><input id="email" name="email" type="email" autocomplete="username" required autofocus>
 <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
@@ -175,7 +189,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/login' && req.method === 'GET') {
       const next = safeNext(url.searchParams.get('next'));
       if (user) return redirect(res, next);
-      return send(res, 200, loginPage(next), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'", 'X-Frame-Options': 'DENY' });
+      return send(res, 200, loginPage(next), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; frame-ancestors 'none'", 'X-Frame-Options': 'DENY' });
     }
 
     if (p === '/login' && req.method === 'POST') {

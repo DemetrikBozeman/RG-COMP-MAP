@@ -1,9 +1,13 @@
 // Staff API for RG Maps work records. Every route here requires a signed-in user except
-// /api/hooks/* (shared secret) and /api/public/proof/* (published seller-proof maps only).
+// /api/hooks/* (shared secret), /api/public/proof-feed and /api/public/proof-photos/* (Seller Proof Map cards: published,
+// approved fields only) and /api/public/proof/* (earlier whole-map format).
 // Writes must be JSON with the X-RG-Request header (blocks cross-site form posts).
 import crypto from 'node:crypto';
 import { emailStatus, sendEmail, emailDeliveryStatus, crmStatus, searchContacts, sheetStatus, syncSheetRow, estimatorStatus, runEstimator, crmSyncProperty, buyersStatus, loadBuyers } from './integrations.mjs';
 import { renderBuyerReport, buyerText, buyerDocument, assertBuyerSafe, missingSoldPrice, BUYER_TITLE } from './buyer-report.mjs';
+import { isPropertyPhoto } from './photo-rules.mjs';
+import { cleanProof, renderProof, TEMPLATE_VERSION, TIME_ZONES, COSTS, PRELIM_NOTICE, AGREEMENT_NOTICE } from './offer-proofs.mjs';
+import { eligibleDeals, cleanDraft, project, buildFeed, publicPhotoIds, cardStatus, cardIdFor, suggestLabel, PUBLIC_FIELDS } from './proof-cards.mjs';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' };
 const now = () => new Date().toISOString();
@@ -33,6 +37,16 @@ function cleanRepairs(r, final) {
   })).filter((x) => x.id && x.scope) : [];
   const rule = r.rule && typeof r.rule === 'object' && rng(r.rule.perSqft) && rng(r.rule.min) ? { perSqft: rng(r.rule.perSqft), min: rng(r.rule.min), scale: !!r.rule.scale, covers: Array.isArray(r.rule.covers) ? r.rule.covers.slice(0, 40).map((x) => str(x, 60)).filter(Boolean) : [] } : null;
   const tierOk = (t) => REPAIR_TIERS.includes(t);
+  // Rehab level decision when the known work points to a different level: change to it, or keep the selected level
+  // with a reason. Who and when are stamped by the route, never taken from the request.
+  const d = r.decision;
+  const decision = d && typeof d === 'object' && tierOk(d.selected) && tierOk(d.recommended) && ['changed', 'kept'].includes(d.choice)
+    ? { selected: d.selected, recommended: d.recommended, choice: d.choice, reason: str(d.reason, 1000)?.trim() || null, evidence: Array.isArray(d.evidence) ? d.evidence.slice(0, 12).map((x) => str(x, 300)).filter(Boolean) : [], sig: str(d.sig, 300) || '' } : null;
+  if (decision?.choice === 'kept' && !decision.reason) throw err(400, `Explain why the rehab level stays ${decision.selected} when the known work points to ${decision.recommended}.`);
+  const dm = r.dismissed;
+  const dismissed = dm && typeof dm === 'object' && tierOk(dm.recommended) && str(dm.sig, 300) ? { recommended: dm.recommended, sig: str(dm.sig, 300) } : null;
+  const bn = r.buyerNote;
+  const buyerNote = bn && typeof bn === 'object' && (str(bn.text, 1200) ?? '').trim() ? { text: str(bn.text, 1200).trim(), reviewed: !!bn.reviewed } : null;
   return {
     book: str(r.book, 60) || 'unknown', bookStatus: r.bookStatus === 'approved' ? 'approved' : 'test',
     tier: tierOk(r.tier) ? r.tier : 'unknown', suggested: tierOk(r.suggested) ? r.suggested : null,
@@ -41,6 +55,7 @@ function cleanRepairs(r, final) {
     notes: str(r.notes, 2000) ?? '', overall: str(r.overall, 40) || 'Not assessed',
     range: spanOf(r.range), itemized: spanOf(r.itemized) ?? { low: 0, high: 0 }, basis: ['allowance', 'itemized', 'allowance+items'].includes(r.basis) ? r.basis : null,
     rule, opportunityId: str(r.opportunityId, 80) || null, savedAt: final ? now() : str(r.savedAt, 40) || null,
+    decision, dismissed, buyerNote,
   };
 }
 /** Facts a verification vouches for; changing one sends the closing back for re-verification. */
@@ -85,7 +100,12 @@ const addrKey = (a) => String(a ?? '').toLowerCase().split(',')[0].replace(/[.#]
 const summary = (r, sends, events = []) => {
   const mine = sends.filter((s) => s.reportId === r.id).sort((a, b) => b.attemptedAt.localeCompare(a.attemptedAt));
   const ev = events.filter((e) => e.reportId === r.id);
+  // Comp Report History tabs. Every entry is one exact saved version; a version can be in several tabs.
+  const dls = ev.filter((e) => e.kind === 'download').sort((a, b) => b.at.localeCompare(a.at));
+  const tabs = ['saved', ...(dls.length ? ['downloaded'] : []), ...(mine.length ? ['emailed'] : [])];
   return {
+    tabs, downloads: { count: dls.length, last: dls[0] ? { at: dls[0].at, by: dls[0].by } : null },
+    emails: mine.slice(0, 10).map((s) => ({ id: s.id, to: s.to, status: s.status, at: s.attemptedAt, by: s.by })),
     activity: { prints: ev.filter((e) => e.kind === 'print').length, downloads: ev.filter((e) => e.kind === 'download').length, internalExports: ev.filter((e) => e.mode === 'internal' && e.kind !== 'save').length },
     id: r.id, family: r.family, version: r.version, parentId: r.parentId ?? null, createdAt: r.createdAt, createdBy: r.createdBy,
     title: r.title, address: r.subject?.label ?? null, zip: r.subject?.zip ?? null, compCount: r.snapshot?.rows?.length ?? 0, gaps: r.gaps?.length ?? 0,
@@ -97,7 +117,7 @@ const summary = (r, sends, events = []) => {
 // Only the listing-photo host the comp data uses is fetched (the snapshot can come from the browser).
 const GALLERY_HOST = /^https:\/\/static\.wixstatic\.com\/media\/[A-Za-z0-9_~.-]+$/;
 const galleryCache = new Map(); // url -> { data: dataURL | null, at }
-const galleryUrls = (c) => (Array.isArray(c?.photos?.gallery) ? c.photos.gallery : []).filter((u) => typeof u === 'string' && GALLERY_HOST.test(u)).slice(0, 3);
+const galleryUrls = (c) => (Array.isArray(c?.photos?.gallery) ? c.photos.gallery : []).filter((u) => typeof u === 'string' && GALLERY_HOST.test(u) && isPropertyPhoto(u)).slice(0, 3);
 async function fetchGalleryPhoto(u) {
   const hit = galleryCache.get(u);
   if (hit && (hit.data || Date.now() - hit.at < 10 * 60e3)) return hit.data; // failures are retried after 10 minutes
@@ -120,7 +140,7 @@ async function prepPhotos(snapshot) {
   await Promise.all(urls.map(fetchGalleryPhoto));
 }
 
-export function createApi({ store, isApprover, roles = (e) => ({ approver: isApprover(e), dealEditor: isApprover(e) }), hookSecret, funnelUrl }) {
+export function createApi({ store, isApprover, roles = (e) => ({ approver: isApprover(e), dealEditor: isApprover(e), proofPublisher: isApprover(e) }), liveDeals = () => [], hookSecret, funnelUrl, offerTemplatesApproved = false }) {
   const send = (res, status, body) => { res.writeHead(status, { ...JSON_HEADERS, 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' }); res.end(JSON.stringify(body)); };
   const needApprover = (user) => { if (!isApprover(user.email)) throw err(403, 'Only an approver can do this. Approvers are listed in RG_MAPS_APPROVERS on the server.'); };
   const needDealEditor = (user) => { if (!roles(user.email).dealEditor) throw err(403, 'Only an admin or a dispositions manager can change deal information or confirm a closing.'); };
@@ -136,6 +156,12 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
       .map((p) => { const buf = store.readFile(p.id); return buf && buf.length <= 3 * 1024 * 1024 ? `data:${p.type};base64,${buf.toString('base64')}` : null; }).filter(Boolean);
   };
   /** The Buyer Comp Report, always rebuilt from the saved snapshot with today's public-field rules (older saved reports included). */
+  /** The property's reviewed buyer-facing condition note, set by the server (a client cannot add an unreviewed one). */
+  const withBuyerNote = (snapshot) => {
+    if (!snapshot?.subject) return snapshot;
+    const pid = snapshot.subject.propertyId; const bn = pid ? store.get('properties', String(pid))?.assessment?.repairs?.buyerNote : null;
+    return { ...snapshot, subject: { ...snapshot.subject, buyerNote: bn?.reviewed && bn.text ? { text: bn.text, reviewed: true, reviewedBy: bn.reviewedBy ?? null, reviewedAt: bn.reviewedAt ?? null } : null } };
+  };
   const buyerOf = async (snapshot, mapImage) => { await prepPhotos(snapshot); const o = { mapImage, photosFor }; return { html: assertBuyerSafe(renderBuyerReport(snapshot, o)), text: buyerText(snapshot, o) }; };
   const buyerOfReport = async (r) => (r.snapshot ? buyerOf(r.snapshot, r.mapImage) : { html: '<p>This saved report has no snapshot, so no Buyer Comp Report can be built.</p>', text: '' });
   const listVisible = (l, by) => !!l && (l.kind === 'team' || l.owner === by);
@@ -309,6 +335,50 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
     return { rec: store.insert('estimates', rec, by), changed: true };
   }
 
+  // ---------------------------------------------------------------- Seller Proof Map cards (staff UI and CRM hook share this)
+  const needPublisher = (email) => { if (!roles(email).proofPublisher) throw err(403, 'Only Seller Proof publishers can change the Seller Proof Map. Publishers are listed in RG_MAPS_PROOF_PUBLISHERS (approvers can too).'); };
+  const dealFor = (cardOrTx) => { const tx = String(cardOrTx ?? '').replace(/^CARD-/, ''); return eligibleDeals(store, liveDeals()).find((d) => d.txId === tx) ?? null; };
+  /** One workflow for every caller: save (draft only), publish (draft → public card), unpublish (remove from feed). */
+  function proofCardAction(action, input, actor, via) {
+    needPublisher(actor);
+    const txId = String(input.cardId ?? input.id ?? '').replace(/^CARD-/, '') || str(input.transactionId ?? input.dealId, 120);
+    const deal = dealFor(txId); const id = cardIdFor(txId);
+    const prev = store.get('proofcards', id);
+    if (!deal && action !== 'unpublish') throw err(404, 'No verified RG closing with that transaction id. Only confirmed closings can appear on the Seller Proof Map.');
+    const by = via ? `${actor} (${via})` : actor;
+    if (action === 'save') {
+      const draft = cleanDraft(input.draft ?? {}, deal);
+      const base = prev ?? { id, dealId: deal.txId, createdAt: now(), createdBy: by, published: null, history: [] };
+      const rec = withHistory({ ...base, draft, draftUpdatedAt: now(), draftUpdatedBy: by }, by, prev ? 'edit-draft' : 'create-draft', { photos: draft.photoIds.length, review: !!draft.review?.approved, price: draft.price.approved ? draft.price.mode : 'hidden' }, null, via ?? 'seller-proof');
+      return store.put('proofcards', rec, by, 'draft');
+    }
+    if (!prev) throw err(404, 'Save the card as a draft before publishing it.');
+    if (action === 'publish') {
+      const at = now(); const { card, problems } = project(prev, deal, at);
+      if (!card) throw err(400, `Not published: ${problems.join(' ')}`);
+      const version = (prev.publishedVersion ?? 0) + 1;
+      return store.put('proofcards', withHistory({ ...prev, published: card, publishedVersion: version, publishedAt: at, publishedBy: by, everPublished: true, feedChangedAt: at }, by, prev.published ? 'publish-update' : 'publish', { version, photos: card.photos.length, review: !!card.review, price: card.price?.kind ?? 'hidden' }, null, via ?? 'seller-proof'), by, 'publish');
+    }
+    if (action === 'unpublish') {
+      if (!prev.published) return prev;
+      const at = now();
+      return store.put('proofcards', withHistory({ ...prev, published: null, unpublishedAt: at, unpublishedBy: by, feedChangedAt: at }, by, 'unpublish', { version: prev.publishedVersion }, str(input.reason, 300), via ?? 'seller-proof'), by, 'unpublish');
+    }
+    throw err(400, 'action must be save, publish or unpublish');
+  }
+  const proofPreview = (cardId, draftIn) => {
+    const deal = dealFor(cardId); if (!deal) throw err(404, 'No verified RG closing for this card.');
+    const prev = store.get('proofcards', cardIdFor(deal.txId)) ?? { id: cardIdFor(deal.txId), published: null };
+    const draft = draftIn ? cleanDraft(draftIn, deal) : prev.draft ?? { label: '', photoIds: [], review: null, price: { mode: 'hidden' } };
+    const { card, problems } = project({ ...prev, draft }, deal, now());
+    const others = store.list('proofcards').filter((c) => c.id !== prev.id);
+    return { card, problems, feed: buildFeed(card ? [...others, { id: prev.id, published: card }] : others), live: prev.published ?? null };
+  };
+
+  // ---------------------------------------------------------------- seller offer proofs
+  const offerProofView = (rec) => ({ ...rec, rendered: renderProof(rec) });
+  const proofDelivery = (email) => ({ templatesApproved: offerTemplatesApproved, templateVersion: TEMPLATE_VERSION, email: emailStatus(), sms: { configured: false, needs: 'an SMS provider (not connected yet)' }, testAddress: email });
+
   // ---------------------------------------------------------------- routes
   return async function handle(req, res, url, user) {
     const p = url.pathname;
@@ -326,11 +396,31 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         if (kind === 'dispo-closing') out = upsertDeal({ ...body, status: body.status ?? 'closed' }, by, 'dispo-hook');
         else if (kind === 'offer') out = upsertOffer(body, by, str(body.source, 40) ?? 'offer-hook');
         else if (kind === 'estimate') out = insertEstimate(body, by, 'website');
+        else if (kind === 'proof-card') {
+          // The CRM runs the same Seller Proof workflow as staff, on behalf of a named publisher (actor).
+          const actor = String(body.actor ?? '').trim().toLowerCase(); if (!actor) throw err(400, 'actor (the publisher’s email) is required');
+          if (body.action === 'preview') return send(res, 200, proofPreview(body.cardId ?? body.transactionId, body.draft)), true;
+          const rec = proofCardAction(String(body.action ?? ''), body, actor, 'crm');
+          return send(res, 200, { id: rec.id, status: cardStatus(rec), published: rec.published }), true;
+        }
         else throw err(404, 'Unknown hook');
         if (out.changed && (kind === 'offer' || kind === 'estimate')) out.rec = await syncRow(kind === 'offer' ? 'offers' : 'estimates', out.rec);
         return send(res, out.changed ? 200 : 208, { id: out.rec.id, changed: out.changed }), true;
       }
-      // Published seller-proof maps: public, allow-listed fields only.
+      // Seller Proof Map feed: published cards with approved public fields only (read by the separate public map).
+      if (p === '/api/public/proof-feed' && req.method === 'GET') {
+        const feed = buildFeed(store.list('proofcards'));
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+        res.end(JSON.stringify(feed)); return true;
+      }
+      if (p.startsWith('/api/public/proof-photos/') && req.method === 'GET') {
+        const pid = decodeURIComponent(p.slice('/api/public/proof-photos/'.length));
+        // Served only while a published card lists it as an approved public photo.
+        if (!publicPhotoIds(store.list('proofcards')).has(pid)) throw err(404, 'Not found');
+        const ph = store.get('photos', pid); const buf = ph ? store.readFile(ph.id) : null; if (!buf) throw err(404, 'Not found');
+        res.writeHead(200, { 'Content-Type': ph.type, 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff', 'Content-Length': buf.length }); res.end(buf); return true;
+      }
+      // Published seller-proof maps (earlier whole-map format): public, allow-listed fields only.
       if (p.startsWith('/api/public/proof/')) {
         const m = store.get('proofmaps', decodeURIComponent(p.slice('/api/public/proof/'.length)));
         if (!m || !m.published) throw err(404, 'Not found');
@@ -348,10 +438,10 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
       const [a, id, action] = parts;
 
       if (a === 'config' && req.method === 'GET') {
-        return send(res, 200, { user: user.email, approver: isApprover(user.email), roles: roles(user.email), store: { durable: store.durable }, email: emailStatus(), crm: crmStatus(), sheet: sheetStatus(), estimator: estimatorStatus(), buyers: buyersStatus(), hooks: { configured: !!hookSecret }, funnelUrl: funnelUrl || null, nextSteps: NEXT_STEPS }), true;
+        return send(res, 200, { user: user.email, approver: isApprover(user.email), roles: roles(user.email), offerProofs: proofDelivery(user.email), store: { durable: store.durable }, email: emailStatus(), crm: crmStatus(), sheet: sheetStatus(), estimator: estimatorStatus(), buyers: buyersStatus(), hooks: { configured: !!hookSecret }, funnelUrl: funnelUrl || null, nextSteps: NEXT_STEPS }), true;
       }
       if (a === 'store' && req.method === 'GET') { // read-only listing for the client
-        const allowed = ['ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'opplinks', 'attachments', 'listtemplates'];
+        const allowed = ['ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'opplinks', 'attachments', 'listtemplates', 'offerproofs'];
         if (id === 'listtemplates') return send(res, 200, templatesFor(by)), true;
         if (!allowed.includes(id)) throw err(404, 'Not found');
         // Personal lists (and their entries) are visible only to their owner.
@@ -373,6 +463,7 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
           if (from) list = list.filter((r) => r.createdAt.slice(0, 10) >= from);
           if (to) list = list.filter((r) => r.createdAt.slice(0, 10) <= to);
           if (em === 'none') list = list.filter((r) => !r.email); else if (em) list = list.filter((r) => r.email?.status === em);
+          const tab = url.searchParams.get('tab'); if (tab) list = list.filter((r) => r.tabs.includes(tab));
           return send(res, 200, list.sort((x, y) => y.createdAt.localeCompare(x.createdAt))), true;
         }
         if (req.method === 'GET' && id && !action) {
@@ -383,7 +474,8 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         if (req.method === 'POST' && id === 'buyer-preview') {
           const b = await readJson(req, 8 * 1024 * 1024);
           // review: confirmed RG closings whose final dispo price is missing; the buyer copy says "Sold price unavailable".
-          return send(res, 200, { html: (await buyerOf(b.snapshot, b.mapImage)).html, review: missingSoldPrice(b.snapshot) }), true;
+          const snap = withBuyerNote(b.snapshot);
+          return send(res, 200, { html: (await buyerOf(snap, b.mapImage)).html, review: missingSoldPrice(snap), buyerNote: snap?.subject?.buyerNote ? { reviewedBy: snap.subject.buyerNote.reviewedBy, reviewedAt: snap.subject.buyerNote.reviewedAt } : null }), true;
         }
         if (req.method === 'POST' && id && action === 'events') {
           const r = store.get('reports', id); if (!r) throw err(404, 'Report not found');
@@ -407,6 +499,7 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
           if (!b.snapshot || !Array.isArray(b.snapshot.rows) || !b.snapshot.rows.length) throw err(400, 'A report needs at least one selected comp');
           // The complete snapshot is kept for staff (Comp Report History). The buyer copy is never stored as
           // trusted HTML: it is rebuilt from the snapshot's public fields whenever it is shown or sent.
+          b.snapshot = withBuyerNote(b.snapshot); // the reviewed buyer note at save time is part of this exact version
           await buyerOf(b.snapshot, b.mapImage);
           const parent = b.parentId ? store.get('reports', String(b.parentId)) : null;
           if (b.parentId && !parent) throw err(400, 'Parent report not found');
@@ -536,6 +629,27 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         const final = !!b.final;
         // Repair estimate (Condition & Repairs): tier, items with their saved prices, notes, working range, price-book version.
         const repairs = cleanRepairs(b.repairs, final);
+        if (repairs) {
+          const prevR = p0.assessment?.repairs ?? null;
+          const pd = prevR?.decision;
+          if (repairs.decision) {
+            const same = pd && pd.sig === repairs.decision.sig && pd.choice === repairs.decision.choice && pd.selected === repairs.decision.selected && (pd.reason ?? null) === repairs.decision.reason;
+            repairs.decision = same ? { ...repairs.decision, by: pd.by, at: pd.at } : { ...repairs.decision, by, at: now() };
+            repairs.decisions = same ? prevR?.decisions ?? [repairs.decision] : [...(prevR?.decisions ?? []), repairs.decision].slice(-20);
+          } else repairs.decisions = prevR?.decisions ?? [];
+          if (repairs.dismissed) { const pdm = prevR?.dismissed; repairs.dismissed = pdm && pdm.sig === repairs.dismissed.sig && pdm.recommended === repairs.dismissed.recommended ? pdm : { ...repairs.dismissed, by, at: now() }; }
+          if (repairs.buyerNote) {
+            const pb = prevR?.buyerNote;
+            repairs.buyerNote = pb && pb.text === repairs.buyerNote.text && pb.reviewed === repairs.buyerNote.reviewed ? pb
+              : { ...repairs.buyerNote, updatedBy: by, updatedAt: now(), ...(repairs.buyerNote.reviewed ? { reviewedBy: by, reviewedAt: now() } : {}) };
+          }
+          // A saved assessment (which estimates are generated from) needs the level recommendation resolved first.
+          if (final && repairs.suggested && repairs.suggested !== repairs.tier) {
+            const dec = repairs.decision; const dis = repairs.dismissed;
+            const resolved = (dec && dec.choice === 'kept' && dec.selected === repairs.tier && dec.recommended === repairs.suggested) || (dis && dis.recommended === repairs.suggested && dec?.choice === 'kept');
+            if (!resolved) throw err(409, `The known work points to ${repairs.suggested}. Change the rehab level, or keep ${repairs.tier} with a reason, before saving.`);
+          }
+        }
         const assessment = { facts, condition, step, status: final ? 'saved' : 'draft', updatedAt: now(), updatedBy: by, savedAt: final ? now() : p0.assessment?.savedAt ?? null, ...(repairs ? { repairs } : p0.assessment?.repairs ? { repairs: p0.assessment.repairs } : {}) };
         if (!final) return send(res, 200, store.put('properties', { ...p0, assessment }, by, 'assessment-draft')), true;
         const details = { ...(p0.details ?? {}), ...facts, condition: condition.notes || p0.details?.condition || null };
@@ -765,7 +879,68 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         const rec = withHistory({ ...(prev ?? { id: nid, createdAt: now(), createdBy: by }), name: str(b.name, 80), zip: str(b.zip, 10), polygon: ring, status, boundarySource: str(b.boundarySource, 200) ?? prev?.boundarySource ?? 'Drawn by staff', boundaryVersion: str(b.boundaryVersion, 60) ?? prev?.boundaryVersion ?? now().slice(0, 10), reviewedBy: status === 'active' ? (unchangedActive && !isApprover(by) ? prev.reviewedBy ?? null : by) : null, ...(prev?.original ? { boundaryReview: status === 'active' ? 'approved' : prev.polygon && JSON.stringify(prev.polygon) !== JSON.stringify(ring) ? 'edited' : prev.boundaryReview ?? 'needs-review', ...(prev.polygon && JSON.stringify(prev.polygon) !== JSON.stringify(ring) ? { boundaryEditedBy: by, boundaryEditedAt: now() } : {}) } : {}), updatedAt: now() }, by, prev ? 'edit' : 'create', { status }, str(b.note, 500));
         return send(res, 200, store.put('neighborhoods', rec, by)), true;
       }
-      // ---- seller-proof maps: staff build; publish is explicit and approver-only
+      // ---- seller offer proofs: draft, exact proof, then test or (once approved and connected) seller delivery
+      if (a === 'offerproofs' && req.method === 'GET' && !id) {
+        const pid = url.searchParams.get('propertyId');
+        return send(res, 200, { delivery: proofDelivery(by), timeZones: TIME_ZONES, costs: COSTS, notices: { preliminary: PRELIM_NOTICE, agreement: AGREEMENT_NOTICE }, proofs: store.list('offerproofs').filter((x) => !pid || x.propertyId === pid).sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)).map(offerProofView) }), true;
+      }
+      if (a === 'offerproofs' && req.method === 'POST' && (!id || !action)) {
+        const b = await readJson(req, 32 * 1024);
+        const prop = store.get('properties', str(b.propertyId, 80) ?? ''); if (!prop) throw err(404, 'Save the property first: proofs belong to a saved property.');
+        const prev = id ? store.get('offerproofs', id) : null; if (id && !prev) throw err(404, 'Proof not found');
+        if (prev?.status === 'sent') throw err(409, 'This proof was sent to the seller and cannot change. Start a new proof.');
+        const clean = cleanProof(b, prop);
+        const rec = withHistory({ ...(prev ?? { id: store.newId('OPF'), createdAt: now(), createdBy: by, sends: [] }), ...clean, status: 'draft', updatedAt: now(), updatedBy: by }, by, prev ? 'edit' : 'create', { kind: clean.kind, channel: clean.channel, amount: clean.amount, low: clean.low, high: clean.high }, null, 'offer-proof');
+        return send(res, prev ? 200 : 201, offerProofView(store.put('offerproofs', rec, by, 'draft'))), true;
+      }
+      if (a === 'offerproofs' && req.method === 'POST' && id && action === 'send') {
+        const pr = store.get('offerproofs', id); if (!pr) throw err(404, 'Proof not found');
+        const b = await readJson(req, 4096); const mode = b.mode === 'seller' ? 'seller' : 'test';
+        const prop = store.get('properties', pr.propertyId); if (!prop) throw err(404, 'Property not found');
+        const fresh = cleanProof(pr, prop); // re-checked at send time (a deadline can pass)
+        const r = renderProof(fresh); const em = emailStatus();
+        let result;
+        if (mode === 'seller') {
+          if (!offerTemplatesApproved) throw err(409, 'Offer templates are pending RG approval, so nothing can go to a seller yet. Send a test to yourself or keep the draft proof.');
+          if (pr.channel === 'sms') throw err(409, 'SMS is not connected yet. Use email, or keep the SMS as a draft proof.');
+          if (!em.configured || em.fixture) throw err(409, 'Email is not connected to a live provider, so nothing can go to a seller yet.');
+          if (pr.status === 'sent') return send(res, 200, offerProofView(pr)), true;
+          result = await sendEmail(store.dir, { to: pr.recipient.email, subject: r.email.subject, html: r.email.html, text: r.email.text });
+        } else if (pr.channel === 'sms') {
+          result = { status: 'not-configured', providerId: null, detail: 'SMS is not connected. The exact SMS is saved with this proof; nothing was sent.' };
+        } else {
+          const banner = `TEST PROOF for ${pr.recipient.name} <${pr.recipient.email}>. Not sent to the seller. Template ${TEMPLATE_VERSION}${offerTemplatesApproved ? '' : ' (pending RG approval)'}.`;
+          result = await sendEmail(store.dir, { to: by, subject: `[TEST PROOF] ${r.email.subject}`, html: `<p style="background:#eef2ff;border:1px solid #c7d2fe;padding:8px 10px"><strong>${banner.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c])}</strong></p>${r.email.html}`, text: `${banner}\n\n${r.email.text}` });
+        }
+        const went = result.status === 'accepted' || result.status === 'delivered';
+        const sendRec = { at: now(), by, mode, channel: pr.channel, to: mode === 'seller' ? pr.recipient.email : pr.channel === 'sms' ? pr.recipient.phone : by, status: result.status, detail: result.detail ?? null, providerId: result.providerId ?? null, subject: r.email.subject, text: pr.channel === 'sms' ? r.sms.text : r.email.text };
+        let rec = withHistory({ ...pr, ...fresh, sends: [...(pr.sends ?? []), sendRec], status: mode === 'seller' && went ? 'sent' : pr.status, ...(mode === 'seller' && went ? { sentAt: now(), sentBy: by } : {}), updatedAt: now() }, by, mode === 'seller' ? 'send-seller' : 'send-test', { status: result.status, channel: pr.channel }, null, 'offer-proof');
+        if (mode === 'seller' && went && pr.kind === 'formal') {
+          const o = upsertOffer({ status: 'sent', amount: pr.amount, address: prop.address?.split(',')[0] ?? null, zip: prop.zip, lon: prop.lon, lat: prop.lat, propertyId: prop.id, channel: 'email', note: `Formal Offer Letter ${pr.id} emailed to ${pr.recipient.name}; respond by ${pr.deadline?.text}.` }, by, 'offer-letter').rec;
+          rec = { ...rec, offerId: o.id };
+        }
+        rec = store.put('offerproofs', rec, by, mode === 'seller' ? 'send' : 'test');
+        store.put('properties', withHistory({ ...prop, updatedAt: now() }, by, 'offer-proof', { proofId: pr.id, kind: pr.kind, mode, status: result.status }, null, 'offer-proof'), by);
+        return send(res, 200, { ...offerProofView(rec), result: sendRec }), true;
+      }
+
+      // ---- Seller Proof Map cards (per verified closing), the shared public feed and its preview
+      if (a === 'proofcards' && req.method === 'GET' && !id) {
+        const cards = store.list('proofcards');
+        const deals = eligibleDeals(store, liveDeals()).map((d) => { const c = cards.find((x) => x.id === cardIdFor(d.txId)) ?? null; return { ...d, cardId: cardIdFor(d.txId), suggestedLabel: suggestLabel(d.address, d.city), status: cardStatus(c), card: c }; });
+        const orphans = cards.filter((c) => c.published && !deals.some((d) => d.cardId === c.id));
+        return send(res, 200, { canPublish: !!roles(by).proofPublisher, publicFields: PUBLIC_FIELDS, feedPath: '/api/public/proof-feed', deals, orphans, feed: buildFeed(cards) }), true;
+      }
+      if (a === 'proofcards' && req.method === 'POST' && id) {
+        const b = await readJson(req, 64 * 1024);
+        if (action === 'preview') return send(res, 200, proofPreview(id, b.draft ?? null)), true;
+        const act = !action ? 'save' : action;
+        if (!['save', 'publish', 'unpublish'].includes(act)) throw err(404, 'Not found');
+        const rec = proofCardAction(act, { ...b, cardId: id }, by, null);
+        return send(res, 200, { ...rec, status: cardStatus(rec) }), true;
+      }
+
+      // ---- seller-proof maps (earlier whole-map format): staff build; publish is explicit and approver-only
       if (a === 'proofmaps' && req.method === 'POST') {
         const b = await readJson(req, 256 * 1024);
         const mid = id ?? store.newId('PRF');
