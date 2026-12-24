@@ -44,6 +44,7 @@ export default defineConfig({
         map: resolve(__dirname, 'map.html'),
         embed: resolve(__dirname, 'embed.html'),
         embedDemo: resolve(__dirname, 'embed-demo.html'),
+        proof: resolve(__dirname, 'proof.html'),
       },
     },
   },

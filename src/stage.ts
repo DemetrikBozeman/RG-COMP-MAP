@@ -211,14 +211,15 @@ function initMobile() {
   const lists = document.createElement('button'); lists.type = 'button'; lists.className = 'menu-item'; lists.dataset.globalAction = 'lists-open'; lists.textContent = 'Saved Lists';
   const olog = document.createElement('button'); olog.type = 'button'; olog.className = 'menu-item'; olog.dataset.globalAction = 'offers-log'; olog.textContent = 'Offers Log';
   const layers = document.createElement('button'); layers.type = 'button'; layers.className = 'menu-item'; layers.dataset.globalAction = 'layers'; layers.textContent = 'Layers';
-  box.prepend(lists, olog, layers);
+  const sdm = document.createElement('button'); sdm.type = 'button'; sdm.className = 'menu-item'; sdm.dataset.globalAction = 'sdm'; sdm.textContent = 'Seller Deal Map';
+  box.prepend(lists, olog, sdm, layers);
   bar.append(menu, box);
   menu.addEventListener('click', () => { const open = !document.body.classList.contains('menu-open'); document.body.classList.toggle('menu-open', open); menu.setAttribute('aria-expanded', String(open)); });
   document.addEventListener('click', (e) => { if (document.body.classList.contains('menu-open') && !(e.target as HTMLElement).closest('#topbar-menu, #menu-btn')) { document.body.classList.remove('menu-open'); menu.setAttribute('aria-expanded', 'false'); } });
   const lb = document.createElement('button'); lb.type = 'button'; lb.id = 'legend-btn'; lb.className = 'legend-btn'; lb.setAttribute('aria-expanded', 'false'); lb.setAttribute('aria-controls', 'legend'); lb.textContent = 'Legend';
   document.querySelector('main')!.append(lb);
   lb.addEventListener('click', () => { const open = !document.body.classList.contains('legend-open'); document.body.classList.toggle('legend-open', open); lb.setAttribute('aria-expanded', String(open)); });
-  box.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-global-action]'); if (b) { document.body.classList.remove('menu-open'); if (b.dataset.globalAction === 'offers-log') document.getElementById('offers-log-btn')?.click(); else if (b.dataset.globalAction === 'layers') document.getElementById('layers-btn')?.click(); else C.openSide('lists'); } });
+  box.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-global-action]'); if (b) { document.body.classList.remove('menu-open'); if (b.dataset.globalAction === 'offers-log') document.getElementById('offers-log-btn')?.click(); else if (b.dataset.globalAction === 'sdm') document.getElementById('sdm-btn')?.click(); else if (b.dataset.globalAction === 'layers') document.getElementById('layers-btn')?.click(); else C.openSide('lists'); } });
 }
 
 // ---------------------------------------------------------------- deals: closing status, conflicts, photos

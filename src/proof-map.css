@@ -1,0 +1,74 @@
+/* Public Seller Proof Map (/proof). Dark RG chrome, RG blue pins. The layout follows the page's own width through a
+   container query, so inside an iframe it responds to the frame's width: two columns (map | panel) when there is room,
+   map above the panel when there is not. Nothing covers the map or its controls. */
+:root { --pm-bg: #111317; --pm-panel: #171a1f; --pm-line: #2c313a; --pm-text: #f3f4f6; --pm-muted: #a7adb8; --pm-blue: #2563eb; --pm-blue-hi: #3b82f6; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body.pm { background: var(--pm-bg); color: var(--pm-text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; overflow: hidden; }
+.pm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pm-shell { container: pm / inline-size; display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 360px; }
+
+/* Header: brand, search, optional CTA (standalone only) */
+.pm-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 16px; border-bottom: 1px solid var(--pm-line); }
+.pm-brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 260px; }
+.pm-brand img { width: 57px; height: 40px; flex: none; }
+.pm-brand h1 { margin: 0; font-size: 18px; line-height: 1.2; }
+.pm-sub { margin: 2px 0 0; color: var(--pm-muted); font-size: 13px; }
+.pm-find { flex: 1 1 340px; max-width: 480px; min-width: 0; }
+.pm-search { display: flex; gap: 8px; }
+.pm-search input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #3a404b; background: #0c0e11; color: var(--pm-text); font-size: 16px; }
+.pm-search input::placeholder { color: #8b93a1; }
+.pm-search input:focus { outline: 2px solid var(--pm-blue-hi); outline-offset: 1px; }
+.pm-search button { height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--pm-blue); color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; flex: none; }
+.pm-search button:hover:not(:disabled) { background: var(--pm-blue-hi); }
+.pm-search :disabled { opacity: .55; cursor: not-allowed; }
+.pm-note { margin: 4px 0 0; min-height: 17px; color: var(--pm-muted); font-size: 12.5px; }
+body.pm-out .pm-note { color: #fbbf24; }
+.pm-cta { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 10px; background: #fff; color: #111317; font-weight: 700; text-decoration: none; }
+.pm-cta[hidden] { display: none; }
+
+/* Body: map and panel side by side (wide) */
+.pm-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+.pm-mapwrap { position: relative; min-width: 0; min-height: 0; }
+.pm-map { position: absolute; inset: 0; }
+.pm-badge { position: absolute; left: 10px; bottom: 8px; margin: 0; padding: 3px 9px; border-radius: 999px; background: rgba(17, 19, 23, .85); color: var(--pm-muted); font-size: 12px; pointer-events: none; }
+.pm-side { --pm-stacked: 0; min-height: 0; overflow-y: auto; background: var(--pm-panel); border-left: 1px solid var(--pm-line); padding: 14px 16px 18px; overscroll-behavior: contain; }
+.pm-side-head h2 { margin: 0 0 2px; font-size: 17px; }
+.pm-side-head p { margin: 0 0 10px; color: var(--pm-muted); font-size: 13px; }
+.pm-empty { color: var(--pm-muted); }
+.pm-you-pin { width: 18px; height: 18px; border-radius: 50%; background: #fbbf24; border: 3px solid #111317; box-shadow: 0 0 0 2px #fbbf24; }
+
+/* Pin preview (MapLibre popup), same pattern as the staff Offer Map and Deal Map quick view */
+.pm-popup .maplibregl-popup-content { background: #1a1d23; border: 1px solid var(--pm-line); border-radius: 12px; padding: 10px 10px 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, .5); width: 260px; max-width: 76vw; }
+.pm-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: #1a1d23; }
+.pm-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: #1a1d23; }
+.pm-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: #1a1d23; }
+.pm-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: #1a1d23; }
+.pm-popup .maplibregl-popup-close-button { z-index: 2; width: 30px; height: 30px; top: 4px; right: 4px; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; font-size: 20px; line-height: 1; }
+.maplibregl-ctrl-attrib { font-size: 11px; }
+
+/* Narrow (phones, compact embeds): map above, panel below. The panel scrolls on its own; the map keeps its controls. */
+@container pm (max-width: 760px) {
+  .pm-head { padding: 10px 12px; }
+  .pm-brand { flex-basis: 100%; }
+  .pm-brand img { width: 46px; height: 32px; }
+  .pm-brand h1 { font-size: 16px; }
+  .pm-find { flex-basis: 100%; max-width: none; }
+  .pm-cta { flex-basis: 100%; justify-content: center; }
+  .pm-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 52%) minmax(0, 1fr); }
+  .pm-side { --pm-stacked: 1; border-left: 0; border-top: 1px solid var(--pm-line); padding: 12px 12px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+@container pm (max-width: 420px) { .pm-sub { font-size: 12px; } .pm-search button { padding: 0 14px; } }
+@media (max-height: 560px) { .pm-sub { display: none; } }
+
+/* Placement CTA bar (a registered website or funnel embed), above or below the map */
+.pm-pcta { flex: none; display: flex; justify-content: center; padding: 8px 16px; border-bottom: 1px solid var(--pm-line); background: #15181e; }
+#pm-pcta-below { border-bottom: 0; border-top: 1px solid var(--pm-line); }
+.pm-pcta[hidden] { display: none; }
+.pm-pcta .pm-cta { min-width: 220px; justify-content: center; }
+/* A deactivated placement: the map is withdrawn from this page only */
+.pm-off { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; color: #c9ced8; }
+.pm-off[hidden] { display: none; }
+.pm-off h2 { margin: 0; font-size: 18px; color: #fff; }
+.pm-off p { margin: 0; }
+body.pm-unavailable .pm-main, body.pm-unavailable .pm-find, body.pm-unavailable .pm-pcta { display: none; }

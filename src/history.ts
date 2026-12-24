@@ -6,6 +6,7 @@
 //   estimate          – a website or staff estimate; never an offer and never a sale
 import { esc, k, money, miles, shortDate, STATUS, TIER_LABEL, TIERS, type Dataset, type Deal, type Tier } from './data';
 import type { DealRecord, EstimateRecord, HistoryEntry, OfferRecord, StoreState } from './api';
+import { daysToClose } from '../server/closings.mjs';
 
 export type EvidenceKind = 'verified' | 'closed' | 'active' | 'fell' | 'offer' | 'estimate';
 export const EVIDENCE: Record<EvidenceKind, { label: string; hint: string }> = {
@@ -100,11 +101,13 @@ export function replayHtml(d: Deal, tx: DealRecord | null, offers: OfferRecord[]
   const counters = d.counterOffers?.length ? d.counterOffers : linked.flatMap((o) => o.history.filter((h) => h.action === 'status' && h.data?.to === 'countered').map((h) => Number(h.data?.amount))).filter(Number.isFinite);
   const spread = d.contractPrice != null && d.askingPrice != null ? d.askingPrice - d.contractPrice : null;
   const off = opts.offline ? ' disabled title="Saved work is unavailable in this session"' : '';
+  const dtc = daysToClose(d.contractDate, d.closeDate ?? null);
+  const lessonEdits = (tx?.history ?? []).filter((e) => e.data && ('whyItWorked' in e.data || 'doDifferently' in e.data) && e.action === 'update').length;
   const missing = ([[first == null, 'original offer', 'originalOffer'], [d.contractDate == null, 'contract date', 'contractDate'], [d.status === 'closed' && !d.closeDate, 'close date', 'closeDate'], [!d.leadSource, 'lead source', 'leadSource'], [!d.whyItWorked, 'what worked', 'whyItWorked'], [!d.doDifferently, "what we'd do differently", 'doDifferently']] as [boolean, string, string][]).filter((x) => x[0]);
   const verify = d.status !== 'closed' ? '' : d.verified
     ? `<p class="ok small">Verified by ${esc(d.verifiedBy ?? '')} on ${esc((d.verifiedAt ?? '').slice(0, 10))}${d.verifyNote ? `: “${esc(d.verifyNote)}”` : ''}.</p>${opts.approver ? `<button type="button" class="btn ghost" data-action="deal-unverify" data-deal="${esc(d.id)}"${off}>Withdraw verification</button>` : ''}`
     : `<p class="warn small">Not verified. ${d.txSource === 'dispo-hook' ? 'Reported by the Dispo closing record.' : d.txId ? 'Entered by staff.' : 'From the RG deal sheet.'} Verified closings need an approver.</p>${opts.approver ? `<button type="button" class="btn" data-action="deal-verify" data-deal="${esc(d.id)}"${off}>Verify closing…</button>` : '<span class="rv-locked">Verify closing: approver only</span>'}`;
-  return `<section class="replay" aria-labelledby="replay-h"><h3 id="replay-h">Deal Replay <span class="ev-chip ev-${dealKind(d)}">${EVIDENCE[dealKind(d)].label}</span></h3>
+  return `<section class="replay" aria-labelledby="replay-h"><h3 id="replay-h">Deal Replay <span class="ev-chip ev-${dealKind(d)}">${EVIDENCE[dealKind(d)].label}</span>${d.classification === 'jv' ? ' <span class="badge jv">JV</span>' : ''}</h3>
     ${missing.length ? `<p class="notice warn small">Missing information: ${opts.editor && !opts.offline ? missing.map(([, label, f]) => `<button type="button" class="linkish" data-action="deal-edit" data-deal="${esc(d.id)}" data-field="${f}">${esc(label)}</button>`).join(', ') : esc(missing.map((x) => x[1]).join(', '))}.${opts.editor ? '' : ' An admin or dispositions manager can add it.'}</p>` : ''}
     <ol class="timeline">
       ${milestone('Lead', !!d.leadSource, esc(d.leadSource ?? ''))}
@@ -112,13 +115,14 @@ export function replayHtml(d: Deal, tx: DealRecord | null, offers: OfferRecord[]
       ${milestone('Counter offers', counters.length > 0, counters.map((c) => money(c)).join(' → '), null)}
       ${milestone('Under contract', d.contractPrice != null, `RG buy price ${m(d.contractPrice)}`, d.contractDate ? shortDate(d.contractDate) : null)}
       ${milestone('Disposition', d.askingPrice != null, `Dispo price ${m(d.askingPrice)} · assignment ${m(d.assignmentFee)}`, null)}
-      ${d.status === 'fell_through' ? milestone('Fell through', true, 'Did not close') : milestone('Closed', d.status === 'closed' && !!d.closeDate, d.status === 'closed' ? (d.closeDate ? shortDate(d.closeDate) : 'closed; date not recorded') : 'Not closed yet', null)}
+      ${d.status === 'fell_through' ? milestone('Fell through', true, 'Did not close') : milestone('Closed', d.status === 'closed' && !!d.closeDate, d.status === 'closed' ? (d.closeDate ? `${shortDate(d.closeDate)}${dtc != null ? ` · ${dtc} day${dtc === 1 ? '' : 's'} to close` : ''}` : 'closed; date not recorded') : 'Not closed yet', null)}
     </ol>
-    <div class="replay-figs"><div><span>Original offer</span><strong>${m(first)}</strong></div><div><span>RG buy</span><strong>${m(d.contractPrice)}</strong></div><div><span>Dispo</span><strong>${m(d.askingPrice)}</strong></div><div><span>Spread</span><strong>${m(spread)}${spread != null && d.contractPrice ? ` <small>${Math.round((spread / d.contractPrice) * 100)}%</small>` : ''}</strong></div></div>
-    <div class="lessons"><div><span class="label">What worked</span><p>${d.whyItWorked ? esc(d.whyItWorked) : nr}</p></div><div><span class="label">What we'd do differently</span><p>${d.doDifferently ? esc(d.doDifferently) : nr}</p></div></div>
+    <div class="replay-figs"><div><span>Original offer</span><strong>${m(first)}</strong></div><div><span>RG buy</span><strong>${m(d.contractPrice)}</strong></div><div><span>Dispo</span><strong>${m(d.askingPrice)}</strong></div><div><span>Spread</span><strong>${m(spread)}${spread != null && d.contractPrice ? ` <small>${Math.round((spread / d.contractPrice) * 100)}%</small>` : ''}</strong></div>${d.status === 'closed' ? `<div><span>Days to Close</span><strong>${dtc ?? '<em>Dates incomplete</em>'}</strong></div>` : ''}</div>
+    ${d.classification === 'jv' ? `<p class="small jv-line"><span class="label">JV partner</span> ${d.jvPartner ? `${esc(d.jvPartner.name ?? '')}${d.jvPartner.email ? ` · ${esc(d.jvPartner.email)}` : ''}${d.jvPartner.phone ? ` · ${esc(d.jvPartner.phone)}` : ''}` : '<em>Not linked</em>'}${d.jvPartnerFee != null ? ` · partner share ${money(d.jvPartnerFee)}` : ''}</p>` : ''}
+    <div class="lessons">${lessonEdits ? `<p class="muted small wide">Earlier versions of these notes are kept in the record history below (${lessonEdits} change${lessonEdits === 1 ? '' : 's'}).</p>` : ''}<div><span class="label">What worked</span><p>${d.whyItWorked ? esc(d.whyItWorked) : nr}</p></div><div><span class="label">What we'd do differently</span><p>${d.doDifferently ? esc(d.doDifferently) : nr}</p></div></div>
     <div class="verify-box">${verify}</div>
     ${linked.length ? `<div class="replay-offers"><span class="label">Offers linked to this deal (${linked.length})</span><ul>${linked.map((o) => `<li><button type="button" class="linkish" data-action="offer-open" data-offer="${esc(o.id)}">${esc(o.id)}</button> · ${OFFER_STATUS_LABEL[o.status] ?? esc(o.status)} · ${o.amount != null ? money(o.amount) : '—'}</li>`).join('')}</ul></div>` : ''}
-    <div class="record-tools">${opts.editor ? `<button type="button" class="btn ghost" data-action="deal-edit" data-deal="${esc(d.id)}"${off}>Edit deal information</button>` : ''}${d.txId ? `<span class="muted small">Transaction ${esc(d.txId)}</span>` : ''}</div>
+    <div class="record-tools">${opts.editor ? `<button type="button" class="btn ghost" data-action="deal-edit" data-deal="${esc(d.id)}"${off}>Edit deal information</button>` : ''}${d.txId ? `<span class="muted small">Transaction ${esc(d.txId)}${d.addedBy ? ` · added by ${esc(d.addedBy)}${d.addedAt ? ` on ${esc(d.addedAt.slice(0, 10))}` : ''}` : ''}</span>` : ''}</div>
     ${tx?.history.length ? `<details class="tx-history"><summary>Record history (${tx.history.length})</summary><ul>${historyRows(tx.history)}</ul></details>` : ''}
   </section>`;
 }

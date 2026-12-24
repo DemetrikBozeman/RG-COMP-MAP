@@ -13,7 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
-export const COLLECTIONS = ['reports', 'sends', 'ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'reportevents', 'buybox', 'opplinks', 'attachments', 'activity', 'listtemplates', 'offerproofs', 'proofcards'];
+export const COLLECTIONS = ['reports', 'sends', 'ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'reportevents', 'buybox', 'opplinks', 'attachments', 'activity', 'listtemplates', 'offerproofs', 'proofcards', 'settings', 'placements', 'placementstats'];
 
 /** Create the directory if needed and prove it is writable (write, read back, delete a probe file).
  *  Throws with a plain explanation when it is not, so a misconfigured disk fails at startup, not on the first save. */

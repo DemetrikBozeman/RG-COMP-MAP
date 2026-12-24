@@ -53,7 +53,7 @@ export interface SendRecord { id: string; offerId?: string; reportId: string; to
 
 async function handle<T>(r: Response): Promise<T> {
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error((j as { error?: string }).error ?? `Request failed (${r.status})`), { status: r.status, body: j });
+  if (!r.ok) throw Object.assign(new Error((j as { error?: string }).error ?? `Request failed (${r.status})`), { status: r.status, body: j, fields: (j as { fields?: Record<string, string> }).fields });
   return j as T;
 }
 export const apiGet = <T>(path: string) => fetch(path, { credentials: 'same-origin' }).then((r) => handle<T>(r));

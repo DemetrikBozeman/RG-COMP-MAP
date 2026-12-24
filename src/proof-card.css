@@ -1,0 +1,37 @@
+/* Seller Proof card (shared by the public map and the staff "As sellers see it" preview). Dark surface, light text. */
+.pcv { color: #f3f4f6; font-size: 14px; line-height: 1.45; }
+.pcv-photo { position: relative; margin: 0 0 8px; border-radius: 10px; overflow: hidden; background: #0c0e11; }
+.pcv-photo.sm { aspect-ratio: 16 / 10; }
+.pcv-photo.lg { aspect-ratio: 4 / 3; }
+.pcv-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pcv-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+.pcv-nav:focus-visible { outline: 2px solid #93c5fd; }
+.pcv-nav.prev { left: 6px; } .pcv-nav.next { right: 6px; }
+.pcv-photo figcaption { position: absolute; right: 6px; bottom: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(0, 0, 0, .65); font-size: 11.5px; }
+.pcv-body { display: grid; gap: 2px; }
+.pcv-label { font-size: 15px; }
+.pcv-meta { color: #c9ced6; font-size: 13px; margin: 0; }
+.pcv-facts { color: #c9ced6; font-size: 13px; }
+.pcv-price { margin-top: 2px; font-weight: 700; }
+.pcv-price span { font-weight: 500; color: #a7adb8; font-size: 12.5px; }
+.pcv-more { justify-self: start; margin-top: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+.pcv-more:hover { background: #3b82f6; }
+.pcv-back { border: 0; background: none; color: #93c5fd; font: inherit; font-size: 14px; padding: 6px 0 10px; cursor: pointer; min-height: 36px; }
+.pcv-title { margin: 2px 0 4px; font-size: 18px; line-height: 1.25; }
+.pcv-title:focus { outline: none; }
+.pcv-kind { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 1px 7px; border-radius: 999px; border: 1px solid #3a404b; color: #a7adb8; font-size: 11px; font-weight: 500; }
+.pcv-dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 10px 0; }
+.pcv-dl div { min-width: 0; }
+.pcv-dl dt { color: #a7adb8; font-size: 12px; }
+.pcv-dl dd { margin: 0; font-weight: 650; }
+.pcv-review { margin: 10px 0; padding: 9px 12px; border-left: 3px solid #2563eb; background: #14171c; border-radius: 0 10px 10px 0; }
+.pcv-review p { margin: 0; }
+.pcv-review footer { margin-top: 4px; color: #a7adb8; font-size: 12.5px; }
+.pcv-approx { margin: 8px 0 0; color: #a7adb8; font-size: 12px; }
+.pcv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pcv-item { width: 100%; min-height: 48px; display: grid; gap: 1px; text-align: left; padding: 9px 11px; border: 1px solid #2c313a; border-radius: 10px; background: #14171c; color: #f3f4f6; font: inherit; cursor: pointer; }
+.pcv-item:hover, .pcv-item:focus-visible { border-color: #3b82f6; outline: none; }
+.pcv-item.on { border-color: #3b82f6; box-shadow: inset 3px 0 0 #3b82f6; }
+.pcv-item .t { font-weight: 650; }
+.pcv-item .s { color: #a7adb8; font-size: 12.5px; }
+.pcv-item .s.pr { color: #e5e7eb; }

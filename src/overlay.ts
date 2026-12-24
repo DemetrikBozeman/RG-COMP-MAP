@@ -9,7 +9,10 @@ declare module './data' {
   interface Comp { corrections?: Correction[]; locationOriginal?: { lon: number | null; lat: number | null } | null; locationStatus?: string | null; propertyKey?: string; txId?: string; closeVerified?: boolean; leadSource?: string | null; condition?: string | null }
   interface Deal { corrections?: Correction[]; txId?: string; leadSource?: string | null; transactionSource?: string | null; originalOffer?: number | null; counterOffers?: number[]; whyItWorked?: string | null; doDifferently?: string | null; condition?: string | null; dispoPrice?: number | null;
     /** Closing verified by an approver (name, date and note kept on the transaction). */
-    verified?: boolean; verifiedBy?: string | null; verifiedAt?: string | null; verifyNote?: string | null; txSource?: string | null }
+    verified?: boolean; verifiedBy?: string | null; verifiedAt?: string | null; verifyNote?: string | null; txSource?: string | null;
+    /** JV classification and partner (staff only; never on a public card). */
+    classification?: string | null; jvPartner?: { contactId: string; name: string | null; email?: string | null; phone?: string | null; tagged?: boolean } | null; jvPartnerFee?: number | null;
+    lessons?: Record<string, { choice: string; other: string | null } | null> | null; addedBy?: string | null; addedAt?: string | null }
 }
 
 const pristine = new WeakMap<object, Record<string, unknown>>();
@@ -39,10 +42,13 @@ export function applyOverlay(data: Dataset, s: StoreState) {
     const known = data.deals.find((d) => d.id === t.dealId || d.txId === t.id);
     const tier = (['light', 'medium', 'heavy'] as Tier[]).includes(t.tier as Tier) ? (t.tier as Tier) : null;
     if (known) {
-      remember(known, ['contractPrice', 'askingPrice', 'assignmentFee', 'closeDate', 'contractDate', 'leadSource', 'transactionSource', 'originalOffer', 'counterOffers', 'whyItWorked', 'doDifferently', 'condition', 'txId', 'status', 'corrections', 'verified', 'verifiedBy', 'verifiedAt', 'verifyNote', 'txSource', 'zip', 'zone']);
+      remember(known, ['contractPrice', 'askingPrice', 'assignmentFee', 'closeDate', 'contractDate', 'leadSource', 'transactionSource', 'originalOffer', 'counterOffers', 'whyItWorked', 'doDifferently', 'condition', 'txId', 'status', 'corrections', 'verified', 'verifiedBy', 'verifiedAt', 'verifyNote', 'txSource', 'zip', 'zone', 'classification', 'jvPartner', 'jvPartnerFee', 'lessons', 'propertyType', 'beds', 'baths', 'sqft', 'tier']);
+      const tx2 = t as typeof t & { classification?: string; jvPartner?: Deal['jvPartner']; jvPartnerFee?: number; lessons?: Deal['lessons'] };
+      known.classification = tx2.classification ?? null; known.jvPartner = tx2.jvPartner ?? null; known.jvPartnerFee = tx2.jvPartnerFee ?? null; known.lessons = tx2.lessons ?? null;
       known.txId = t.id; known.txSource = t.source;
       known.verified = !!t.verified; known.verifiedBy = t.verifiedBy ?? null; known.verifiedAt = t.verifiedAt ?? null; known.verifyNote = t.verifyNote ?? null;
-      const map: [keyof Deal, unknown][] = [['status', t.status && t.status in STATUS ? t.status : undefined], ['contractPrice', t.contractPrice], ['askingPrice', t.dispoPrice], ['assignmentFee', t.assignmentFee], ['closeDate', t.closeDate], ['contractDate', t.contractDate], ['leadSource', t.leadSource], ['transactionSource', t.transactionSource], ['originalOffer', t.originalOffer], ['counterOffers', t.counterOffers], ['whyItWorked', t.whyItWorked], ['doDifferently', t.doDifferently], ['condition', t.condition]];
+      const map: [keyof Deal, unknown][] = [['status', t.status && t.status in STATUS ? t.status : undefined], ['contractPrice', t.contractPrice], ['askingPrice', t.dispoPrice], ['assignmentFee', t.assignmentFee], ['closeDate', t.closeDate], ['contractDate', t.contractDate], ['leadSource', t.leadSource], ['transactionSource', t.transactionSource], ['originalOffer', t.originalOffer], ['counterOffers', t.counterOffers], ['whyItWorked', t.whyItWorked], ['doDifferently', t.doDifferently], ['condition', t.condition], ['propertyType', t.propertyType], ['beds', t.beds], ['baths', t.baths], ['sqft', t.sqft]];
+      if (tier && tier !== known.tier) map.push(['tier', tier]);
       if (t.zip && t.zip !== known.zip && data.zones[t.zip]) map.push(['zip', t.zip], ['zone', data.zones[t.zip].name]);
       known.corrections = [];
       for (const [kk, v] of map) if (v != null && JSON.stringify(known[kk]) !== JSON.stringify(v)) { known.corrections.push({ field: String(kk), from: known[kk] ?? null, to: v, by: t.history[t.history.length - 1]?.by ?? '', at: t.updatedAt }); (known as unknown as Record<string, unknown>)[kk] = v; }
@@ -56,9 +62,10 @@ export function applyOverlay(data: Dataset, s: StoreState) {
       id: `TX:${t.id}`, txId: t.id, source: 'rg', zip: t.zip ?? '', zone: data.zones[t.zip ?? '']?.name ?? (t.zip ?? ''), address: t.address, street: t.address.replace(/^\S+\s+/, ''), city: t.city ?? '', lon: t.lon, lat: t.lat,
       status, tier: tier ?? 'medium', propertyType: t.propertyType ?? '', units: 1, contractPrice: t.contractPrice ?? null, askingPrice: t.dispoPrice ?? null, assignmentFee: t.assignmentFee ?? null, arv: null, repairEstimate: null,
       sqft: t.sqft ?? null, beds: t.beds ?? null, baths: t.baths ?? null, yearBuilt: null, contractDate: t.contractDate ?? null, closeDate: t.closeDate ?? null, daysToClose: null, rented: null,
-      photoSeed: 1, photoCount: 0, public: false, notes: [`Added by ${t.source === 'dispo-hook' ? 'the Dispo closing record' : t.createdBy} (transaction ${t.id}).`],
+      photoSeed: 1, photoCount: 0, public: false, notes: [], addedBy: t.source === 'dispo-hook' ? 'the Dispo closing record' : t.createdBy, addedAt: t.createdAt,
       leadSource: t.leadSource ?? null, transactionSource: t.transactionSource ?? null, originalOffer: t.originalOffer ?? null, counterOffers: t.counterOffers ?? [], whyItWorked: t.whyItWorked ?? null, doDifferently: t.doDifferently ?? null, condition: t.condition ?? null,
       verified: !!t.verified, verifiedBy: t.verifiedBy ?? null, verifiedAt: t.verifiedAt ?? null, verifyNote: t.verifyNote ?? null, txSource: t.source,
+      classification: (t as { classification?: string }).classification ?? null, jvPartner: (t as { jvPartner?: Deal['jvPartner'] }).jvPartner ?? null, jvPartnerFee: (t as { jvPartnerFee?: number }).jvPartnerFee ?? null, lessons: (t as { lessons?: Deal['lessons'] }).lessons ?? null,
     };
     data.deals.push(d);
     if (status === 'closed') data.comps.push({

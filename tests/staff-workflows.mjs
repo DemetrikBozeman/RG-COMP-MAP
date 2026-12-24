@@ -149,13 +149,13 @@ try {
   const draft1 = { label: 'Slayton Ave area, Jackson', photoIds: [ph1.id], review: { text: 'They closed fast and were fair.', attribution: 'Seller, Jackson', approved: true }, price: { mode: 'exact', amount: 41000, approved: false } };
   await call(pub, 'POST', `/api/proofcards/${cid}`, { draft: draft1 });
   const pv = (await call(pub, 'POST', `/api/proofcards/${cid}/preview`, {})).json;
-  check('preview: approved fields only, approximate pin, price hidden until approved', pv.card && Object.keys(pv.card).every((k) => PUBLIC_FIELDS.includes(k)) && pv.card.approximate === true && pv.card.price === null && pv.card.closed === '2026-11' && pv.card.closedLabel === 'November 2026' && pv.feed.count === 1 && pv.live === null);
+  check('preview: approved fields only, approximate pin, price hidden until approved', pv.card && Object.keys(pv.card).every((k) => PUBLIC_FIELDS.includes(k)) && pv.card.approximate === true && !('price' in pv.card) && pv.omitted.some((o) => o.field === 'Price' && o.why === 'Not approved') && pv.card.closed === '2026-11' && pv.card.closedLabel === 'November 2026' && pv.feed.count === 1 && pv.live === null);
   let feed = (await (await fetch(`${B}/api/public/proof-feed`)).json());
   check('saving a draft publishes nothing', feed.count === 0);
   const p1 = await call(pub, 'POST', `/api/proofcards/${cid}/publish`, {});
   const fr = await fetch(`${B}/api/public/proof-feed`); feed = await fr.json(); const card = feed.cards[0];
   const raw = JSON.stringify(feed);
-  check('publish: the public feed has the card with approved fields only', p1.status === 200 && feed.count === 1 && card.id === cid && card.label === 'Slayton Ave area, Jackson' && card.review?.text === 'They closed fast and were fair.' && card.price === null && fr.headers.get('access-control-allow-origin') === '*', JSON.stringify(card));
+  check('publish: the public feed has the card with approved fields only', p1.status === 200 && feed.count === 1 && card.id === cid && card.label === 'Slayton Ave area, Jackson' && card.review?.text === 'They closed fast and were fair.' && !('price' in card) && card.labelKind === 'area' && fr.headers.get('access-control-allow-origin') === '*', JSON.stringify(card));
   const dist = Math.hypot((card.lon - -90.214858) * 94000, (card.lat - 32.347086) * 111000);
   check('public pin is approximate (≥150 m from the home, within ~1 km) and stable', dist >= 150 && dist < 1200 && JSON.stringify(approxPin(-90.214858, 32.347086, cid)) === JSON.stringify({ lon: card.lon, lat: card.lat }), `${Math.round(dist)} m`);
   check('feed never contains the address, exact location, internal figures, filenames or staff', !/3875|Slayton Ave,|-90\.214858|32\.347086|41000|56000|15000|assignment|dispo|contract|slayton-front|PROOF-1"|rgbuyshomes/i.test(raw.replace(cid, '')), raw.slice(0, 200));
@@ -165,10 +165,24 @@ try {
   await call(pub, 'POST', `/api/proofcards/${cid}`, { draft: { ...draft1, label: 'North Jackson', price: { mode: 'range', low: 35000, high: 45000, approved: true } } });
   feed = await (await fetch(`${B}/api/public/proof-feed`)).json();
   const st = (await call(pub, 'GET', '/api/proofcards')).json.deals[0];
-  check('editing the draft leaves the published card unchanged; status shows unpublished edits', feed.cards[0].label === 'Slayton Ave area, Jackson' && feed.cards[0].price === null && st.status === 'published-edits');
+  check('editing the draft leaves the published card unchanged; status shows unpublished edits', feed.cards[0].label === 'Slayton Ave area, Jackson' && !('price' in feed.cards[0]) && st.status === 'published-edits');
   await call(pub, 'POST', `/api/proofcards/${cid}/publish`, {});
   feed = await (await fetch(`${B}/api/public/proof-feed`)).json();
-  check('publishing the edit updates the same feed entry (stable id); approved price range shown', feed.count === 1 && feed.cards[0].id === cid && feed.cards[0].label === 'North Jackson' && feed.cards[0].price?.text === 'Purchased for $35,000–$45,000');
+  check('publishing the edit updates the same feed entry (stable id); approved price range shown', feed.count === 1 && feed.cards[0].id === cid && feed.cards[0].label === 'North Jackson' && feed.cards[0].price?.text === '$35,000–$45,000' && feed.cards[0].price?.label === 'RG purchase price', JSON.stringify(feed.cards[0].price));
+  // Per-card visibility: address display built by the server, facts, closing date, price basis, omitted fields
+  const base2 = { photoIds: [ph1.id], review: draft1.review, show: { propertyType: true, bedsBaths: true, sqft: true, rehab: true, photos: true, review: true } };
+  let vc = (await call(pub, 'POST', `/api/proofcards/${cid}/preview`, { draft: { ...base2, address: { mode: 'masked' }, price: { mode: 'exact', basis: 'sold', amount: 56000, approved: true } } })).json;
+  check('Masked Address: the server builds “38•• Slayton Ave, Jackson”; the house number is not in the card', vc.card?.label === '38•• Slayton Ave, Jackson' && vc.card.labelKind === 'masked' && !JSON.stringify(vc.card).includes('3875'), vc.card?.label ?? JSON.stringify(vc.problems));
+  check('approved final sale price is labelled “Sold price”; the recorded amount stays internal', vc.card?.price?.label === 'Sold price' && vc.card.price.text === '$56,000' && vc.card.price.basis === 'sold');
+  check('facts that are not recorded are left out and listed as omitted', !vc.card?.facts && ['Property type', 'Beds and baths', 'Square footage', 'Rehab level'].every((x) => vc.omitted.some((o) => o.field === x && o.why === 'Not recorded')), JSON.stringify(vc.omitted));
+  vc = (await call(pub, 'POST', `/api/proofcards/${cid}/preview`, { draft: { ...base2, address: { mode: 'full' } } })).json;
+  check('Full Address without explicit approval cannot be published', !vc.card && /Full Address needs explicit approval/.test(vc.problems.join(' ')));
+  vc = (await call(pub, 'POST', `/api/proofcards/${cid}/preview`, { draft: { ...base2, address: { mode: 'full', fullApproved: true }, closing: { mode: 'date' } } })).json;
+  check('the full closing date needs its own approval', !vc.card && /full closing date needs explicit approval/.test(vc.problems.join(' ')));
+  vc = (await call(pub, 'POST', `/api/proofcards/${cid}/preview`, { draft: { ...base2, address: { mode: 'full', fullApproved: true }, closing: { mode: 'date', dateApproved: true }, show: { ...base2.show, photos: false, review: false } } })).json;
+  check('approved Full Address and full date show; photos and review turned off are left out', vc.card?.label === '3875 Slayton Ave, Jackson' && vc.card.closedLabel === 'November 18, 2026' && !('photos' in vc.card) && !('review' in vc.card) && vc.omitted.some((o) => o.field === 'Photos' && o.why === 'Turned off'), JSON.stringify(vc.card ?? vc.problems).slice(0, 200));
+  vc = (await call(pub, 'POST', `/api/proofcards/${cid}/preview`, { draft: { ...base2, address: { mode: 'area', area: 'North Jackson' }, closing: { mode: 'off' } } })).json;
+  check('closing date off: no closed fields in the card', vc.card && !('closed' in vc.card) && !('closedLabel' in vc.card));
   // CRM hook runs the same workflow, on behalf of a named publisher
   const hookNoActor = await fetch(`${B}/api/hooks/proof-card`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-RG-Hook-Secret': HOOK }, body: JSON.stringify({ action: 'unpublish', cardId: cid }) });
   const hookStaff = await fetch(`${B}/api/hooks/proof-card`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-RG-Hook-Secret': HOOK }, body: JSON.stringify({ action: 'unpublish', cardId: cid, actor: STAFF }) });

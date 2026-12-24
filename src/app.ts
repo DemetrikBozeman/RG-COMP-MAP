@@ -31,7 +31,9 @@ import { loadBuyBox, addBuyBoxLayer, setBuyBoxLayer, resolveAt, buyBoxSection, l
 import { enterFromUrl, confirmHtml, confirmCandidate, clearOpp, oppBar, attachmentsHtml, openAttach, retrySync, refreshOpp, currentOpp } from './acq';
 import { openSavedReport } from './reports-ui';
 import { openOfferProof } from './offer-proof-ui';
-import { openSellerProof } from './proof-ui';
+import { openSellerDealMap, loadCardIndex, cardFor, refreshSellerDealMap, STATUS as SDM_STATUS, type SdmStart } from './proof-ui';
+import { openClosingForm } from './closing-form';
+import { daysToClose, kpiExclusion } from '../server/closings.mjs';
 import { quickViewHtml, wireQuickView, listingPhotos, type QuickPhoto } from './quickview';
 import { loadView, saveView, DEFAULT_VIEW, propPasses, listIndex, compInLists, offersShown, addMapListLayer, setMapListLayer, layersHtml, listLegendHtml, viewChanged, toggleLayerFilters, setLayerOpen, toggleMoreFilters, toggleExtras, collapseLayers, listColors, MAX_MAP_LISTS, type LayerId, type MapView, type ListIndex, type PropType } from './mapview';
 import { photosFor as storedPhotos, openListDock, dockTabOpen, closeDock } from './stage';
@@ -187,6 +189,8 @@ async function boot() {
   store = await loadStore();
   if (!store.offline) await loadBuyBox();
   refreshOverlay();
+  // Seller Deal Map status per confirmed deal (for the deal drawer's shortcut); the deal list does not wait for it.
+  if (!store.offline && data.live) void loadCardIndex().then(() => { if (map && state.mode === 'deals' && state.deal) renderPanel({ animateFrom: true }); }, () => {});
   workset = createCompSet(DEMO ? 'demo' : 'live');
   workset.prune(new Set(data.comps.map((c) => c.id)));
   renderIdentity(who);
@@ -300,8 +304,7 @@ function renderIdentity(who: { email: string; via: string } | null) {
   $('#data-mode').innerHTML = DEMO
     ? `<span class="mode-chip demo" title="Seeded sample records on real streets">Demo · sample data</span><a href="${esc(other)}">Live data</a>`
     : `<span class="mode-chip live">Live data</span><a href="${esc(other)}" title="Seeded sample records for demos and training">Demo</a>`;
-  if (!$('#account').dataset.wired) { $('#account').dataset.wired = '1'; $('#account').addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-open-proof]')) void openSellerProof(toast); }); }
-  $('#account').innerHTML = who ? `<span class="who" title="Signed in via ${esc(who.via)}">${esc(who.email)}${store?.config?.roles?.admin ? ' <span class="role-chip" title="Can change deal information, confirm closings and export internal reports">Admin</span>' : ''}${store?.config?.roles?.dispoManager ? ' <span class="role-chip" title="Can change deal information and confirm closings">Dispositions manager</span>' : ''}${store?.config?.approver ? ' <span class="role-chip" title="Can approve offer ranges and pin corrections">Approver</span>' : ''}</span>${store?.config?.roles?.proofPublisher ? '<button type="button" class="acct-btn" data-open-proof title="Build, preview, publish and unpublish Seller Proof Map cards">Seller Proof</button>' : ''}<form method="post" action="/logout"><button type="submit">Sign out</button></form>` : '';
+  $('#account').innerHTML = who ? `<span class="who" title="Signed in via ${esc(who.via)}">${esc(who.email)}${store?.config?.roles?.admin ? ' <span class="role-chip" title="Can change deal information, confirm closings and export internal reports">Admin</span>' : ''}${store?.config?.roles?.dispoManager ? ' <span class="role-chip" title="Can change deal information and confirm closings">Dispositions manager</span>' : ''}${store?.config?.approver ? ' <span class="role-chip" title="Can approve offer ranges and pin corrections">Approver</span>' : ''}</span><form method="post" action="/logout"><button type="submit">Sign out</button></form>` : '';
   const note = $('#data-note');
   note.textContent = DEMO
     ? 'Demo mode: sample comps & deals on real streets'
@@ -722,7 +725,7 @@ function renderPanel(opts: { animateFrom?: boolean } = {}) {
   let html = '';
   if (selectionActive()) html = selectionSidebarHtml();
   else if (state.search) html = searchView(state.search);
-  else if (state.mode === 'deals') html = state.deal ? dealView(data.deals.find((d) => d.id === state.deal)!) : dealListView();
+  else if (state.mode === 'deals') html = state.deal ? dealView(data.deals.find((d) => d.id === state.deal)!) : state.subjectOpen && workset.subject ? dealSubjectView() : dealListView();
   else if (data.live && state.comp) html = compView(data.comps.find((c) => c.id === state.comp)!);
   else if (state.panel) html = sidePanelHtml();
   else if (state.subjectOpen && workset.subject) html = workspaceHtml();
@@ -746,6 +749,7 @@ function dealListView() {
     <div class="seg deal-views" role="radiogroup" aria-label="Deal Map view">${DEAL_VIEWS.map((v) => `<button type="button" role="radio" data-action="deal-view" data-view="${v.id}" aria-checked="${view === v.id}">${v.label} <span class="count">${n(v.id)}</span></button>`).join('')}</div>
     <div class="chips lead-chips" role="group" aria-label="Filter by lead source"><span class="chips-label">Lead source</span>${leads.map((l) => `<button type="button" class="chip" data-action="lead" data-lead="${esc(l)}" aria-pressed="${!state.leads || state.leads.has(l)}">${esc(l)}</button>`).join('')}</div>
     <div class="record-tools"><button type="button" class="btn ghost" data-action="deals-export"${total ? '' : ' disabled'}>${ICON.csv}<span>Export CSV (${total})</span></button>${data.live ? `<button type="button" class="btn ghost" data-action="deal-add"${store.offline ? ' disabled' : ''}>Add a closed RG deal</button>` : ''}</div>
+    ${data.live ? (() => { const k2 = closingKpi(); return `<p class="kpi-line"><span class="kpi"><strong>${k2.avg ?? '—'}</strong> avg Days to Close</span> <span class="muted small">over ${k2.n} closing${k2.n === 1 ? '' : 's'} with both dates${k2.excluded.length ? ` · ${k2.excluded.length} legacy record${k2.excluded.length === 1 ? '' : 's'} with incomplete dates left out until corrected` : ''}</span></p>`; })() : ''}
     <div class="chips" role="group" aria-label="Filter by status">${STATUS_ORDER.map((s) => `<button type="button" class="chip" data-status="${s}" aria-pressed="${state.statuses.has(s)}"><span class="dot" style="--c:${STATUS[s].color}"></span>${STATUS[s].label}</button>`).join('')}</div>
     ${list.length ? `<ul class="list">${list.slice(0, 80).map((d) => dealRow(d)).join('')}</ul>` : `<div class="empty"><p>No deals in this view. Zoom out or clear filters.</p></div>`}`;
 }
@@ -753,9 +757,80 @@ function dealRow(d: Deal, extra = '') {
   const st = STATUS[d.status]; const thumb = dealPhotos(d.photoSeed, 1)[0];
   return `<li><button type="button" class="row" data-action="deal" data-deal="${d.id}">
     <span class="thumb" style="background-image:url('${thumb}')"></span>
-    <span class="row-main"><span class="row-title">${esc(d.address)}${d.notes.length ? ' <span class="flag-dot" title="Has data flags">!</span>' : ''}</span><span class="row-sub"><span class="dot" style="--c:${st.color}"></span>${st.label} · ${esc(d.zone)}${d.source !== 'sample' && d.source !== 'rg' ? ` · ${SOURCE_LABEL[d.source]}` : ''}</span>
+    <span class="row-main"><span class="row-title">${esc(d.address)}${d.classification === 'jv' ? ' <span class="badge jv">JV</span>' : ''}${d.notes.length ? ' <span class="flag-dot" title="Has data flags">!</span>' : ''}</span><span class="row-sub"><span class="dot" style="--c:${st.color}"></span>${st.label} · ${esc(d.zone)}${d.source !== 'sample' && d.source !== 'rg' ? ` · ${SOURCE_LABEL[d.source]}` : ''}</span>
     <span class="row-sub">${opt(d.beds)} bd · ${opt(d.baths)} ba · ${opt(d.sqft, (n) => n.toLocaleString())} sqft${extra}</span></span>
     <span class="row-price">${opt(dealPrice(d), k)}</span></button></li>`;
+}
+/** Days to Close from the two calendar dates (null when a date is missing or out of order). */
+const dtcOf = (d: Deal) => daysToClose(d.contractDate, d.closeDate ?? null);
+/** Closing KPI: average Days to Close over closed RG deals with both dates; incomplete legacy records are left out. */
+function closingKpi() {
+  const closed = data.deals.filter((d) => isRgDeal(d) && d.status === 'closed');
+  const counted = closed.map((d) => ({ d, n: dtcOf(d) })).filter((x) => x.n != null);
+  const excluded = closed.filter((d) => kpiExclusion({ status: d.status, contractDate: d.contractDate, closeDate: d.closeDate ?? null }));
+  const avg = counted.length ? Math.round(counted.reduce((a, x) => a + x.n!, 0) / counted.length) : null;
+  return { avg, n: counted.length, excluded };
+}
+const jvBadge = (d: Deal) => (d.classification === 'jv' ? '<span class="badge jv" title="Joint venture closing">JV</span>' : '');
+/** The Seller Deal Map action beside a confirmed deal's main actions. */
+function sdmActionHtml(d: Deal) {
+  if (!data.live || !d.txId || !d.verified || d.status !== 'closed') return '';
+  const c = cardFor(d.txId); const pub = !!store.config?.roles?.proofPublisher;
+  if (!c) return `<button type="button" class="btn ghost" data-action="deal-sdm" data-deal="${esc(d.id)}" data-mode="continue">Seller Deal Map</button>`;
+  const st = SDM_STATUS[c.status] ?? SDM_STATUS['not-started'];
+  const chip = `<span class="tag ${st.cls}" title="Seller Deal Map status">Seller Deal Map: ${esc(st.label)}</span>`;
+  if (c.status === 'published' || c.status === 'published-edits') return `${chip}<button type="button" class="btn ghost" data-action="deal-sdm" data-deal="${esc(d.id)}" data-mode="view">View Seller Map Public Card</button>`;
+  if (!pub) return chip;
+  return `${chip}<button type="button" class="btn ghost" data-action="deal-sdm" data-deal="${esc(d.id)}" data-mode="${c.status === 'not-started' ? 'add' : 'continue'}">${c.status === 'not-started' ? 'Add to Seller Deal Map' : 'Continue Seller Card Draft'}</button>`;
+}
+/** A searched address on the Deal Map: the RG deals there and nearby, without leaving the Deal Map. */
+function dealSubjectView() {
+  const s = workset.subject!;
+  const at = (d: Deal) => miles([s.lon, s.lat], [d.lon, d.lat]);
+  const key = s.label.split(',')[0].trim().toLowerCase();
+  const here = data.deals.filter((d) => d.address.toLowerCase() === key || at(d) < 0.03);
+  const vis = new Set(visibleDeals().map((d) => d.id));
+  const near = visibleDeals().filter((d) => !here.includes(d)).map((d) => ({ d, m: at(d) })).sort((a, b) => a.m - b.m).slice(0, 5);
+  const filtered = state.statuses.size < STATUS_ORDER.length || !!state.leads;
+  return `<div class="panel-head"><button type="button" class="back" data-action="subject-close" aria-label="Back to deals">←</button>
+      <div><h2>${esc(s.label.split(',')[0])}</h2><p class="muted">${esc(s.label.split(',').slice(1).join(',').trim())} · searched address${s.zoneName ? ` · ${esc(s.zoneName)}` : ''}</p></div><span class="subject-badge" aria-hidden="true">S</span></div>
+    <div class="record-tools deal-actions">${data.live ? '<button type="button" class="btn ghost" data-action="deal-add-here">Add a closed RG deal here</button>' : ''}<button type="button" class="btn ghost" data-action="subject-offer">Open in Offer Map</button></div>
+    <h3>RG deals at this address</h3>
+    ${here.length ? `<ul class="list">${here.map((d) => dealRow(d, vis.has(d.id) ? '' : ' · hidden by the current filters')).join('')}</ul>` : '<p class="muted small">No RG deal at this address.</p>'}
+    <h3>Nearby deals${filtered ? ' <span class="muted small">(current filters)</span>' : ''}</h3>
+    ${near.length ? `<ul class="list">${near.map(({ d, m: mi }) => dealRow(d, ` · ${mi.toFixed(1)} mi`)).join('')}</ul>` : '<p class="muted small">No deals nearby with the current filters.</p>'}`;
+}
+/** The explicit switch to underwriting: the searched property opens in the Offer Map. */
+function openInOfferMap() {
+  if (state.mode !== 'offers') setMode('offers', false);
+  if (workset.subject) { state.subjectOpen = true; state.wsView = 'overview'; renderPanel(); updateComps(); renderLegend(); flyToSubject(); }
+}
+function openClosing(deal: Deal | null = null, address: { label: string; lon: number; lat: number; zip?: string | null } | null = null) {
+  if (store.offline) { toast(store.offline, true); return; }
+  const leads = [...new Set([...data.deals.map((x) => x.leadSource).filter((x): x is string => !!x), 'PPC', 'Direct mail', 'Referral', 'Cold call', 'Website', 'Driving for dollars'])];
+  void openClosingForm({
+    toast, rgDeals: () => data.deals.filter(isRgDeal), tx: (id) => store.deals.find((t) => t.id === id) ?? null, properties: () => store.properties, photos: () => store.photos,
+    canConfirm: !!store.config?.roles?.dealEditor, leads, leadUnknown: LEAD_UNKNOWN,
+    after: async (txId) => {
+      await reloadAndApply('deals', 'photos', 'properties');
+      const d = data.deals.find((x) => x.txId === txId); if (!d) return;
+      if (state.mode !== 'deals') setMode('deals', false);
+      // Show the saved closing without resetting the staff member's filters, unless they hide it.
+      if (!visibleDeals().some((x) => x.id === d.id)) { state.statuses.add(d.status); dealLayer.setDeals(visibleDeals()); renderLegend(); }
+      selectDeal(d.id, { fly: true });
+      void loadCardIndex().then(() => renderPanel({ animateFrom: true }), () => {});
+    },
+  }, { deal, address });
+}
+/** Open the Seller Deal Map workspace; "Back to Deal" returns to the deal, map view and filters it was opened from. */
+function openSdm(start: SdmStart = {}) {
+  const view = { center: map.getCenter(), zoom: map.getZoom() }; const fromDeal = start.from ?? null; const mode = state.mode;
+  void openSellerDealMap({
+    toast,
+    editDeal: (txId, field) => { const d = data.deals.find((x) => x.txId === txId); if (!d) { toast('That deal is not on the Deal Map.', true); return; } if (field === 'photos') openClosing(d); else openDealDialog(d.id, field); },
+    back: fromDeal ? () => { if (state.mode !== mode) setMode(mode, false); map.jumpTo(view); if (data.deals.some((x) => x.id === fromDeal)) selectDeal(fromDeal); (panelBody.querySelector('[data-action="deal-sdm"]') as HTMLElement | null)?.focus(); } : undefined,
+    onClose: () => renderPanel({ animateFrom: true }),
+  }, start);
 }
 function dealView(d: Deal) {
   const st = STATUS[d.status];
@@ -780,8 +855,10 @@ function dealView(d: Deal) {
   return `<div class="panel-head"><button type="button" class="back" data-action="back" aria-label="Back to deals">←</button>
       <div><h2>${esc(d.address)}</h2><p class="muted">${esc(d.zone)} · ${esc(d.city)}, MS ${d.zip} · ${d.id}${d.source === 'sample' ? ' · sample' : ` · ${SOURCE_LABEL[d.source]}`}</p></div>
       <span class="pill" style="--c:${st.color}">${st.label}</span></div>
+    ${data.live && isRgDeal(d) ? `<div class="deal-status-row">${closingBadge(d)}${jvBadge(d)}${d.status === 'closed' && dtcOf(d) != null ? `<span class="badge dtc" title="Calendar days from contract to close">Days to Close: ${dtcOf(d)}</span>` : ''}</div>
+      <div class="record-tools deal-actions">${dealActionsHtml(d)}${!d.verified && d.status === 'closed' && store.config?.roles?.dealEditor && !store.offline ? `<button type="button" class="btn ghost" data-action="deal-complete" data-deal="${esc(d.id)}">Complete closing record</button>` : ''}${sdmActionHtml(d)}${z ? `<button type="button" class="btn ghost" data-action="open-zone" data-zip="${d.zip}" data-t="${d.tier}">Open in Offer Map</button>` : ''}</div>` : ''}
     ${data.live ? saveChipsHtml(dealTarget(d)) : ''}
-    ${data.live && isRgDeal(d) ? `<div class="deal-status-row">${closingBadge(d)}</div>${dealActionsHtml(d)}` : ''}
+    ${data.live && isRgDeal(d) && d.status === 'closed' && kpiExclusion({ status: d.status, contractDate: d.contractDate, closeDate: d.closeDate ?? null }) ? `<p class="notice warn small">Dates incomplete (${esc(kpiExclusion({ status: d.status, contractDate: d.contractDate, closeDate: d.closeDate ?? null })!)}): left out of the Days to Close KPI until corrected.${store.config?.roles?.dealEditor ? ` <button type="button" class="linkish" data-action="deal-edit" data-deal="${esc(d.id)}" data-field="${d.contractDate ? 'closeDate' : 'contractDate'}">Correct the dates</button>` : ''}</p>` : ''}
     ${data.live ? conflictsHtml(d) : ''}
     ${d.notes.length ? `<section class="flags" role="note"><span class="label">Data flags</span>${d.notes.map((n) => `<p>${esc(n)}</p>`).join('')}</section>` : ''}
     ${photos.length && !(d.txId && store.photos.some((p) => p.for === `deal:${d.txId}`)) ? `    <figure class="gallery">
@@ -803,7 +880,8 @@ function dealView(d: Deal) {
       <div><span>Sq ft</span><strong>${opt(d.sqft, (n) => n.toLocaleString())}</strong></div>
       ${d.yearBuilt ? `<div><span>Built</span><strong>${d.yearBuilt}</strong></div>` : ''}
       <div><span>${d.closeDate ? 'Closed' : 'Contract date'}</span><strong>${d.closeDate ? shortDate(d.closeDate) : d.contractDate ? shortDate(d.contractDate) : 'Not recorded'}</strong></div>
-      ${d.daysToClose ? `<div><span>Days to close</span><strong>${d.daysToClose}</strong></div>` : ''}
+      ${d.status === 'closed' ? `<div><span>Days to Close</span><strong>${dtcOf(d) ?? '<em>Dates incomplete</em>'}</strong></div>` : ''}
+      ${d.classification === 'jv' ? `<div><span>Classification</span><strong>JV${d.jvPartner ? ` · ${esc(d.jvPartner.name ?? '')}` : ''}</strong></div>` : ''}
     </section>
     ${z ? `<section class="crosslink"><div><span class="muted">${esc(z.name)} Offer Zone · ${TIER_LABEL[d.tier]} rehab${z.approved ? ` · ${bandLabel(z)}` : ''}</span><strong>${zoneRangeText(z, d.tier)}</strong></div>
       <button type="button" class="btn ghost" data-action="open-zone" data-zip="${d.zip}" data-t="${d.tier}">Open in Offer Map</button></section>` : ''}
@@ -1108,6 +1186,7 @@ function toggleStatus(s: DealStatus) {
 function wireTopbar() {
   document.getElementById('lists-btn')?.addEventListener('click', () => openSide('lists'));
   document.getElementById('offers-log-btn')?.addEventListener('click', () => openOffersLog());
+  document.getElementById('sdm-btn')?.addEventListener('click', () => { if (store.offline || !data.live) { toast(store.offline ?? 'The Seller Deal Map works with live data.', true); return; } openSdm(); });
   document.getElementById('layers-btn')?.addEventListener('click', () => openLayers());
   for (const b of document.querySelectorAll<HTMLButtonElement>('.modes button')) b.addEventListener('click', () => { if (state.search) clearSearch(false); setMode(b.dataset.mode as Mode); });
   createUnifiedSearch($('#search') as HTMLInputElement, $('#suggest'), () => data, () => ({ properties: store.properties, neighborhoods: store.neighborhoods }), { onHit, mode: () => state.mode });
@@ -1173,7 +1252,7 @@ function placeSubjectMarker(s: Subject | null) {
   const el = document.createElement('div');
   el.className = 'subject-pin'; el.setAttribute('role', 'img'); el.setAttribute('aria-label', `Subject property: ${s.label}`);
   el.innerHTML = '<span>S</span>';
-  el.addEventListener('click', (e) => { e.stopPropagation(); if (state.mode !== 'offers') setMode('offers', false); state.comp = null; if (state.zone) selectZone(null); state.subjectOpen = true; renderPanel(); });
+  el.addEventListener('click', (e) => { e.stopPropagation(); if (state.mode === 'deals') { if (state.deal) selectDeal(null); state.subjectOpen = true; renderPanel(); return; } state.comp = null; if (state.zone) selectZone(null); state.subjectOpen = true; renderPanel(); });
   subjectMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([s.lon, s.lat]).addTo(map);
 }
 function flyToSubject() { const s = workset.subject; if (s) fly(map, { center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 14) }); }
@@ -1221,7 +1300,8 @@ async function confirmSubject(c: SubjectCandidate, query: string) {
   state.pastCount = null; void loadPastCount();
   placeSubjectMarker(s);
   if (state.search) clearSearch(false);
-  if (state.mode !== 'offers') setMode('offers', false);
+  // On the Deal Map a searched address stays on the Deal Map (filters and view kept); Open in Offer Map is explicit.
+  if (state.mode === 'deals') { if (state.deal) selectDeal(null); state.subjectOpen = true; if (state.panel) { state.panel = null; syncUrl(); } if (isMobile()) sheet.set('half'); renderPanel(); flyToSubject(); return; }
   state.comp = null; pickPopup?.remove();
   if (state.zone) selectZone(null);
   state.subjectOpen = true; state.wsView = 'overview'; resetWizard(s);
@@ -1766,6 +1846,7 @@ function openDealDialog(existingId?: string, field?: string) {
         body.where = field ? `deal-map/conflict:${field}` : 'deal-map/edit';
         await apiPost<DealRecord>(`/api/deals/${encodeURIComponent(txId)}`, body);
         await reloadAndApply('deals');
+        void refreshSellerDealMap();
         toast(`Deal updated.${d.verified ? ' Confirmed facts changed, so the closing is pending confirmation again.' : ''} The previous values are kept in the record history.`);
         return;
       }
@@ -1849,7 +1930,7 @@ function openProperty(p: PropertyRecord, keepPicks?: { id: string; note: string 
   state.wsView = 'overview'; state.zonePreview = null;
   state.tier = tier; syncTierControls();
   placeSubjectMarker(s); state.panel = null; state.comp = null; if (state.zone) selectZone(null);
-  if (state.mode !== 'offers') setMode('offers', false);
+  if (state.mode === 'deals' && state.deal) selectDeal(null);
   state.subjectOpen = true; state.pastCount = null; void loadPastCount();
   // Phones show one sheet at a time: the property replaces the bottom panel; Back to list reopens it as it was
   // (filters, selection and scroll are kept). On a desktop the list stays open below the property.
@@ -2022,9 +2103,14 @@ function m2Action(el: HTMLElement): boolean {
   const a = el.dataset.action;
   switch (a) {
     case 'deal-replay': openReplay(el.dataset.deal!); return true;
-    case 'deal-add': openDealDialog(); return true;
+    case 'deal-add': openClosing(); return true;
+    case 'deal-add-here': { const s = workset.subject; openClosing(null, s ? { label: s.label, lon: s.lon, lat: s.lat, zip: s.zip } : null); return true; }
+    case 'deal-complete': { const d = data.deals.find((x) => x.id === el.dataset.deal); if (d) openClosing(d); return true; }
     case 'deal-edit': openDealDialog(el.dataset.deal!, el.dataset.field); return true;
-    case 'deal-verify': case 'deal-confirm': { const d = data.deals.find((x) => x.id === el.dataset.deal); if (d) openConfirmClosing(d, () => reloadAndApply('deals')); return true; }
+    case 'deal-sdm': { const d = data.deals.find((x) => x.id === el.dataset.deal); if (d) openSdm({ cardId: `CARD-${d.txId}`, mode: el.dataset.mode as SdmStart['mode'], from: d.id }); return true; }
+    case 'subject-offer': openInOfferMap(); return true;
+    case 'subject-close': state.subjectOpen = false; renderPanel(); return true;
+    case 'deal-verify': case 'deal-confirm': { const d = data.deals.find((x) => x.id === el.dataset.deal); if (d) openConfirmClosing(d, async () => { await reloadAndApply('deals'); await loadCardIndex().then(() => { if (state.mode === 'deals' && state.deal) renderPanel({ animateFrom: true }); }, () => {}); }); return true; }
     case 'deal-unverify': openVerifyDialog(el.dataset.deal!, false); return true;
     case 'photo-cover': void makeCover(el.dataset.photo!); return true;
     case 'bb-open': openSide(`buybox:${el.dataset.bb}`); return true;

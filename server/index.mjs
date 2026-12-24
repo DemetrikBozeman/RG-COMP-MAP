@@ -26,6 +26,8 @@
 //   RG_MAPS_HOOK_SECRET      shared secret for /api/hooks/* (Dispo closings, offers, website estimates)
 //   RG_MAPS_SELLER_FUNNEL_URL  "Get My Offer" target on published seller-proof maps
 //   RG_MAPS_EMBED_ANCESTORS  space-separated origins allowed to iframe /proof (default: any https origin)
+//   RG_MAPS_PROOF_CTA_URL / RG_MAPS_PROOF_CTA_LABEL  optional button on the standalone /proof page only (never inside an iframe)
+//   RG_MAPS_PROOF_LOOKUPS_PER_DAY  public Seller Proof Map address searches per visitor per day: 1–5 (default 5; 3 to lower it)
 //   Email / CRM / sheet:     see server/integrations.mjs
 //   PORT / HOST              default 8080 / 0.0.0.0
 import http from 'node:http';
@@ -35,6 +37,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createSessions, createLimiter, loadUsers, verifyPassword } from './auth.mjs';
 import { geocodeSubject, suggestAddresses } from './geocode.mjs';
+import { createLookupGate, lookupLimit, visitorIds, resultKey, VISITOR_COOKIE } from './proof-lookup.mjs';
+import { publicPlacement, recordEvent, validPlacementId, EMBED_JS } from './placements.mjs';
 import { createStore } from './store.mjs';
 import { importOriginalZones } from './original-zones.mjs';
 import { createApi } from './api.mjs';
@@ -61,6 +65,12 @@ const sessions = createSessions(SECRET, Number(process.env.RG_MAPS_SESSION_HOURS
 const limiter = createLimiter();
 const geoLimiter = createLimiter(60, 60e3); // subject lookups: 60 a minute per user
 const suggestLimiter = createLimiter(120, 60e3); // address type-ahead: 120 a minute per user
+// Public Seller Proof Map: completed address lookups per visitor per day (server-side), plus a short-term cap per IP
+// so failed lookups (which do not count) cannot be used to hammer the geocoder.
+const proofGate = createLookupGate({ limit: lookupLimit(process.env.RG_MAPS_PROOF_LOOKUPS_PER_DAY) });
+const proofBurst = createLimiter(20, 60e3);
+const proofEvents = createLimiter(120, 60e3); // public activity beacons per IP
+let proofVisitors = null; // created once the secret is known
 const COOKIE = 'rgm_session';
 const DUMMY_HASH = 'scrypt$16384$c2FsdHNhbHRzYWx0$' + Buffer.alloc(32).toString('base64url');
 const LIVE_FILES = new Set(['zones.json', 'deals.json', 'comps.json', 'sources.json', 'buyers.json']);
@@ -101,12 +111,21 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://tiles.openfreemap.org https://static.wixstatic.com", "font-src 'self'",
-  "connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io", "worker-src blob:", "child-src blob:",
+  "connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io", "worker-src blob:", "child-src blob:", "frame-src 'self'",
   "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'",
 ].join('; ');
 
 const cookies = (req) => Object.fromEntries((req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).filter((p) => p.length === 2));
 const isHttps = (req) => req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https' || process.env.RG_MAPS_SECURE_COOKIE === '1';
+const visitorCookie = (value) => `${VISITOR_COOKIE}=${value}; Path=/; Max-Age=172800; HttpOnly; SameSite=None; Secure`;
+/** The public visitor id from the signed cookie; issues a new one (to be set on the response) when missing. */
+function publicVisitor(req) {
+  proofVisitors ??= visitorIds(SECRET);
+  const id = proofVisitors.read(cookies(req)[VISITOR_COOKIE]);
+  if (id) return { key: `v:${id}`, setCookie: null };
+  const fresh = proofVisitors.issue();
+  return { key: `ip:${clientIp(req)}`, setCookie: visitorCookie(fresh.value) };
+}
 const clientIp = (req) => (process.env.RG_MAPS_TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '') || req.socket.remoteAddress || '?';
 
 function who(req) {
@@ -244,12 +263,62 @@ const server = http.createServer(async (req, res) => {
       catch { return send(res, 200, '{"suggestions":[],"unavailable":true}', json); }
     }
 
+    // Public Seller Proof Map address search (signed-out visitors). Counts only completed lookups; see proof-lookup.mjs.
+    // Public Seller Proof Map settings: the optional standalone CTA and the daily search allowance.
+    if (p === '/api/public/proof-config' && req.method === 'GET') {
+      const u = String(process.env.RG_MAPS_PROOF_CTA_URL ?? '').trim();
+      const ctaOk = /^https:\/\/[^\s"<>]+$/i.test(u) || /^\/(?!\/)[^\s"<>]*$/.test(u);
+      const cta = ctaOk ? { url: u, label: String(process.env.RG_MAPS_PROOF_CTA_LABEL ?? 'Get my cash offer').trim().slice(0, 40) || 'Get my cash offer' } : null;
+      // A registered placement (/proof/p/<id>) gets its own CTA and size; the standalone CTA is for /proof only.
+      const pid = url.searchParams.get('placement');
+      const placement = pid ? (validPlacementId(pid) ? publicPlacement(store.get('placements', pid)) : null) ?? { id: pid, active: false, unknown: true } : null;
+      return send(res, 200, JSON.stringify({ cta, lookupsPerDay: proofGate.limit, placement }), { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+    }
+    // Placement activity beacons (load, property card open, CTA click, host-reported conversion). Counts only; no addresses.
+    if (p === '/api/public/proof-event') {
+      const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type' };
+      if (req.method === 'OPTIONS') return send(res, 204, '', cors);
+      if (req.method !== 'POST') return send(res, 405, '', cors);
+      const ip = clientIp(req);
+      if (proofEvents.blocked(`pe:${ip}`)) return send(res, 429, '', cors);
+      proofEvents.fail(`pe:${ip}`);
+      let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1024) return send(res, 413, '', cors); }
+      let b = {}; try { b = JSON.parse(raw || '{}'); } catch { return send(res, 400, '', cors); }
+      const kind = ['load', 'open', 'cta', 'conversion'].includes(b.kind) ? b.kind : null; // completed searches are counted by the lookup itself
+      const ok = kind ? recordEvent(store, String(b.placement ?? ''), kind) : false;
+      return send(res, ok ? 204 : 404, '', cors);
+    }
+    if (p === '/api/public/proof-lookup' && req.method === 'GET') {
+      const vis = publicVisitor(req); const ip = clientIp(req);
+      const head = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(vis.setCookie ? { 'Set-Cookie': vis.setCookie } : {}) };
+      const out = (status, body) => send(res, status, JSON.stringify(body), head);
+      if (url.searchParams.has('status')) return out(200, { ok: true, ...proofGate.status(vis.key) });
+      const q = String(url.searchParams.get('q') ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+      if (q.length < 5 || !/\d/.test(q) || !/[a-z]/i.test(q)) return out(400, { ok: false, reason: 'not-an-address', message: 'Enter a street address with a house number, for example 123 Main St, Jackson.', ...proofGate.status(vis.key) });
+      if (proofBurst.blocked(`pb:${ip}`)) return out(429, { ok: false, reason: 'busy', message: 'Too many searches at once. Wait a minute and try again.', ...proofGate.status(vis.key) });
+      proofBurst.fail(`pb:${ip}`);
+      const pre = proofGate.precheck(vis.key, ip, q);
+      if (!pre.ok) return out(429, { ok: false, reason: 'limit', message: 'You have used today’s address searches. You can still browse the map.', ...proofGate.status(vis.key) });
+      let found;
+      try { const g = await geocodeSubject(q); found = g.candidates.find((c) => c.precision === 'address' && c.inMetro) ?? g.candidates.find((c) => c.precision === 'address') ?? null; }
+      catch { return out(503, { ok: false, reason: 'unavailable', message: 'Address search is unavailable right now. You can still browse the map.', ...proofGate.status(vis.key) }); }
+      if (!found) return out(200, { ok: false, reason: 'not-found', message: 'We could not find that address. Check the street and city and try again. This search did not count.', ...proofGate.status(vis.key) });
+      const rec = proofGate.record(vis.key, ip, q, resultKey(found));
+      if (!rec.ok) return out(429, { ok: false, reason: 'limit', message: 'You have used today’s address searches. You can still browse the map.', ...proofGate.status(vis.key) });
+      if (!rec.repeat && url.searchParams.get('placement')) recordEvent(store, url.searchParams.get('placement'), 'search');
+      return out(200, { ok: true, repeat: rec.repeat, found: { label: found.label, lon: found.lon, lat: found.lat }, limit: rec.limit, used: rec.used, remaining: rec.remaining });
+    }
+
     if (await work(req, res, url, user)) return;
     if (await api(req, res, url, user)) return;
 
-    // Published seller-proof map (public, frameable). Content comes only from /api/public/proof/<id>.
-    if (p === '/proof' && req.method === 'GET') {
-      return serveFile(res, path.join(DIST, 'proof.html'), { 'Cache-Control': 'no-cache', 'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org https://static.wixstatic.com; connect-src 'self' https://tiles.openfreemap.org; worker-src blob:; child-src blob:; frame-ancestors ${EMBED_ANCESTORS}; base-uri 'none'` });
+    // Public Seller Proof Map (signed-out, frameable): approved RG closings from /api/public/proof-feed only.
+    if (p === '/proof/embed.js' && req.method === 'GET') return send(res, 200, EMBED_JS, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+    if ((p === '/proof' || /^\/proof\/p\/PLC-[A-Z0-9]{6,12}$/.test(p)) && req.method === 'GET') {
+      const vis = publicVisitor(req);
+      // The build uses relative asset paths ("./assets/…"); a placement URL is one folder deeper, so make them root-relative.
+      let html; try { html = (await fs.promises.readFile(path.join(DIST, 'proof.html'), 'utf8')).replace(/(src|href)="\.\//g, '$1="/'); } catch { return send(res, 404, 'Not found'); }
+      return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache', ...(vis.setCookie ? { 'Set-Cookie': vis.setCookie } : {}), 'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org https://static.wixstatic.com; connect-src 'self' https://tiles.openfreemap.org; worker-src blob:; child-src blob:; frame-ancestors 'self' ${EMBED_ANCESTORS}; base-uri 'none'` });
     }
 
     if (p === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });

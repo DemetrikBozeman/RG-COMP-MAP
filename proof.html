@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Homes RG has bought near you</title>
+  <meta name="description" content="Approximate locations of homes RG Investment Group has bought in the Jackson area." />
+  <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+</head>
+<body class="pm">
+  <div class="pm-shell">
+    <header class="pm-head">
+      <div class="pm-brand">
+        <img src="/brand/rg-logo-white.png" width="57" height="40" alt="RG Investment Group" />
+        <div>
+          <h1>Homes RG has bought near you</h1>
+          <p class="pm-sub" id="pm-sub">Loading purchases…</p>
+        </div>
+      </div>
+      <div class="pm-find">
+        <form class="pm-search" id="pm-search" role="search" novalidate>
+          <label for="pm-q" class="pm-sr">Search your address</label>
+          <input id="pm-q" name="q" type="text" autocomplete="street-address" enterkeyhint="search" placeholder="Search your address" maxlength="160" />
+          <button type="submit" id="pm-go">Search</button>
+        </form>
+        <p class="pm-note" id="pm-note" aria-live="polite"></p>
+      </div>
+      <a class="pm-cta" id="pm-cta" hidden target="_top" rel="noopener"></a>
+    </header>
+    <div class="pm-pcta" id="pm-pcta-above" hidden></div>
+    <div class="pm-off" id="pm-off" hidden role="status"><h2>This map is not available here right now.</h2><p>Please check back later.</p></div>
+    <main class="pm-main">
+      <div class="pm-mapwrap">
+        <div id="map" class="pm-map" role="region" aria-label="Map of homes RG has bought (approximate locations)"></div>
+        <p class="pm-badge">Locations are approximate</p>
+      </div>
+      <aside class="pm-side" id="pm-side" aria-label="RG purchases" aria-live="polite"></aside>
+    </main>
+    <div class="pm-pcta" id="pm-pcta-below" hidden></div>
+  </div>
+  <script type="module" src="/src/proof-map.ts"></script>
+</body>
+</html>

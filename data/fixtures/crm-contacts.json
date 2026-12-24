@@ -1,5 +1,6 @@
 [
   { "id": "fixture-1", "name": "Fixture Buyer One", "email": "buyer.one@example.test" },
   { "id": "fixture-2", "name": "Fixture Seller Two", "email": "seller.two@example.test" },
-  { "id": "fixture-3", "name": "Fixture Agent Three", "email": "agent.three@example.test" }
+  { "id": "fixture-3", "name": "Fixture Agent Three", "email": "agent.three@example.test" },
+  { "id": "fixture-4", "name": "Fixture JV Partner Four", "email": "jv.four@example.test", "phone": "601-555-0104", "tags": ["JV Partner"] }
 ]

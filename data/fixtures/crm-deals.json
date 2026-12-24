@@ -1,0 +1,11 @@
+[
+  { "id": "CRM-OPP-1001", "crmPropertyId": "CRM-PROP-1001", "address": "380 S Lamar St", "city": "Jackson", "zip": "39201", "lon": -90.18581, "lat": 32.29681,
+    "stage": "Closed", "propertyType": "SFH", "beds": 3, "baths": 2, "sqft": 1450, "tier": "medium", "contractDate": "2026-10-06", "closeDate": "2026-10-30",
+    "contractPrice": 52000, "dispoPrice": 68000, "assignmentFee": 16000, "leadSource": "Direct mail", "classification": "standard", "partners": [],
+    "note": "FIXTURE: a test CRM deal at a public place (Mississippi Museum of Art). Not a real RG deal." },
+  { "id": "CRM-OPP-1002", "crmPropertyId": "CRM-PROP-1002", "address": "1119 Pinehurst St", "city": "Jackson", "zip": "39202", "lon": -90.19455, "lat": 32.32796,
+    "stage": "Closed", "propertyType": "SFH", "beds": 4, "baths": 2, "sqft": 1900, "tier": "light", "contractDate": "2026-11-01", "closeDate": "2026-11-18",
+    "contractPrice": 61000, "dispoPrice": 79000, "assignmentFee": 18000, "leadSource": "Referral", "classification": "jv", "jvPartnerFee": 6000,
+    "partners": [{ "contactId": "fixture-4", "name": "Fixture JV Partner Four", "role": "JV Partner" }],
+    "note": "FIXTURE: a test CRM JV deal at a public place (Eudora Welty House). Not a real RG deal." }
+]

@@ -3,7 +3,9 @@
 // approved fields only) and /api/public/proof/* (earlier whole-map format).
 // Writes must be JSON with the X-RG-Request header (blocks cross-site form posts).
 import crypto from 'node:crypto';
-import { emailStatus, sendEmail, emailDeliveryStatus, crmStatus, searchContacts, sheetStatus, syncSheetRow, estimatorStatus, runEstimator, crmSyncProperty, buyersStatus, loadBuyers } from './integrations.mjs';
+import { emailStatus, sendEmail, emailDeliveryStatus, crmStatus, searchContacts, sheetStatus, syncSheetRow, estimatorStatus, runEstimator, crmSyncProperty, buyersStatus, loadBuyers, searchPartners, createPartner, crmDealsStatus, searchCrmDeals, getCrmDeal, crmSyncDeal, jvTag } from './integrations.mjs';
+import { cleanPlacement, placementStats, KINDS as PLACEMENT_KINDS } from './placements.mjs';
+import { closingProblems, daysToClose, validDate, lessonText, DEFAULT_OPTIONS, OTHER, CLASSIFICATIONS, kpiExclusion } from './closings.mjs';
 import { renderBuyerReport, buyerText, buyerDocument, assertBuyerSafe, missingSoldPrice, BUYER_TITLE } from './buyer-report.mjs';
 import { isPropertyPhoto } from './photo-rules.mjs';
 import { cleanProof, renderProof, TEMPLATE_VERSION, TIME_ZONES, COSTS, PRELIM_NOTICE, AGREEMENT_NOTICE } from './offer-proofs.mjs';
@@ -151,7 +153,7 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
     if (!c?.dealId) return galleryUrls(c).map((u) => galleryCache.get(u)?.data).filter(Boolean);
     const tx = store.list('deals').find((t) => (c.txId && t.id === c.txId) || `TX:${t.id}` === c.dealId || (t.dealId && t.dealId === c.dealId));
     if (!tx) return [];
-    return store.list('photos').filter((p) => p.for === `deal:${tx.id}` && ['image/jpeg', 'image/png', 'image/webp'].includes(p.type))
+    return store.list('photos').filter((p) => (p.for === `deal:${tx.id}` || (p.alsoFor ?? []).includes(`deal:${tx.id}`)) && ['image/jpeg', 'image/png', 'image/webp'].includes(p.type))
       .sort((a, b) => (b.id === tx.coverPhotoId) - (a.id === tx.coverPhotoId) || String(a.at).localeCompare(String(b.at))).slice(0, 3)
       .map((p) => { const buf = store.readFile(p.id); return buf && buf.length <= 3 * 1024 * 1024 ? `data:${p.type};base64,${buf.toString('base64')}` : null; }).filter(Boolean);
   };
@@ -228,12 +230,13 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
     return out.sort((x, y) => (y.label === 'Confirmed interest') - (x.label === 'Confirmed interest') || y.matched.length - x.matched.length);
   };
   const photoTarget = (key) => {
-    const m = /^(deal|property):(.+)$/.exec(String(key ?? '')); if (!m) throw err(400, 'for must be deal:<id> or property:<id>');
+    const m = /^(deal|property|intake):(.+)$/.exec(String(key ?? '')); if (!m) throw err(400, 'for must be deal:<id>, property:<id> or intake:<id>');
+    if (m[1] === 'intake') { if (!/^[A-Za-z0-9-]{8,40}$/.test(m[2])) throw err(400, 'Bad intake id'); return { col: 'intake', rec: { id: m[2] } }; }
     const col = m[1] === 'deal' ? 'deals' : 'properties'; const rec = store.get(col, m[2]); if (!rec) throw err(404, 'Record not found');
     return { col, rec };
   };
   const canPhoto = (t, user) => {
-    if (t.col === 'properties') return; // shared property record: any signed-in staff
+    if (t.col === 'properties' || t.col === 'intake') return; // shared property record, or photos staged in the closing form: any signed-in staff
     const d = t.rec;
     if (!(d.source === 'manual' || d.crmOpportunityId || d.crmPropertyId)) throw err(400, 'Photos can be uploaded to manually added or CRM-linked deals.');
     if (!roles(user.email).dealEditor && d.createdBy !== user.email) throw err(403, 'Only the person who added this deal, an admin or a dispositions manager can change its photos.');
@@ -292,13 +295,27 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
       leadSource: str(input.leadSource, 80), transactionSource: str(input.transactionSource, 80), whyItWorked: str(input.whyItWorked, 2000), doDifferently: str(input.doDifferently, 2000),
       dealId: str(input.dealId, 40), propertyId: str(input.propertyId, 80),
       crmPropertyId: str(input.crmPropertyId, 80), crmOpportunityId: str(input.crmOpportunityId, 80),
+      classification: Object.keys(CLASSIFICATIONS).includes(input.classification) ? input.classification : undefined,
+      jvPartner: input.jvPartner && typeof input.jvPartner === 'object' && str(input.jvPartner.contactId, 80) ? { contactId: str(input.jvPartner.contactId, 80), name: str(input.jvPartner.name, 120), email: str(input.jvPartner.email, 160), phone: str(input.jvPartner.phone, 40), tagged: !!input.jvPartner.tagged, source: str(input.jvPartner.source, 20) } : undefined,
+      jvPartnerFee: num(input.jvPartnerFee),
+      lessons: input.lessons && typeof input.lessons === 'object' ? Object.fromEntries(['worked', 'differently'].map((k2) => [k2, input.lessons[k2]?.choice ? { choice: str(input.lessons[k2].choice, 120), other: input.lessons[k2].choice === OTHER ? str(input.lessons[k2].other, 1000) : null } : null])) : undefined,
+      locationSource: ['geocoder', 'crm', 'sheet', 'pin', 'saved'].includes(input.locationSource) ? input.locationSource : undefined,
     };
     const where = str(input.where, 60);
     // "verified" is never taken from the request: only an approver verifies a closing (POST /api/deals/:id/verify).
-    for (const [k, v] of Object.entries(fields)) if (v === undefined || v === null) delete fields[k];
+    for (const [k, v] of Object.entries(fields)) if (v === undefined || (v === null && k !== 'jvPartner' && k !== 'daysToClose')) delete fields[k];
+    if (fields.jvPartner === null && !store.get('deals', id)?.jvPartner) delete fields.jvPartner;
+    if (fields.daysToClose === null && store.get('deals', id)?.daysToClose == null) delete fields.daysToClose;
     if (fields.closeDate && !/^\d{4}-\d{2}-\d{2}$/.test(fields.closeDate)) throw err(400, 'closeDate must be YYYY-MM-DD');
     if (fields.contractDate && !/^\d{4}-\d{2}-\d{2}$/.test(fields.contractDate)) throw err(400, 'contractDate must be YYYY-MM-DD');
+    if (fields.classification === 'standard') fields.jvPartner = null; // a standard closing has no JV partner
     const prev = store.get('deals', id);
+    // Close date never before contract date (checked on the record as it would be saved; the deal sheet's dates count too).
+    const sheetPrev = !prev && input.previous && typeof input.previous === 'object' ? input.previous : {};
+    const cDate = fields.contractDate ?? prev?.contractDate ?? sheetPrev.contractDate ?? null, xDate = fields.closeDate ?? prev?.closeDate ?? sheetPrev.closeDate ?? null;
+    if (validDate(cDate) && validDate(xDate) && daysToClose(cDate, xDate) == null) throw Object.assign(err(422, 'The closing date cannot be earlier than the contract date.'), { fields: { closeDate: 'The closing date cannot be earlier than the contract date.' } });
+    // Days to Close is recalculated from the two calendar dates whenever either changes (the old value stays in the history).
+    if ('contractDate' in fields || 'closeDate' in fields) { const dtc = daysToClose(cDate, xDate); if (dtc != null || prev?.daysToClose != null) fields.daysToClose = dtc; }
     if (prev) {
       const changes = Object.fromEntries(Object.entries(fields).filter(([k, v]) => JSON.stringify(prev[k]) !== JSON.stringify(v)));
       if (!Object.keys(changes).length) return { rec: prev, changed: false };
@@ -336,6 +353,8 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
   }
 
   // ---------------------------------------------------------------- Seller Proof Map cards (staff UI and CRM hook share this)
+  /** The closing form's answer lists (admin-editable), each ending with Other. */
+  const closingOptions = () => { const v = store.get('settings', 'closing-options')?.value; return { worked: v?.worked?.length ? v.worked : DEFAULT_OPTIONS.worked, differently: v?.differently?.length ? v.differently : DEFAULT_OPTIONS.differently, other: OTHER, classifications: CLASSIFICATIONS, jvTag: jvTag(), crmDeals: crmDealsStatus() }; };
   const needPublisher = (email) => { if (!roles(email).proofPublisher) throw err(403, 'Only Seller Proof publishers can change the Seller Proof Map. Publishers are listed in RG_MAPS_PROOF_PUBLISHERS (approvers can too).'); };
   const dealFor = (cardOrTx) => { const tx = String(cardOrTx ?? '').replace(/^CARD-/, ''); return eligibleDeals(store, liveDeals()).find((d) => d.txId === tx) ?? null; };
   /** One workflow for every caller: save (draft only), publish (draft → public card), unpublish (remove from feed). */
@@ -357,7 +376,7 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
       const at = now(); const { card, problems } = project(prev, deal, at);
       if (!card) throw err(400, `Not published: ${problems.join(' ')}`);
       const version = (prev.publishedVersion ?? 0) + 1;
-      return store.put('proofcards', withHistory({ ...prev, published: card, publishedVersion: version, publishedAt: at, publishedBy: by, everPublished: true, feedChangedAt: at }, by, prev.published ? 'publish-update' : 'publish', { version, photos: card.photos.length, review: !!card.review, price: card.price?.kind ?? 'hidden' }, null, via ?? 'seller-proof'), by, 'publish');
+      return store.put('proofcards', withHistory({ ...prev, published: card, publishedVersion: version, publishedAt: at, publishedBy: by, everPublished: true, feedChangedAt: at }, by, prev.published ? 'publish-update' : 'publish', { version, photos: card.photos?.length ?? 0, review: !!card.review, price: card.price?.kind ?? 'hidden' }, null, via ?? 'seller-proof'), by, 'publish');
     }
     if (action === 'unpublish') {
       if (!prev.published) return prev;
@@ -370,9 +389,9 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
     const deal = dealFor(cardId); if (!deal) throw err(404, 'No verified RG closing for this card.');
     const prev = store.get('proofcards', cardIdFor(deal.txId)) ?? { id: cardIdFor(deal.txId), published: null };
     const draft = draftIn ? cleanDraft(draftIn, deal) : prev.draft ?? { label: '', photoIds: [], review: null, price: { mode: 'hidden' } };
-    const { card, problems } = project({ ...prev, draft }, deal, now());
+    const { card, problems, omitted } = project({ ...prev, draft }, deal, now());
     const others = store.list('proofcards').filter((c) => c.id !== prev.id);
-    return { card, problems, feed: buildFeed(card ? [...others, { id: prev.id, published: card }] : others), live: prev.published ?? null };
+    return { card, problems, omitted, feed: buildFeed(card ? [...others, { id: prev.id, published: card }] : others), live: prev.published ?? null };
   };
 
   // ---------------------------------------------------------------- seller offer proofs
@@ -447,6 +466,7 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         // Personal lists (and their entries) are visible only to their owner.
         if (id === 'lists') return send(res, 200, store.list('lists').filter((l) => listVisible(l, by))), true;
         if (id === 'listentries') { const vis = new Set(store.list('lists').filter((l) => listVisible(l, by)).map((l) => l.id)); return send(res, 200, store.list('listentries').filter((e) => vis.has(e.listId))), true; }
+        if (id === 'deals' && !roles(by).dealEditor) return send(res, 200, store.list('deals').map((d) => (d.jvPartner ? { ...d, jvPartner: { contactId: d.jvPartner.contactId, name: d.jvPartner.name, tagged: d.jvPartner.tagged } } : d))), true;
         return send(res, 200, store.list(id)), true;
       }
 
@@ -813,13 +833,107 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         if (!(magic.startsWith('ffd8ff') || magic.startsWith('89504e47') || (magic.startsWith('52494646') && buf.subarray(8, 12).toString() === 'WEBP'))) throw err(415, 'The file is not a JPEG, PNG or WebP image');
         store.putFile(pid, buf);
         const ph = store.insert('photos', { id: pid, for: url.searchParams.get('for'), type, bytes: buf.length, filename: str(decodeURIComponent(String(req.headers['x-filename'] ?? 'photo')), 120), by, at: now() }, by);
-        if (!t.rec.coverPhotoId) store.put(t.col, withHistory({ ...t.rec, coverPhotoId: pid }, by, 'cover', { photoId: pid }), by, 'cover');
+        if (t.col !== 'intake' && !t.rec.coverPhotoId) store.put(t.col, withHistory({ ...t.rec, coverPhotoId: pid }, by, 'cover', { photoId: pid }), by, 'cover');
         return send(res, 201, ph), true;
       }
       if (a === 'photos' && req.method === 'POST' && id && action === 'cover') {
         const ph = store.get('photos', id); if (!ph) throw err(404, 'Photo not found');
         const t = photoTarget(ph.for); canPhoto(t, user);
         return send(res, 200, store.put(t.col, withHistory({ ...t.rec, coverPhotoId: id }, by, 'cover', { photoId: id }), by, 'cover')), true;
+      }
+      // ---- closed-deal intake: options, CRM deals and partners, and the complete closing submission
+      if (a === 'closing-options' && req.method === 'GET') return send(res, 200, closingOptions()), true;
+      if (a === 'closing-options' && req.method === 'POST') {
+        if (!roles(by).admin) throw err(403, 'Only an admin can change the closing-form answers.');
+        const b = await readJson(req, 16 * 1024);
+        const clean = (l) => [...new Set((Array.isArray(l) ? l : []).map((x) => str(x, 120)?.trim()).filter((x) => x && x !== OTHER))].slice(0, 30);
+        const value = { worked: clean(b.worked), differently: clean(b.differently) };
+        if (!value.worked.length || !value.differently.length) throw err(400, 'Each list needs at least one answer (Other is always added).');
+        const prev = store.get('settings', 'closing-options');
+        store.put('settings', withHistory({ ...(prev ?? { id: 'closing-options', createdAt: now() }), value, updatedAt: now(), updatedBy: by }, by, 'edit', { worked: value.worked.length, differently: value.differently.length }), by, 'edit');
+        return send(res, 200, closingOptions()), true;
+      }
+      if (a === 'crm' && id === 'deals' && req.method === 'GET') {
+        const out = searchCrmDeals(url.searchParams.get('q'));
+        // Which CRM deals are already in RG Maps (so the form updates that record instead of adding another).
+        return send(res, 200, { ...out, deals: out.deals.map((d) => ({ ...d, txId: store.list('deals').find((t) => t.crmOpportunityId === d.id)?.id ?? null })) }), true;
+      }
+      if (a === 'partners' && req.method === 'GET') return send(res, 200, await searchPartners(store.dir, url.searchParams.get('q'))), true;
+      if (a === 'closings' && req.method === 'POST' && !id) {
+        const b = await readJson(req, 128 * 1024);
+        const requestId = /^[A-Za-z0-9-]{8,40}$/.test(String(b.requestId ?? '')) ? String(b.requestId) : null;
+        // A retry of a submission that already saved returns that closing (no duplicate deal, contact or confirmation).
+        const done = requestId ? store.list('deals').find((d) => d.requestId === requestId) : null;
+        if (done) return send(res, 200, { deal: done, repeat: true }), true;
+        const r = b.record && typeof b.record === 'object' ? b.record : {};
+        const src = b.source && typeof b.source === 'object' ? b.source : { kind: 'new' };
+        let prev = null, sheet = null, crmDeal = null, txId;
+        if (src.kind === 'tx') { prev = store.get('deals', str(src.id, 120)); if (!prev) throw err(404, 'That RG transaction is not on file.'); txId = prev.id; }
+        else if (src.kind === 'sheet') { sheet = liveDeals().find((d) => d.id === src.id); if (!sheet) throw err(404, 'That deal-sheet deal is not on file.'); prev = store.list('deals').find((t) => t.dealId === sheet.id) ?? null; txId = prev?.id ?? `CORR-${sheet.id}`; }
+        else if (src.kind === 'crm') { crmDeal = getCrmDeal(String(src.id ?? '')); if (!crmDeal) throw err(404, 'That CRM deal was not found.'); prev = store.list('deals').find((t) => t.crmOpportunityId === crmDeal.id) ?? null; txId = prev?.id ?? null; }
+        // A new transaction id never carries a CRM id: the card id is built from it and is public. The CRM link is crmOpportunityId.
+        txId ??= `MAN-${now().slice(0, 10).replace(/-/g, '')}-${crypto.randomBytes(4).toString('hex').slice(0, 6).toUpperCase()}`;
+        // Changing a deal already on file, and confirming any closing, are admin / dispositions-manager actions.
+        if (prev || sheet) needDealEditor(user);
+        if (b.confirm) needDealEditor(user);
+        const n = (v) => num(v);
+        const rec = { address: str(r.address, 200)?.trim() || null, city: str(r.city, 80), zip: str(r.zip, 10), lon: n(r.lon), lat: n(r.lat), propertyType: str(r.propertyType, 40), beds: n(r.beds), baths: n(r.baths), sqft: n(r.sqft), tier: r.tier,
+          contractDate: str(r.contractDate, 20), closeDate: str(r.closeDate, 20), contractPrice: n(r.contractPrice), dispoPrice: n(r.dispoPrice), assignmentFee: n(r.assignmentFee), leadSource: str(r.leadSource, 80),
+          worked: r.worked, differently: r.differently, classification: r.classification, jvPartner: r.jvPartner, jvPartnerFee: n(r.jvPartnerFee), evidence: str(b.evidence, 500)?.trim() || null };
+        // Photos: staged in the form, already on the deal, or chosen from the property's photos.
+        const intakeId = /^[A-Za-z0-9-]{8,40}$/.test(String(b.intakeId ?? '')) ? String(b.intakeId) : null;
+        const allPh = store.list('photos');
+        const staged = intakeId ? allPh.filter((p) => p.for === `intake:${intakeId}`) : [];
+        const onDeal = allPh.filter((p) => p.for === `deal:${txId}` || (p.alsoFor ?? []).includes(`deal:${txId}`));
+        const propertyId = str(r.propertyId, 80) && store.get('properties', str(r.propertyId, 80)) ? str(r.propertyId, 80) : null;
+        const chosen = propertyId && Array.isArray(b.propertyPhotoIds) ? allPh.filter((p) => p.for === `property:${propertyId}` && b.propertyPhotoIds.includes(p.id)) : [];
+        // A Standard closing carries no JV fields, whatever the form still held.
+        if (rec.classification !== 'jv') { rec.jvPartner = null; rec.jvPartnerFee = null; }
+        const problems = closingProblems({ ...rec, photoCount: staged.length + onDeal.length + chosen.length }, { options: closingOptions() });
+        // Confirming needs the reviewer's explicit acknowledgement that they reviewed the named evidence.
+        if (b.confirm && b.evidenceReviewed !== true) problems.confirmAck = 'Tick the box to confirm you reviewed the closing evidence.';
+        if (rec.address && !prev && !sheet && rec.lon != null) {
+          const key = addrKey(rec.address);
+          const dup = store.list('deals').find((t) => t.id !== txId && t.address && addrKey(t.address) === key && t.lon != null && Math.abs(t.lon - rec.lon) < 0.002 && Math.abs(t.lat - rec.lat) < 0.002)
+            ?? liveDeals().find((d) => addrKey(d.address) === key && Math.abs(d.lon - rec.lon) < 0.002 && Math.abs(d.lat - rec.lat) < 0.002);
+          if (dup) problems.address = `This address is already on file as an RG deal (${dup.id}). Choose it from the address suggestions to review that record instead.`;
+        }
+        if (Object.keys(problems).length) throw Object.assign(err(422, `Not saved: ${Object.keys(problems).length === 1 ? 'one field needs' : `${Object.keys(problems).length} fields need`} attention.`), { fields: problems });
+        // JV partner: an existing CRM contact, or a new one created with the JV tag (idempotent on retry).
+        let partner = null, partnerResult = null;
+        if (rec.classification === 'jv') {
+          const p = rec.jvPartner;
+          if (p.contactId) partner = { contactId: str(p.contactId, 80), name: str(p.name, 120), email: str(p.email, 160), phone: str(p.phone, 40), tagged: !!p.tagged, source: 'crm' };
+          else {
+            partnerResult = await createPartner(store.dir, p.create, requestId ?? txId);
+            if (!partnerResult.contact) throw Object.assign(err(422, 'Not saved: the JV partner could not be created.'), { fields: { jvPartner: partnerResult.detail } });
+            const c = partnerResult.contact; partner = { contactId: c.id, name: c.name, email: c.email, phone: c.phone, tagged: (c.tags ?? []).includes(jvTag()), source: partnerResult.status };
+          }
+        }
+        const prop = propertyId ? store.get('properties', propertyId) : propertyFor({ address: [rec.address, rec.city].filter(Boolean).join(', '), zip: rec.zip, lon: rec.lon, lat: rec.lat, details: { propertyType: rec.propertyType, beds: rec.beds, baths: rec.baths, sqft: rec.sqft }, sources: [{ kind: 'deal', id: `TX:${txId}`, label: 'RG closing' }] }, by);
+        const lesson = (v) => ({ choice: v.choice, other: v.choice === OTHER ? v.other : null });
+        const sheetPrev = sheet ? Object.fromEntries(['address', 'zip', 'propertyType', 'beds', 'baths', 'sqft', 'tier', 'contractDate', 'closeDate', 'contractPrice', 'assignmentFee', 'leadSource'].map((k2) => [k2, sheet[k2] ?? null]).concat([['dispoPrice', sheet.askingPrice ?? null]])) : undefined;
+        const out = upsertDeal({
+          transactionId: txId, address: rec.address, city: rec.city, zip: rec.zip, lon: rec.lon, lat: rec.lat, status: 'closed', propertyType: rec.propertyType, beds: rec.beds, baths: rec.baths, sqft: rec.sqft, tier: rec.tier,
+          contractDate: rec.contractDate, closeDate: rec.closeDate, contractPrice: rec.contractPrice, dispoPrice: rec.dispoPrice, assignmentFee: rec.assignmentFee, leadSource: rec.leadSource,
+          classification: rec.classification, jvPartner: partner, jvPartnerFee: rec.classification === 'jv' ? rec.jvPartnerFee : null,
+          lessons: { worked: lesson(rec.worked), differently: lesson(rec.differently) }, whyItWorked: lessonText(rec.worked), doDifferently: lessonText(rec.differently),
+          propertyId: prop?.id, dealId: sheet?.id, crmOpportunityId: crmDeal?.id ?? prev?.crmOpportunityId, crmPropertyId: crmDeal?.crmPropertyId ?? prev?.crmPropertyId,
+          transactionSource: prev ? undefined : crmDeal ? 'crm' : sheet ? 'deal-sheet' : 'manual', locationSource: str(r.locationSource, 20),
+          note: `Closing form · evidence: ${rec.evidence}`, where: str(b.where, 60) ?? 'deal-map/closing-form', previous: sheetPrev,
+        }, by, prev?.source ?? (crmDeal ? 'crm' : 'manual'));
+        let deal = out.rec;
+        if (requestId || (rec.classification === 'standard' && deal.jvPartnerFee != null)) deal = store.put('deals', { ...deal, ...(requestId ? { requestId } : {}), ...(rec.classification === 'standard' ? { jvPartnerFee: null } : {}) }, by, 'request');
+        for (const p of staged) store.put('photos', { ...p, for: `deal:${txId}`, stagedAs: p.for }, by, 'attach');
+        for (const p of chosen) if (!(p.alsoFor ?? []).includes(`deal:${txId}`)) store.put('photos', { ...p, alsoFor: [...(p.alsoFor ?? []), `deal:${txId}`] }, by, 'attach');
+        if (!deal.coverPhotoId) { const first = [...onDeal, ...staged, ...chosen][0]; if (first) deal = store.put('deals', { ...deal, coverPhotoId: first.id }, by, 'cover'); }
+        if (b.confirm && !deal.verified) {
+          const facts = { status: 'closed', closeDate: deal.closeDate, contractDate: deal.contractDate, daysToClose: deal.daysToClose ?? null, contractPrice: deal.contractPrice, dispoPrice: deal.dispoPrice, assignmentFee: deal.assignmentFee };
+          deal = store.put('deals', withHistory({ ...deal, verified: true, closingStatus: 'confirmed', verifiedBy: by, verifiedAt: now(), verifyNote: rec.evidence, verifiedFacts: facts }, by, 'confirm-closing', facts, rec.evidence, 'deal-map/closing-form'), by, 'verify');
+        }
+        const crmSync = crmSyncDeal(store.dir, deal);
+        deal = store.put('deals', { ...deal, crmSync: { ...crmSync, at: now() } }, by, 'crm-sync');
+        return send(res, out.changed || staged.length ? 201 : 200, { deal, partner: partnerResult ? { status: partnerResult.status, detail: partnerResult.detail } : null, crmSync, propertyId: prop?.id ?? null }), true;
       }
       // ---- RG transactions (manual add / correct) and offers (manual log / status)
       if (a === 'deals' && req.method === 'POST' && id && (action === 'verify' || action === 'confirm' || action === 'unverify')) {
@@ -940,6 +1054,30 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         return send(res, 200, { ...rec, status: cardStatus(rec) }), true;
       }
 
+      // ---- Seller Deal Map placements (where the public map is embedded)
+      if (a === 'placements' && req.method === 'GET' && !id) {
+        const list = store.list('placements').map((pl) => ({ ...pl, stats: placementStats(store, pl.id) })).sort((x, y) => Number(y.active) - Number(x.active) || x.name.localeCompare(y.name));
+        return send(res, 200, { canEdit: !!roles(by).proofPublisher, kinds: PLACEMENT_KINDS, placements: list }), true;
+      }
+      if (a === 'placements' && req.method === 'POST') {
+        needPublisher(by);
+        const b = await readJson(req, 16 * 1024);
+        const prev = id ? store.get('placements', id) : null; if (id && !prev) throw err(404, 'Placement not found');
+        if (action === 'active') {
+          const active = !!b.active; if (prev.active === active) return send(res, 200, { ...prev, stats: placementStats(store, prev.id) }), true;
+          const rec = store.put('placements', withHistory({ ...prev, active, updatedAt: now(), updatedBy: by }, by, active ? 'activate' : 'deactivate', {}, str(b.reason, 300)), by, active ? 'activate' : 'deactivate');
+          return send(res, 200, { ...rec, stats: placementStats(store, rec.id) }), true;
+        }
+        if (action) throw err(404, 'Not found');
+        const { value, fields, changed } = cleanPlacement(b, prev);
+        if (Object.keys(fields).length) throw Object.assign(err(422, 'Not saved: fix the highlighted fields.'), { fields });
+        if (prev && !changed.length) return send(res, 200, { ...prev, stats: placementStats(store, prev.id) }), true;
+        const rec = prev
+          ? store.put('placements', withHistory({ ...prev, ...value, updatedAt: now(), updatedBy: by }, by, 'edit', Object.fromEntries(changed.map((k2) => [k2, { from: k2 === 'cta' ? JSON.stringify(prev.cta) : prev[k2], to: k2 === 'cta' ? JSON.stringify(value.cta) : value[k2] }]))), by, 'edit')
+          : store.insert('placements', withHistory({ id: `PLC-${crypto.randomBytes(5).toString('hex').toUpperCase().slice(0, 8)}`, ...value, active: true, createdAt: now(), createdBy: by, updatedAt: now(), updatedBy: by, lastSeenAt: null }, by, 'create', { name: value.name, kind: value.kind }), by);
+        return send(res, prev ? 200 : 201, { ...rec, stats: placementStats(store, rec.id) }), true;
+      }
+
       // ---- seller-proof maps (earlier whole-map format): staff build; publish is explicit and approver-only
       if (a === 'proofmaps' && req.method === 'POST') {
         const b = await readJson(req, 256 * 1024);
@@ -961,7 +1099,7 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
       }
       throw err(404, 'Not found');
     } catch (e) {
-      if (e.status) { send(res, e.status, { error: e.message }); return true; }
+      if (e.status) { send(res, e.status, { error: e.message, ...(e.fields ? { fields: e.fields } : {}) }); return true; }
       console.error(e); send(res, 500, { error: 'Server error' }); return true;
     }
   };
