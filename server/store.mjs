@@ -13,7 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
-export const COLLECTIONS = ['reports', 'sends', 'ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'reportevents', 'buybox', 'opplinks', 'attachments', 'activity', 'listtemplates', 'offerproofs', 'proofcards', 'settings', 'placements', 'placementstats', 'gridviews', 'placementtemplates'];
+export const COLLECTIONS = ['reports', 'sends', 'ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'reportevents', 'buybox', 'opplinks', 'attachments', 'activity', 'listtemplates', 'offerproofs', 'proofcards', 'settings', 'placements', 'placementstats', 'gridviews', 'placementtemplates', 'backupevents'];
 
 /** Create the directory if needed and prove it is writable (write, read back, delete a probe file).
  *  Throws with a plain explanation when it is not, so a misconfigured disk fails at startup, not on the first save. */
@@ -33,6 +33,7 @@ export function checkWritable(dir) {
 export function createStore(dir, { durable = false } = {}) {
   checkWritable(dir);
   const cache = new Map();
+  const listeners = [];
   const fileFor = (col, id) => path.join(dir, col, `${encodeURIComponent(id)}.json`);
   function load(col) {
     if (!COLLECTIONS.includes(col)) throw Object.assign(new Error(`unknown collection ${col}`), { status: 404 });
@@ -49,16 +50,21 @@ export function createStore(dir, { durable = false } = {}) {
   }
   function write(col, rec, by, action) {
     const m = load(col);
+    const prev = m.get(rec.id) ?? null;
     const file = fileFor(col, rec.id);
     const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
     fs.renameSync(tmp, file);
     m.set(rec.id, rec);
     fs.appendFileSync(path.join(dir, 'audit.jsonl'), JSON.stringify({ at: new Date().toISOString(), by, col, id: rec.id, action }) + '\n');
+    // After the record is safely written: listeners (the Sheets backup queue) never affect the save.
+    for (const fn of listeners) { try { fn(col, rec, prev, by, action); } catch (e) { console.error(`store: write listener failed for ${col}: ${e.message}`); } }
     return rec;
   }
   return {
     durable, dir,
+    /** Run fn(col, rec, prev, by, action) after every successful write. */
+    onWrite(fn) { listeners.push(fn); },
     newId: (prefix) => `${prefix}-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${crypto.randomBytes(5).toString('hex')}`,
     validId: (id) => typeof id === 'string' && SAFE_ID.test(id),
     get: (col, id) => load(col).get(id) ?? null,

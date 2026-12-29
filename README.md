@@ -88,6 +88,10 @@ In **Seller Deal Map → Placements**, each placement has a page URL, a size, an
 - **Start from Template** opens the usual resizable preview with the template's settings. Drag or type the size and confirm the CTA, then enter the page URL and confirm the name before **Register Placement**. The new placement gets its own id and records which template it came from.
 - **Duplicate** (per placement) opens the editor with that placement's size, embed mode and CTA. It needs a different page URL: the server refuses the original's page after ignoring case, `www.`, a trailing slash, the `#fragment` and `utm_` and click-id parameters. The copy has its own id, embed URL, on/off state and activity counts. Editing or deactivating it leaves the original and its history unchanged.
 
+## Google Sheets backup
+
+Admins open **Backup** next to Sign out to see the last successful sync, writes waiting or failed, **Retry now** and **Backup Now**. Offers and estimates, confirmed closings and corrections, Comp Report activity and Seller Deal Map publishing are copied as append-only rows with unique Event IDs. Saves never wait on Google; failed writes are retried from the store without duplicates. Amounts go only to an optional restricted workbook. Settings, sharing steps and coverage: [docs/SHEETS-BACKUP.md](docs/SHEETS-BACKUP.md).
+
 ## Data: live vs demo
 
 **Live (default).** Records come from `data/records/`. These hold property-level columns only, with no seller names or contact details. `npm run geocode` geocodes them with the US Census geocoder into `geocode-cache.json`. `npm run data` matches Drive pictures folders and writes `data/live/`. The server returns those files only to signed-in users. The header mapping, matching key and Drive workflow are in `data/records/README.md`.

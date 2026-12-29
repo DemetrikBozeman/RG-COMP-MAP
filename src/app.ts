@@ -51,6 +51,7 @@ import { createGrid, type Grid } from './grid';
 import { dealColumns, dealRows, offerColumns, offerRows, offerRowValues, DEAL_DEFAULTS, OFFER_DEFAULTS, RESTRICTED, UNMAPPED, type DealRow, type OfferRow, type Ctx as GridCtx } from './grid-columns';
 import { applyFilters, activeDefs, chipText, countOptions, isActive, permitted, valueOf, NONE, type FDef, type FState, type FVal, type MultiVal, type RangeVal } from './grid-filters';
 import { offerInLists } from './mapview';
+import { openBackup } from './backup-ui';
 
 type Mode = 'deals' | 'offers';
 interface SearchResult { label: string; deals: Deal[]; comps: Comp[]; point?: [number, number] }
@@ -329,7 +330,8 @@ function renderIdentity(who: { email: string; via: string } | null) {
   $('#data-mode').innerHTML = DEMO
     ? `<span class="mode-chip demo" title="Seeded sample records on real streets">Demo · sample data</span><a href="${esc(other)}">Live data</a>`
     : `<span class="mode-chip live">Live data</span><a href="${esc(other)}" title="Seeded sample records for demos and training">Demo</a>`;
-  $('#account').innerHTML = who ? `<span class="who" title="Signed in via ${esc(who.via)}">${esc(who.email)}${store?.config?.roles?.admin ? ' <span class="role-chip" title="Can change deal information, confirm closings and export internal reports">Admin</span>' : ''}${store?.config?.roles?.dispoManager ? ' <span class="role-chip" title="Can change deal information and confirm closings">Dispositions manager</span>' : ''}${store?.config?.approver ? ' <span class="role-chip" title="Can approve offer ranges and pin corrections">Approver</span>' : ''}</span><form method="post" action="/logout"><button type="submit">Sign out</button></form>` : '';
+  $('#account').innerHTML = who ? `<span class="who" title="Signed in via ${esc(who.via)}">${esc(who.email)}${store?.config?.roles?.admin ? ' <span class="role-chip" title="Can change deal information, confirm closings and export internal reports">Admin</span>' : ''}${store?.config?.roles?.dispoManager ? ' <span class="role-chip" title="Can change deal information and confirm closings">Dispositions manager</span>' : ''}${store?.config?.approver ? ' <span class="role-chip" title="Can approve offer ranges and pin corrections">Approver</span>' : ''}</span>${store?.config?.roles?.admin ? '<button type="button" class="backup-open" data-open-backup title="Google Sheets backup: status, Retry and Backup Now (admins)">Backup</button>' : ''}<form method="post" action="/logout"><button type="submit">Sign out</button></form>` : '';
+  $('#account').querySelector('[data-open-backup]')?.addEventListener('click', () => void openBackup());
   const note = $('#data-note');
   note.textContent = DEMO
     ? 'Demo mode: sample comps & deals on real streets'

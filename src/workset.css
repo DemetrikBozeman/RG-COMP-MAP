@@ -164,3 +164,18 @@ body.report-open { overflow: auto; }
 #subject-suggest .sg-status.warn { color: #fbbf24; font-weight: 600; }
 #subject-suggest li.sg-warn small { color: #fbbf24; }
 body.theme-light #subject-suggest .sg-status.warn, body.theme-light #subject-suggest li.sg-warn small { color: #92400e; }
+
+/* ---------------------------------------------------------------- Sheets backup (admins) */
+.backup-card .backup-state { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--text); }
+.backup-card .backup-state.ok { border-color: rgba(74, 222, 128, 0.45); }
+.backup-card .backup-state.wait { border-color: rgba(251, 191, 36, 0.5); }
+.backup-card .backup-state.bad, .backup-card .backup-state.off { border-color: rgba(248, 113, 113, 0.55); }
+.backup-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 12px 0 4px; font-size: 13px; }
+.backup-facts dt { color: var(--text-3); }
+.backup-facts dd { margin: 0; color: var(--text); }
+.backup-card .backup-error { color: #fca5a5; font-size: 13px; }
+.backup-card .backup-note { color: var(--text); font-size: 13px; }
+.backup-covers { margin-top: 10px; font-size: 13px; color: var(--text-2); }
+.backup-covers summary { cursor: pointer; color: var(--text); }
+.backup-covers ul { margin: 6px 0; padding-left: 18px; line-height: 1.45; }
+.backup-card { max-height: calc(100vh - 32px); overflow: auto; }

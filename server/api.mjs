@@ -143,7 +143,7 @@ async function prepPhotos(snapshot) {
   await Promise.all(urls.map(fetchGalleryPhoto));
 }
 
-export function createApi({ store, isApprover, roles = (e) => ({ approver: isApprover(e), dealEditor: isApprover(e), proofPublisher: isApprover(e), financials: isApprover(e) }), liveDeals = () => [], hookSecret, funnelUrl, offerTemplatesApproved = false }) {
+export function createApi({ store, isApprover, roles = (e) => ({ approver: isApprover(e), dealEditor: isApprover(e), proofPublisher: isApprover(e), financials: isApprover(e) }), liveDeals = () => [], hookSecret, funnelUrl, offerTemplatesApproved = false, backup = null }) {
   const send = (res, status, body) => { res.writeHead(status, { ...JSON_HEADERS, 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' }); res.end(JSON.stringify(body)); };
   const needApprover = (user) => { if (!isApprover(user.email)) throw err(403, 'Only an approver can do this. Approvers are listed in RG_MAPS_APPROVERS on the server.'); };
   const needDealEditor = (user) => { if (!roles(user.email).dealEditor) throw err(403, 'Only an admin or a dispositions manager can change deal information or confirm a closing.'); };
@@ -459,6 +459,15 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
 
       if (a === 'config' && req.method === 'GET') {
         return send(res, 200, { user: user.email, approver: isApprover(user.email), roles: roles(user.email), offerProofs: proofDelivery(user.email), store: { durable: store.durable }, email: emailStatus(), crm: crmStatus(), sheet: sheetStatus(), estimator: estimatorStatus(), buyers: buyersStatus(), hooks: { configured: !!hookSecret }, funnelUrl: funnelUrl || null, nextSteps: NEXT_STEPS }), true;
+      }
+      // ---- Google Sheets backup (admins): status, Retry and Backup Now. The app never waits on the sheet.
+      if (a === 'backup') {
+        if (!roles(by).admin) throw err(403, 'Only an admin can see or run the Sheets backup.');
+        const st = () => (backup ? backup.status() : { configured: false, needs: ['RG_MAPS_BACKUP_SHEET_ID', 'GOOGLE_SERVICE_ACCOUNT_JSON'], pending: 0, failed: 0, synced: 0, durable: !!store.durable });
+        if (!id && req.method === 'GET') return send(res, 200, st()), true;
+        if (id === 'retry' && req.method === 'POST') { if (!backup || !backup.status().configured) throw err(409, 'Backup not connected.'); return send(res, 200, await backup.retry()), true; }
+        if (id === 'snapshot' && req.method === 'POST') { if (!backup) throw err(409, 'Backup not connected.'); const out = await backup.snapshot(by); return send(res, 200, { ...out, status: backup.status() }), true; }
+        throw err(404, 'Not found');
       }
       if (a === 'store' && req.method === 'GET') { // read-only listing for the client
         const allowed = ['ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'opplinks', 'attachments', 'listtemplates', 'offerproofs', 'gridviews'];

@@ -44,6 +44,7 @@ import { publicPlacement, recordEvent, validPlacementId, EMBED_JS } from './plac
 import { createStore } from './store.mjs';
 import { importOriginalZones } from './original-zones.mjs';
 import { createApi } from './api.mjs';
+import { createBackup } from './backup.mjs';
 import { redactDeal } from './fields.mjs';
 import { createWorkApi } from './work.mjs';
 import { emailStatus, crmStatus, sheetStatus } from './integrations.mjs';
@@ -106,7 +107,11 @@ const liveDeals = () => {
   catch { /* no live data: verified closings use their own fields */ }
   return liveDealsCache.list;
 };
-const api = createApi({ store, isApprover, roles, liveDeals, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', funnelUrl: process.env.RG_MAPS_SELLER_FUNNEL_URL ?? '', offerTemplatesApproved: process.env.RG_MAPS_OFFER_TEMPLATES_APPROVED === '1' });
+// Google Sheets backup: queued after each save, written in the background (server/backup.mjs).
+const backup = createBackup({ store });
+store.onWrite(backup.onWrite);
+{ const b = backup.status(); console.log(b.configured ? `Sheets backup: connected (${b.fixture ? 'local outbox fixture' : 'Google Sheets'}${b.finance ? ', restricted financial workbook' : ', no financial workbook'})${store.durable ? '' : '; queue is on temporary storage'}` : 'Sheets backup: not connected'); if (b.configured) void backup.flush({ force: true }); }
+const api = createApi({ backup, store, isApprover, roles, liveDeals, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', funnelUrl: process.env.RG_MAPS_SELLER_FUNNEL_URL ?? '', offerTemplatesApproved: process.env.RG_MAPS_OFFER_TEMPLATES_APPROVED === '1' });
 const work = createWorkApi({ store, roles, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', publicUrl: (process.env.RG_MAPS_PUBLIC_URL ?? '').replace(/\/$/, '') });
 const EMBED_ANCESTORS = process.env.RG_MAPS_EMBED_ANCESTORS ?? 'https:';
 
