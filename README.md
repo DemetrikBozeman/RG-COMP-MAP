@@ -21,12 +21,14 @@ Optional parameters, which the page keeps in sync as you click:
 | Param | Values | Example |
 |---|---|---|
 | `view` | `offers`, `deals` | `view=offers` |
-| `zip` | a mapped ZIP (offers) | `view=offers&zip=39209` opens West Jackson |
+| `zip` | a mapped ZIP (offers); the ZIP filter, one ZIP or several separated by commas (deals) | `view=offers&zip=39209` opens West Jackson; `view=deals&zip=39213` lists only that ZIP's deals; `view=deals&zip=39204,39209` lists both |
 | `tier` | `light`, `medium`, `heavy` (offers) | `view=offers&zip=39213&tier=light` |
 | `status` | comma list of `offer_made`, `under_contract`, `marketing`, `assigned`, `closed` | `view=deals&status=closed,assigned` |
 | `deal` | a record id (deals) | `view=deals&deal=RG-003` |
 | `comp` | a comp record id (offers) | `view=offers&comp=atlas:1910-deborah-st-pearl` |
 | `sources` | comma list of `atlas`, `usaph`, `rg`: comp sources shown (offers) | `view=offers&sources=atlas` |
+| `lead` | comma list of lead sources (deals) | `view=deals&lead=PPC,Referral` |
+| `display` | `spreadsheet` or `map` | `view=deals&status=closed&display=spreadsheet` |
 | `demo` | `1` = sample data instead of live records | `view=deals&demo=1` |
 
 A link opened without a session goes to `/login?next=…` and comes back to the same view after sign-in.
@@ -58,6 +60,33 @@ RG_MAPS_SECRET=$(openssl rand -hex 32) npm run serve   # build + serve on :8080
 | `PORT`, `HOST` | `8080`, `0.0.0.0` | |
 
 `npm run dev` (Vite) serves `/map` and the live data with **no sign-in**, for local development only.
+
+## Spreadsheet View
+
+The **Map | Spreadsheet** toggle in the toolbar shows the Deal Map or the Offer Map as a grid. It lists the same records through the same filters as the map: Deal Map status views, lead sources and ZIP; Offer Map sources and Layers filters; and the toolbar search on both. The Offer Map grid also lists saved properties and Offer Log addresses (the **Also list** chips), and records that have no map pin, marked **No pin** with the reason. Panning or zooming never changes the grid. Map is the default until someone picks Spreadsheet, and the choice is remembered in that browser.
+
+- **Rows open the existing tools.** **Show on Map** switches to the map, centers the record and opens its drawer or property card without clearing filters. The address opens the same drawer over the grid. **Latest offer** opens that Offer Log entry, and **N offers** opens the Offer Log filtered to the address. Changes still go through the existing edit, closing-confirmation and Seller Deal Map flows.
+- **Manage fields** (right-side drawer): checkboxes, drag handles and ↑/↓ buttons (or the arrow keys on a handle) to reorder, and **Reset to defaults**. Address stays pinned on the left. Headers sort and their right edges resize (also with the arrow keys).
+- **Where layouts are kept.** The working layout (columns, order, widths, sort) is kept per map in the browser (`localStorage` `rgmaps.grid.deals` and `rgmaps.grid.offers`). Named views also save the filters. They are personal server records (collection `gridviews`, owner only), so they follow the sign-in to another browser.
+- **Financial actuals.** The assignment fee and JV partner share go only to admins, dispositions managers, approvers and anyone in `RG_MAPS_FINANCE_VIEWERS`. Everyone else gets deal records without them in `/api/data/deals.json` and `/api/store/deals` (change history included). They are left out of the Deal Map CSV and the spreadsheet CSV, and their Expected profit and Actual assignment fee columns are not offered. The one exception is a closing the person entered themselves, which keeps its values. Seller names are shown in the grid but never exported.
+- Fields RG Maps does not hold are listed under **Not available**, with the system that owns them: assigned rep, deal name, seller asking price and contract status (GoHighLevel).
+- **Filters** (button above the grid, with the active count). The drawer groups the filters, each active filter shows as a removable chip, and **Clear Filters** removes them all. The map and the spreadsheet use the same filters, and the map key lists them with Remove and Clear. The CSV export uses the filtered rows and the permitted columns.
+  - *Both maps:* property type, bedrooms, bathrooms, bed / bath (exact pair, e.g. 3 bed / 2 bath), square feet, rehab level, ZIP and Offer Zone.
+  - *Deal Map:* deal status, Standard / JV, lead source, contract date, closed date (the recorded closing date), Days to Close, RG contract price and final dispo price. Dates have presets and a custom range.
+  - *Deal Map, financial access only:* deal spread (dispo − contract, when both are recorded), the recorded assignment fee, and the JV partner share.
+  - *Offer Map:* source, listed price (posted listing price, not the seller's asking price), ARV, estimated repairs (the person chooses whether min/max compare the low or the high end of the saved range), offer ceiling, has offer history, latest offer status, latest offer date and latest offer amount.
+  - A record with no value for a field is left out by that field's min/max. **Not recorded** (choices) and **Include not recorded** (ranges and dates) keep or find those records.
+  - Assigned rep and seller asking price are listed as **Awaiting mapping** until the GoHighLevel opportunity fields are mapped.
+  - Some filters are the map's own controls: Deal Map status, lead source and ZIP, and Offer Map property type, beds, baths, square feet and rehab level (Layers). Changing one in either place changes both. The rest are kept in the browser (`localStorage` `rgmaps.filters`).
+- **Saved views keep filters.** A view saves the filters, sort, columns, order and widths, separately for each map. After any change the toolbar shows **Unsaved changes** with **Update Saved View** and **Save as New View**. Clear Filters leaves the view selected and listed. Financial columns and filters (expected profit and actual assignment fee columns; spread, assignment fee and JV share filters) are dropped by the server when someone without financial access saves a view. They are dropped again when a view is listed for someone who no longer has that access. Opening such a view says which filters were not applied.
+
+## Seller Deal Map placements: templates and duplicates
+
+In **Seller Deal Map → Placements**, each placement has a page URL, a size, an embed mode (**Responsive embed** or **Fixed iframe**; **Copy Embed** copies that one) and an optional CTA.
+
+- **Save as Template** (on a placement row, or in the editor without registering anything) saves the width, height, embed mode and CTA (shown or not, label, destination, above or below) under a name, for example “Compact Funnel · CTA Above”. A template has no page, embed code or activity. Templates are listed under the placements, where they can be started from or deleted. Only Seller Deal Map publishers save them (collection `placementtemplates`).
+- **Start from Template** opens the usual resizable preview with the template's settings. Drag or type the size and confirm the CTA, then enter the page URL and confirm the name before **Register Placement**. The new placement gets its own id and records which template it came from.
+- **Duplicate** (per placement) opens the editor with that placement's size, embed mode and CTA. It needs a different page URL: the server refuses the original's page after ignoring case, `www.`, a trailing slash, the `#fragment` and `utm_` and click-id parameters. The copy has its own id, embed URL, on/off state and activity counts. Editing or deactivating it leaves the original and its history unchanged.
 
 ## Data: live vs demo
 

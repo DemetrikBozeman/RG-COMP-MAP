@@ -1,0 +1,172 @@
+/* Spreadsheet View (Deal Map and Offer Map). Uses the app's surfaces, lines and buttons. */
+.display-toggle { display: flex; padding: 3px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; flex: none; }
+.display-toggle button { border: 0; background: none; padding: 7px 12px; border-radius: 7px; color: var(--text-2); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; transition: background .2s, color .2s; }
+.display-toggle button svg { width: 15px; height: 15px; }
+/* Narrower desktops: icons only (the names stay for screen readers and in the tooltip), so the search keeps its room. */
+@media (max-width: 1680px) { .modes button { white-space: nowrap; } .display-toggle button { padding: 7px 9px; } .display-toggle .dt-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+.display-toggle button[aria-checked='true'] { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 1px #414855; }
+
+/* The grid takes the map's place; the map keeps its size underneath so Show on Map is instant. */
+.grid-view { position: absolute; inset: 0; z-index: 12; display: flex; flex-direction: column; background: var(--bg); min-width: 0; }
+.grid-view[hidden] { display: none; }
+body.display-grid #map { visibility: hidden; }
+body.display-grid .legend, body.display-grid .map-note, body.display-grid #select-btn, body.display-grid #sel-bar, body.display-grid #zone-tip, body.display-grid .tray, body.display-grid .maplibregl-ctrl-bottom-right { display: none !important; }
+/* The side panel shows only while a record is open from the grid (deal drawer, property card, Layers, lists). */
+body.display-grid:not(.grid-record) #panel { display: none; }
+body.display-grid.grid-record #panel { z-index: 14; }
+body.display-grid .dock { z-index: 15; left: 12px; }
+
+.gv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 16px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.gv-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; flex: 1; min-width: 0; }
+.gv-filters .seg { margin: 0; }
+.gv-filters .chips { gap: 5px; }
+.gv-filters .chips-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); font-weight: 700; margin-right: 2px; align-self: center; }
+.gv-chip-search { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--accent); background: rgba(76, 141, 255, .14); color: #fff; padding: 4px 6px 4px 10px; border-radius: 999px; font-size: 12px; }
+.gv-chip-search button { border: 0; background: none; color: inherit; padding: 0 4px; font-size: 14px; line-height: 1; }
+.gv-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gv-count { font-size: 13px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gv-count strong { color: var(--text); }
+.gv-note { flex-basis: 100%; }
+.gv-dirty { color: #fbbf24; margin-left: 4px; font-weight: 800; }
+.gv-views-wrap { position: relative; }
+.gv-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 300px; display: flex; flex-direction: column; gap: 2px; padding: 8px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.gv-menu > button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 8px; color: var(--text); }
+.gv-menu > button:hover { background: var(--surface-3); }
+.gv-menu > button[aria-checked='true'] { background: rgba(76, 141, 255, .16); box-shadow: inset 0 0 0 1px rgba(76, 141, 255, .5); }
+.gv-menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
+.gv-newview { display: flex; flex-direction: column; gap: 6px; padding: 4px 6px 6px; }
+.gv-newview label { display: flex; flex-direction: column; gap: 4px; color: var(--text-2); }
+.gv-newview input { height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 0 10px; font: inherit; }
+.gv-newview input[aria-invalid='true'] { border-color: #ef4444; box-shadow: 0 0 0 2px #ef4444; }
+.gv-newview .btn { align-self: flex-start; }
+.gv-where { padding: 4px 6px 0; }
+
+/* The grid: horizontal and vertical scrolling inside, sticky header, Address pinned on the left. */
+.gv-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; min-height: 0; scrollbar-width: thin; scrollbar-color: #3b414c transparent; }
+.gv-scroll:focus-visible { outline-offset: -2px; }
+.gv-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 13px; min-width: 100%; }
+.gv-table th, .gv-table td { border-bottom: 1px solid var(--line); border-right: 1px solid rgba(52, 58, 68, .55); padding: 0 10px; height: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; background: var(--bg); }
+.gv-table thead th { position: sticky; top: 0; z-index: 3; background: var(--surface); height: 38px; padding: 0; font-weight: 700; color: var(--text-2); }
+.gv-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.gv-table .gv-pin { position: sticky; left: 0; z-index: 2; box-shadow: 1px 0 0 var(--line), 6px 0 10px -8px rgba(0, 0, 0, .6); }
+.gv-table thead .gv-pin { z-index: 4; }
+.gv-table tbody tr:hover td { background: #1c1f24; }
+.gv-table tbody tr.is-selected td { background: #1a2436; }
+.gv-table tbody tr.is-selected td.gv-pin { box-shadow: inset 3px 0 0 var(--accent), 1px 0 0 var(--line); }
+.gv-sort { display: flex; align-items: center; gap: 6px; width: 100%; height: 38px; border: 0; background: none; padding: 0 18px 0 10px; color: inherit; font-weight: 700; font-size: 12px; text-align: inherit; justify-content: flex-start; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.num > .gv-sort { justify-content: flex-end; }
+.gv-sort:hover { color: var(--text); background: var(--surface-2); }
+.gv-arrow { font-size: 9px; color: var(--accent-2); min-width: 8px; }
+.gv-resize { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 5; touch-action: none; }
+.gv-resize::after { content: ''; position: absolute; top: 8px; bottom: 8px; left: 4px; width: 2px; border-radius: 1px; background: transparent; }
+.gv-resize:hover::after, .gv-resize:focus-visible::after, .gv-resize.dragging::after { background: var(--accent); }
+.gv-resize:focus-visible { outline: none; }
+.gv-dash { color: var(--text-3); }
+.gv-empty td { height: auto; padding: 36px 16px; white-space: normal; text-align: center; }
+.gv-empty td > div { position: sticky; left: 16px; max-width: 520px; }
+.gv-addr-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gv-addr { flex: 1; min-width: 0; border: 0; background: none; padding: 0; color: var(--text); font-weight: 650; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-addr:hover { color: var(--accent-2); text-decoration: underline; }
+.gv-act { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text-2); padding: 0; }
+.gv-act:hover:not(:disabled) { color: #fff; border-color: var(--accent); background: rgba(76, 141, 255, .16); }
+.gv-act:disabled { opacity: .45; cursor: not-allowed; }
+.gv-act svg { width: 15px; height: 15px; }
+.gv-nopin { flex: none; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #fcd34d; border: 1px dashed rgba(251, 191, 36, .6); border-radius: 5px; padding: 1px 5px; cursor: help; }
+.gv-pill { display: inline-flex; align-items: center; gap: 6px; }
+.gv-link { border: 0; background: none; padding: 0; color: var(--accent-2); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.gv-link:hover { color: #fff; }
+.gv-sub { color: var(--text-3); font-size: 11px; margin-left: 4px; }
+.gv-thumb { display: inline-block; width: 30px; height: 22px; border-radius: 4px; background: var(--surface-3) center / cover no-repeat; vertical-align: middle; margin-right: 6px; }
+.gv-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); color: var(--text-2); }
+.gv-tag.ok { color: var(--accent-2); border-color: rgba(76, 141, 255, .45); background: rgba(76, 141, 255, .12); }
+.gv-tag.warn { color: #fcd34d; border-color: rgba(251, 191, 36, .5); border-style: dashed; }
+
+/* Manage fields: right-side drawer over the grid. */
+.gv-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(380px, 100%); z-index: 20; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--line); box-shadow: var(--shadow); }
+.gv-drawer header { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 6px 18px; }
+.gv-drawer header h2 { font-size: 17px; font-weight: 750; }
+.gv-drawer > p { padding: 0 18px 10px; }
+.gv-fsearch { padding: 0 18px 10px; }
+.gv-fsearch input { width: 100%; height: 36px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); padding: 0 12px; font: inherit; }
+.gv-drawer-body { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
+.gv-drawer h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); margin: 14px 6px 6px; font-weight: 700; }
+.gv-fields { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.gv-field { display: flex; align-items: center; gap: 6px; padding: 4px 6px; min-height: 38px; border-radius: 8px; border: 1px solid transparent; background: none; }
+.gv-field:hover { background: var(--surface-2); }
+.gv-field.dragging { background: var(--surface-3); border-color: var(--accent); box-shadow: var(--shadow); position: relative; z-index: 2; }
+.gv-field label { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.gv-field label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-field input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
+.gv-handle { flex: none; display: inline-grid; place-items: center; width: 24px; height: 30px; border: 0; background: none; color: var(--text-3); border-radius: 6px; cursor: grab; touch-action: none; padding: 0; }
+.gv-handle:hover, .gv-handle:focus-visible { color: var(--text); background: var(--surface-3); }
+.gv-handle:active { cursor: grabbing; }
+.gv-handle-sp { width: 24px; flex: none; }
+.gv-move { display: inline-flex; gap: 2px; flex: none; }
+.gv-mv { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text-2); padding: 0; font-size: 12px; }
+.gv-mv:disabled { opacity: .3; cursor: default; }
+.gv-mv:hover:not(:disabled) { border-color: var(--accent); color: #fff; }
+.gv-field.pinned { color: var(--text-2); gap: 8px; padding-left: 8px; }
+.gv-pinned-label { flex: 1; font-weight: 650; color: var(--text); }
+.gv-lock { width: 20px; text-align: center; font-size: 12px; }
+.gv-field.na { align-items: flex-start; padding-top: 6px; padding-bottom: 6px; }
+.gv-field.na > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.gv-na-label { color: var(--text-2); }
+.gv-none { padding: 6px 8px; }
+.gv-drawer footer { display: flex; justify-content: space-between; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
+
+/* Narrow desktops: the search keeps a usable width; the signed-in email shortens first (full address in its tooltip). */
+@media (max-width: 1600px) and (min-width: 761px) { .topbar .market { display: none; } .topbar .search { min-width: 190px; } .topbar .account .who { max-width: 110px; } .topbar .data-mode a { display: none; } }
+@media (max-width: 760px) {
+  /* Phones: the toggle shares the search row, so the first row keeps the brand, the map tabs and Menu. */
+  .topbar::after { content: ''; order: 3; flex-basis: 100%; height: 0; }
+  .topbar .search { order: 4; flex: 1 1 0; min-width: 0; }
+  .display-toggle { order: 5; padding: 0; }
+  .display-toggle button { min-height: 44px; padding: 0 11px; }
+  .gv-bar { padding: 10px; }
+  .gv-tools { width: 100%; }
+  .gv-count { margin-right: auto; }
+  .gv-drawer { width: 100%; }
+  .gv-menu { position: fixed; left: 10px; right: 10px; top: auto; width: auto; }
+  .gv-table th, .gv-table td { height: 44px; }
+  body.display-grid.grid-record #panel { transform: translateY(calc(100% - var(--sheet-visible, 60vh))); }
+}
+/* With the Offer Log or a saved list open at the bottom, the last rows can still scroll above it. */
+body.display-grid.dock-open .gv-scroll { padding-bottom: calc(var(--dock-h, 300px) + 24px); }
+
+/* Filters: button, active chips, Clear Filters, and the Filters drawer (same filters as the map) */
+.gv-frow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; }
+.gv-fcount { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 750; }
+.gv-fchips, .adv-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.gv-fchip, .adv-chips li { display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgba(76, 141, 255, .6); background: rgba(76, 141, 255, .14); color: var(--text); padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12.5px; max-width: 360px; }
+.gv-fchip span, .adv-chips li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-fchip button, .adv-chips li button { border: 0; background: none; color: inherit; min-width: 24px; min-height: 24px; border-radius: 999px; font-size: 13px; line-height: 1; cursor: pointer; }
+.gv-fchip button:hover, .adv-chips li button:hover { background: rgba(255, 255, 255, .12); }
+.gv-unsaved { font-size: 12.5px; font-weight: 700; color: #fbbf24; white-space: nowrap; }
+.gv-fdrawer { width: min(420px, 100%); }
+.gf-group { margin-top: 6px; }
+.gf-group h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); margin: 12px 6px 6px; }
+.gf-def { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; background: var(--surface-2, transparent); }
+.gf-def.on { border-color: rgba(76, 141, 255, .6); }
+.gf-def > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 9px 12px; cursor: pointer; list-style: none; min-height: 40px; }
+.gf-def > summary::-webkit-details-marker { display: none; }
+.gf-def > summary::after { content: '▸'; color: var(--text-3); margin-left: 4px; }
+.gf-def[open] > summary::after { content: '▾'; }
+.gf-name { font-weight: 650; font-size: 13.5px; }
+.gf-val { margin-left: auto; font-size: 12.5px; color: #bfdbfe; text-align: right; }
+.gf-def > summary .muted { margin-left: auto; }
+.gf-body { padding: 0 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+.gf-note { margin: 0; }
+.gf-opts, .gf-presets { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.gf-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; min-height: 28px; cursor: pointer; }
+.gf-opt .muted { font-size: 11.5px; }
+.gf-range { display: flex; align-items: flex-end; gap: 8px; }
+.gf-num { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); flex: 1; }
+.gf-num input { height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 0 10px; font: inherit; width: 100%; min-width: 0; }
+.gf-ends { align-self: flex-start; }
+.gf-def.na { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; opacity: .8; border-style: dashed; }
+.gf-body .linkish { align-self: flex-start; }
+/* the same filters, summarized in the map key */
+.adv-key { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.adv-key .adv-chips { margin: 4px 0 6px; }
+.adv-key .adv-chips li { max-width: 210px; }
+.adv-acts { display: flex; flex-wrap: wrap; gap: 4px; }

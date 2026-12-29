@@ -35,7 +35,7 @@ import { openSellerDealMap, loadCardIndex, cardFor, refreshSellerDealMap, STATUS
 import { openClosingForm } from './closing-form';
 import { daysToClose, kpiExclusion } from '../server/closings.mjs';
 import { quickViewHtml, wireQuickView, listingPhotos, type QuickPhoto } from './quickview';
-import { loadView, saveView, DEFAULT_VIEW, propPasses, listIndex, compInLists, offersShown, addMapListLayer, setMapListLayer, layersHtml, listLegendHtml, viewChanged, toggleLayerFilters, setLayerOpen, toggleMoreFilters, toggleExtras, collapseLayers, listColors, MAX_MAP_LISTS, type LayerId, type MapView, type ListIndex, type PropType } from './mapview';
+import { loadView, saveView, DEFAULT_VIEW, propPasses, listIndex, compInLists, offersShown, addMapListLayer, setMapListLayer, layersHtml, listLegendHtml, viewChanged, toggleLayerFilters, setLayerOpen, toggleMoreFilters, toggleExtras, collapseLayers, listColors, MAX_MAP_LISTS, TYPE_TEXT, type LayerId, type MapView, type ListIndex, type PropType } from './mapview';
 import { photosFor as storedPhotos, openListDock, dockTabOpen, closeDock } from './stage';
 import { initStage, listAction, listChange, listsHtml, listDetailHtml, listsFor, milestones, openDraftOffer, openSaveToList, saveChipsHtml, saveGroupToList, useAsCompsDialog, draftOffersDialog, listNavHtml, propertyForTarget, type SaveTarget, isCompared, toggleCompare, openDock, refreshDock, dockHeight, closingBadge, conflictsHtml, dealActionsHtml, openConfirmClosing, photosSection, photoChange, makeCover, attachAddressSuggest, LEAD_UNKNOWN } from './stage';
 import { previewReport, openPastReports, type ReportsCtx } from './reports-ui';
@@ -47,6 +47,10 @@ import { addNeighborhoodLayers, setNeighborhoodLayer, createDrawer, drawBanner, 
 import { trendHtml } from './trends';
 import { geocodeLookup } from './subject';
 import type { DealRecord, OfferRecord, NeighborhoodRecord } from './api';
+import { createGrid, type Grid } from './grid';
+import { dealColumns, dealRows, offerColumns, offerRows, offerRowValues, DEAL_DEFAULTS, OFFER_DEFAULTS, RESTRICTED, UNMAPPED, type DealRow, type OfferRow, type Ctx as GridCtx } from './grid-columns';
+import { applyFilters, activeDefs, chipText, countOptions, isActive, permitted, valueOf, NONE, type FDef, type FState, type FVal, type MultiVal, type RangeVal } from './grid-filters';
+import { offerInLists } from './mapview';
 
 type Mode = 'deals' | 'offers';
 interface SearchResult { label: string; deals: Deal[]; comps: Comp[]; point?: [number, number] }
@@ -77,6 +81,8 @@ const state = {
   near: { ...DEFAULT_NEAR } as NearFilter,
   /** Deal Map lead-source filter (null = all lead sources). */
   leads: null as Set<string> | null,
+  /** Deal Map ZIP filter (empty = every ZIP). Pins, the deal list and the Spreadsheet all use it. */
+  dealZips: [] as string[],
   /** Offer Map side views: the offers log, the neighborhood list, or one neighborhood. */
   mapView: loadView() as MapView,
   panel: null as null | 'mapview' | 'offers' | 'nbh' | `nbh:${string}` | 'lists' | `list:${string}` | 'buybox' | `buybox:${string}` | 'opp-confirm',
@@ -100,6 +106,8 @@ const state = {
   wsStep: 0,
   /** Rehab level previewed in View Offer Zone; never changes the property's saved assessment. */
   zonePreview: null as Tier | null,
+  /** Map or Spreadsheet View (one choice for both maps; Map unless the person chose Spreadsheet before). */
+  display: 'map' as 'map' | 'grid',
 };
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -129,6 +137,7 @@ const sheet = createSheet($('#panel'), () => syncPadding());
 //   status=closed | active | fell_through (Deal Map views) · lead=PPC,Referral (lead sources)
 // /map?view=offers&panel=offers-log | neighborhoods  Offers log / neighborhood zones
 // /map?view=offers&layers=offers-made               Offers Made map layer on
+// &display=spreadsheet                            Spreadsheet View of the same map (filters and selection kept)
 // &demo=1                                         sample data instead of live records
 const params = new URLSearchParams(location.search);
 const DEMO = params.get('demo') === '1';
@@ -145,7 +154,16 @@ const initial = {
   offersLayer: (params.get('layers') ?? '').split(',').includes('offers-made'),
   buyBoxLayer: (params.get('layers') ?? '').split(',').includes('buybox'),
   nbhLayer: (params.get('layers') ?? '').split(',').includes('neighborhoods'),
+  /** display=spreadsheet|map wins; a link to one record opens the map; otherwise the person's last choice (Map by default). */
+  display: (params.get('display') === 'spreadsheet' ? 'grid' : params.get('display') === 'map' || params.get('deal') || params.get('comp') || params.get('zip') ? 'map'
+    : (() => { try { return localStorage.getItem('rgmaps.display') === 'spreadsheet' ? 'grid' : 'map'; } catch { return 'map'; } })()) as 'map' | 'grid',
 };
+/** Spreadsheet filters kept here (the map's own filters live in state and mapView). Shared by the map pins and the
+ *  spreadsheet; remembered in this browser (rgmaps.filters) and saved with named views. */
+const ADV_KEY = 'rgmaps.filters';
+let adv: { deals: FState; offers: FState } = (() => { try { const x = JSON.parse(localStorage.getItem(ADV_KEY) ?? '{}'); return { deals: x.deals && typeof x.deals === 'object' ? x.deals : {}, offers: x.offers && typeof x.offers === 'object' ? x.offers : {} }; } catch { return { deals: {}, offers: {} }; } })();
+/** Offer Map records that pass the Spreadsheet filters (null when none are set): the map draws only these. */
+let offerPass: { comps: Set<string>; offers: Set<string> } | null = null;
 let urlReady = false;
 function syncUrl() {
   if (!urlReady) return;
@@ -154,6 +172,7 @@ function syncUrl() {
   if (state.mode === 'deals') {
     if (state.statuses.size < STATUS_ORDER.length) { const v = currentDealView(); q.set('status', v && v !== 'all' ? v : STATUS_ORDER.filter((s) => state.statuses.has(s)).join(',')); }
     if (state.leads) q.set('lead', [...state.leads].join(','));
+    if (state.dealZips.length) q.set('zip', state.dealZips.join(','));
     if (state.deal) q.set('deal', state.deal);
   } else {
     q.set('tier', state.tier);
@@ -164,6 +183,7 @@ function syncUrl() {
     const layers = [state.offersLayer && 'offers-made', state.buyBoxLayer && 'buybox', state.nbhLayer && 'neighborhoods'].filter(Boolean); if (layers.length) q.set('layers', layers.join(','));
     if (state.panel === 'buybox' || state.panel?.startsWith('buybox:')) q.set('panel', 'buybox');
   }
+  if (state.display === 'grid') q.set('display', 'spreadsheet');
   if (DEMO) q.set('demo', '1');
   history.replaceState(null, '', `${location.pathname}?${q.toString().replace(/%2C/g, ',')}`);
 }
@@ -245,6 +265,8 @@ async function boot() {
     onChange: (modeChanged) => { if (modeChanged && selectionActive()) sheet.set('peek'); renderPanel(modeChanged ? {} : { animateFrom: true }); },
   });
 
+  initGrids();
+  wireDisplayToggle();
   wireTopbar();
   wirePanel();
   wireKeys();
@@ -278,6 +300,7 @@ async function boot() {
   if (initial.tier) state.tier = initial.tier; else if (workset.subject?.tier) state.tier = workset.subject.tier;
   syncTierControls(); (map.getSource('zone-labels') as GeoJSONSource).setData(zoneLabelData());
   if (initial.leads.length) state.leads = new Set(initial.leads);
+  if (initial.mode === 'deals' && initial.zip) state.dealZips = initial.zip.split(',').map((z) => z.trim()).filter((z) => data.deals.some((d) => d.zip === z));
   if (initial.statuses.length) state.statuses = new Set(initial.statuses);
   dealLayer.setDeals(visibleDeals());
   state.panel = initial.panel; state.offersLayer = initial.offersLayer; state.buyBoxLayer = initial.buyBoxLayer; state.nbhLayer = initial.nbhLayer;
@@ -291,7 +314,9 @@ async function boot() {
   // "Open in RG Maps" from an Acquisitions opportunity (reads the URL before it is rewritten).
   const reportParam = new URLSearchParams(location.search).get('report');
   void enterFromUrl(acqHooks()).then((ok) => { if (ok && reportParam) void openSavedReport(rctx(), reportParam); });
-  urlReady = true; syncUrl();
+  urlReady = true;
+  if (initial.display === 'grid') setDisplay('grid', { remember: false }); else syncGridChrome();
+  syncUrl();
   renderTray();
   try { if (localStorage.getItem('rgmaps.theme') === 'light') void toggleStyle(); } catch { /* ignore */ }
   document.body.classList.add('ready');
@@ -482,6 +507,7 @@ function onMap(c: Comp, ix: ListIndex = mapLists()) {
   if (!data.live) return true;
   const v = state.mapView;
   if (!v.props || !propPasses(c, v)) return false;
+  if (offerPass && !offerPass.comps.has(c.id)) return false;
   return !v.only || compInLists(c, ix);
 }
 /** Tiered evidence for a zone: RG closings (live) / sample comps (demo). */
@@ -522,6 +548,7 @@ function addCompLayers() {
   map.on('mouseleave', 'comps-dots', () => { map.getCanvas().style.cursor = ''; highlightComp(state.comp); });
 }
 function updateComps() {
+  refreshOfferPass();
   // Demo: the selected zone's comps. Live: every pinned record of the visible sources, metro-wide.
   const ix = mapLists();
   const shown = state.mode !== 'offers' ? [] : data.live ? data.comps.filter((c) => c.lon != null && onMap(c, ix)) : compsFor(state.zone, state.tier);
@@ -547,6 +574,7 @@ function updateComps() {
   }
   (map.getSource('comps') as GeoJSONSource).setData({ type: 'FeatureCollection', features });
   highlightComp(state.comp);
+  scheduleGrid();
 }
 function highlightComp(id: string | null) {
   map.setFilter('comps-halo', ['==', ['get', 'id'], id ?? '']);
@@ -595,7 +623,28 @@ function setSearchHits(points: [number, number][]) {
 }
 
 // ---------------------------------------------------------------- deals
-function visibleDeals() { return data.deals.filter((d) => state.statuses.has(d.status) && (!state.leads || state.leads.has(leadOf(d)))); }
+/** Financial actuals (assignment fee, JV share, profit): admins, dispositions managers, approvers and finance viewers. Sample data has no restriction. */
+const canSeeFinancials = () => !data?.live || !!store?.config?.roles?.financials;
+function visibleDeals() {
+  const base = data.deals.filter((d) => state.statuses.has(d.status) && (!state.leads || state.leads.has(leadOf(d))) && (!state.dealZips.length || state.dealZips.includes(d.zip)));
+  // Spreadsheet filters (property, dates, prices…) apply to the pins too.
+  const defs = dealFilterDefs(); if (!activeDefs(defs.filter((x) => !x.ext), adv.deals).length) return base;
+  const ok = new Set(applyFilters(defs, adv.deals, dealRows(base, gridCtx())).map((r) => r.d.id));
+  return base.filter((d) => ok.has(d.id));
+}
+/** ZIP filter control for the Deal Map (panel and Spreadsheet): ZIPs that have deals, with counts. */
+function dealZipSelect() {
+  const counts = new Map<string, number>(); for (const d of data.deals) if (d.zip) counts.set(d.zip, (counts.get(d.zip) ?? 0) + 1);
+  const zips = [...counts.keys()].sort();
+  const several = state.dealZips.length > 1;
+  return `<label class="zip-filter"><span class="chips-label">ZIP</span><select data-deal-zip aria-label="Filter deals by ZIP"><option value="">All ZIPs</option>${several ? `<option value="__several" selected>${state.dealZips.length} ZIPs (Filters)</option>` : ''}${zips.map((z) => `<option value="${z}"${!several && z === state.dealZips[0] ? ' selected' : ''}>${z} (${counts.get(z)})</option>`).join('')}</select></label>`;
+}
+function setDealZip(zip: string | null) {
+  if (zip === '__several') return;
+  state.dealZips = zip ? [zip] : [];
+  if (state.deal && !visibleDeals().some((d) => d.id === state.deal)) { state.deal = null; dealLayer.setSelected(null); }
+  dealLayer.setDeals(visibleDeals()); syncUrl(); renderPanel({ animateFrom: true });
+}
 /** The Deal Map view (All / Closed / Active / Fell Through) the status filter matches, if any. */
 function currentDealView() { return DEAL_VIEWS.find((v) => v.statuses.length === state.statuses.size && v.statuses.every((x) => state.statuses.has(x)))?.id ?? null; }
 function setDealView(id: string) {
@@ -618,7 +667,7 @@ function syncOverlayLayers() {
   setNeighborhoodLayer(map, store.neighborhoods, state.nbhPreview, offers && (state.nbhLayer || nbhPanel || !!state.nbhPreview), !nbhPanel && !state.nbhPreview);
   setOriginalZoneLayer(map, store.neighborhoods, offers && state.ozLayer, state.panel?.startsWith('nbh:') ? state.panel.slice(4) : null, state.theme === 'light');
   const ix = mapLists();
-  setOffersLayer(map, data.live ? offersShown(store.offers, state.mapView, ix) : store.offers, offers && state.offersLayer);
+  setOffersLayer(map, data.live ? offersShown(store.offers, state.mapView, ix).filter((o) => !offerPass || offerPass.offers.has(o.id)) : store.offers, offers && state.offersLayer);
   setMapListLayer(map, state.mapView, ix, store.lists, offers && data.live && state.mapView.listsOn, state.theme === 'light');
   syncZoneLayers(); renderFocusBar();
   setBuyBoxLayer(map, data, store.neighborhoods, offers && state.buyBoxLayer);
@@ -694,7 +743,7 @@ function renderLegend() {
   if (state.mode === 'deals') {
     const counts = Object.fromEntries(STATUS_ORDER.map((s) => [s, data.deals.filter((d) => d.status === s).length]));
     const sources = data.live ? `<div class="legend-title sub">Sources</div>${data.sources.map((x) => `<div class="legend-item static source"><span>${esc(x.label)}</span><span class="count" title="${x.mapped} on the map">${x.loaded ? `${x.count}${x.mapped < x.count ? ` · ${x.count - x.mapped} unpinned` : ''}` : 'awaiting export'}</span></div>`).join('')}` : '';
-    legend.innerHTML = `<div class="legend-title">Deal status</div>${STATUS_ORDER.map((s) => `<button type="button" class="legend-item" data-status="${s}" aria-pressed="${state.statuses.has(s)}"><span class="dot" style="--c:${STATUS[s].color}"></span>${STATUS[s].label}<span class="count">${counts[s]}</span></button>`).join('')}${sources}`;
+    legend.innerHTML = `<div class="legend-title">Deal status</div>${STATUS_ORDER.map((s) => `<button type="button" class="legend-item" data-status="${s}" aria-pressed="${state.statuses.has(s)}"><span class="dot" style="--c:${STATUS[s].color}"></span>${STATUS[s].label}<span class="count">${counts[s]}</span></button>`).join('')}${sources}${advLegendHtml('deals')}`;
   } else {
     const anyApproved = Object.values(data.zones).some((z) => z.approved && z.bandStatus === 'approved');
     const mvOn = data.live && viewChanged(state.mapView, state.compSources.size === COMP_SOURCES.length);
@@ -715,7 +764,7 @@ function renderLegend() {
     const body = `${zonesKey}${ws}${pins}${offersKey}${listsKey}${extras}`;
     const head = `<button type="button" class="key-toggle" data-key-toggle aria-expanded="${keyOpen}" aria-controls="key-body">${ICON.chevron}<span>Map key</span>${mvOn ? '<span class="mv-badge" title="Some layers are hidden or filtered. Open Layers to change them.">Filtered</span>' : ''}</button>`;
     legend.classList.toggle('collapsed', !keyOpen);
-    legend.innerHTML = `${head}<div class="key-body" id="key-body"${keyOpen ? '' : ' hidden'}>${body}${data.live ? '<button type="button" class="btn quiet sm legend-layers" data-legend-mapview>Layers</button>' : ''}</div>`;
+    legend.innerHTML = `${head}<div class="key-body" id="key-body"${keyOpen ? '' : ' hidden'}>${body}${data.live ? '<button type="button" class="btn quiet sm legend-layers" data-legend-mapview>Layers</button>' : ''}</div>${advLegendHtml('offers')}`;
   }
 }
 
@@ -735,6 +784,7 @@ function renderPanel(opts: { animateFrom?: boolean } = {}) {
   sheet.setPeekLabel(panelBody.querySelector('.panel-head h2')?.textContent ?? '');
   if (opts.animateFrom) { panelBody.scrollTop = scrollKeep; animateNumbers(); }
   else panelBody.scrollTop = 0;
+  syncGridChrome(); scheduleGrid();
 }
 
 function dealListView() {
@@ -748,6 +798,7 @@ function dealListView() {
   return `<div class="panel-head"><div><h2>Deals in view</h2><p class="muted">${list.length} of ${total} ${data.live ? 'records' : 'sample deals'}${state.statuses.size < STATUS_ORDER.length ? ` · ${STATUS_ORDER.filter((s) => state.statuses.has(s)).map((s) => STATUS[s].label).join(', ')}` : ''}${state.leads ? ` · lead: ${esc([...state.leads].join(', '))}` : ''}</p></div></div>
     <div class="seg deal-views" role="radiogroup" aria-label="Deal Map view">${DEAL_VIEWS.map((v) => `<button type="button" role="radio" data-action="deal-view" data-view="${v.id}" aria-checked="${view === v.id}">${v.label} <span class="count">${n(v.id)}</span></button>`).join('')}</div>
     <div class="chips lead-chips" role="group" aria-label="Filter by lead source"><span class="chips-label">Lead source</span>${leads.map((l) => `<button type="button" class="chip" data-action="lead" data-lead="${esc(l)}" aria-pressed="${!state.leads || state.leads.has(l)}">${esc(l)}</button>`).join('')}</div>
+    ${data.live ? dealZipSelect() : ''}
     <div class="record-tools"><button type="button" class="btn ghost" data-action="deals-export"${total ? '' : ' disabled'}>${ICON.csv}<span>Export CSV (${total})</span></button>${data.live ? `<button type="button" class="btn ghost" data-action="deal-add"${store.offline ? ' disabled' : ''}>Add a closed RG deal</button>` : ''}</div>
     ${data.live ? (() => { const k2 = closingKpi(); return `<p class="kpi-line"><span class="kpi"><strong>${k2.avg ?? '—'}</strong> avg Days to Close</span> <span class="muted small">over ${k2.n} closing${k2.n === 1 ? '' : 's'} with both dates${k2.excluded.length ? ` · ${k2.excluded.length} legacy record${k2.excluded.length === 1 ? '' : 's'} with incomplete dates left out until corrected` : ''}</span></p>`; })() : ''}
     <div class="chips" role="group" aria-label="Filter by status">${STATUS_ORDER.map((s) => `<button type="button" class="chip" data-status="${s}" aria-pressed="${state.statuses.has(s)}"><span class="dot" style="--c:${STATUS[s].color}"></span>${STATUS[s].label}</button>`).join('')}</div>
@@ -848,8 +899,8 @@ function dealView(d: Deal) {
       <div><span>Buyer spread</span><strong class="${(spread ?? 0) < 0 ? 'neg' : ''}">${m(spread)}</strong></div>`
     : `<div><span>RG contract price</span><strong>${m(d.contractPrice)}</strong></div>
       <div><span>Dispo price</span><strong>${m(d.askingPrice)}</strong></div>
-      <div><span>Spread (assignment)</span><strong>${m(d.assignmentFee ?? (d.askingPrice != null && d.contractPrice != null ? d.askingPrice - d.contractPrice : null))}</strong></div>
-      <div><span>Spread / buy</span><strong>${(() => { const sp = d.assignmentFee ?? (d.askingPrice != null && d.contractPrice != null ? d.askingPrice - d.contractPrice : null); return sp != null && d.contractPrice ? `${Math.round((sp / d.contractPrice) * 100)}%` : '—'; })()}</strong></div>
+      ${!canSeeFinancials() ? '<div><span>Spread (assignment)</span><strong><em title="Financial actuals are shown to admins, dispositions managers, approvers and finance viewers.">Restricted</em></strong></div><div><span>Spread / buy</span><strong><em>Restricted</em></strong></div>' : `<div><span>Spread (assignment)</span><strong>${m(d.assignmentFee ?? (d.askingPrice != null && d.contractPrice != null ? d.askingPrice - d.contractPrice : null))}</strong></div>
+      <div><span>Spread / buy</span><strong>${(() => { const sp = d.assignmentFee ?? (d.askingPrice != null && d.contractPrice != null ? d.askingPrice - d.contractPrice : null); return sp != null && d.contractPrice ? `${Math.round((sp / d.contractPrice) * 100)}%` : '—'; })()}</strong></div>`}
       <div><span>ARV</span><strong>${m(d.arv)}</strong></div>
       <div><span>Occupancy</span><strong>${d.rented == null ? '—' : d.rented ? 'Rented' : 'Not rented'}</strong></div>`;
   return `<div class="panel-head"><button type="button" class="back" data-action="back" aria-label="Back to deals">←</button>
@@ -1165,6 +1216,9 @@ function wirePanel() {
   panelBody.addEventListener('mouseout', leaveHandler); panelBody.addEventListener('focusout', leaveHandler);
   legend.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('[data-legend-mapview]')) { openLayers(); return; }
+    if ((e.target as HTMLElement).closest('[data-adv-clear]')) { clearGridFilters(state.mode === 'deals' ? 'deals' : 'offers', true); (legend.querySelector('button') as HTMLElement | null)?.focus(); return; }
+    const ar = (e.target as HTMLElement).closest<HTMLElement>('[data-adv-remove]'); if (ar) { setGridFilter(state.mode === 'deals' ? 'deals' : 'offers', ar.dataset.advRemove!, null); return; }
+    if ((e.target as HTMLElement).closest('[data-adv-grid]')) { setDisplay('grid'); activeGrid()?.root.querySelector<HTMLElement>('[data-gv="filters"]')?.click(); return; }
     if ((e.target as HTMLElement).closest('[data-key-toggle]')) { keyOpen = !keyOpen; try { localStorage.setItem('rgmaps.keyOpen', keyOpen ? '1' : '0'); } catch { /* ignore */ } renderLegend(); (legend.querySelector('[data-key-toggle]') as HTMLElement | null)?.focus(); return; }
     const kh = (e.target as HTMLElement).closest<HTMLElement>('[data-key-help]'); if (kh) { const id = kh.dataset.keyHelp!; if (keyHelp.has(id)) keyHelp.delete(id); else keyHelp.add(id); renderLegend(); (legend.querySelector('[data-key-help="' + id + '"]') as HTMLElement | null)?.focus(); return; }
     if ((e.target as HTMLElement).closest('[data-legend-oz]')) { state.ozLayer = !state.ozLayer; syncOverlayLayers(); renderLegend(); return; }
@@ -1631,6 +1685,7 @@ function prefill(c: SubjectCandidate): Partial<Subject> {
 function onPanelChange(e: Event) {
   const t = e.target as HTMLInputElement;
   if (wizardChange(t)) return;
+  if (t.matches('[data-deal-zip]')) { setDealZip((t as unknown as HTMLSelectElement).value); return; }
   if (listChange(t) || photoChange(t)) return;
   if (mapViewChange(t)) return;
   if (m2Change(t)) return;
@@ -2130,7 +2185,7 @@ function m2Action(el: HTMLElement): boolean {
     case 'offer-sync': void apiPost(`/api/offers/${encodeURIComponent(el.dataset.offer!)}/sync`, {}).then(() => reloadAndApply('offers')).then(() => { refreshDock(); toast('Sync retried.'); }, (e: Error) => toast(e.message, true)); return true;
     case 'deal-view': setDealView(el.dataset.view!); return true;
     case 'lead': toggleLead(el.dataset.lead!); return true;
-    case 'deals-export': downloadCsv(`rg-deals-${currentDealView() ?? 'filtered'}-${new Date().toISOString().slice(0, 10)}.csv`, dealCsvRows(visibleDeals())); toast(`Exported ${visibleDeals().length} deals (property facts only; no Drive links).`); return true;
+    case 'deals-export': downloadCsv(`rg-deals-${currentDealView() ?? 'filtered'}-${new Date().toISOString().slice(0, 10)}.csv`, dealCsvRows(visibleDeals(), canSeeFinancials())); toast(`Exported ${visibleDeals().length} deals (property facts only; no Drive links).`); return true;
     case 'offer-open': openOfferDialog(el.dataset.offer!); return true;
     case 'offer-new': openNewOffer(); return true;
     case 'estimate-open': openEstimate(el.dataset.estimate!); return true;
@@ -2473,7 +2528,7 @@ function applyMapView(opts: { panel?: 'full' | 'counts' } = { panel: 'full' }) {
 }
 function resetLayer(id: LayerId) {
   const v = state.mapView; const d = DEFAULT_VIEW;
-  if (id === 'props') { state.mapView = { ...v, priceMin: d.priceMin, priceMax: d.priceMax, bedsMin: d.bedsMin, bathsMin: d.bathsMin, sqftMin: d.sqftMin, sqftMax: d.sqftMax, tiers: [], days: 0, types: [] }; state.compSources = new Set(COMP_SOURCES); }
+  if (id === 'props') { state.mapView = { ...v, priceMin: d.priceMin, priceMax: d.priceMax, bedsMin: d.bedsMin, bathsMin: d.bathsMin, bedsMax: d.bedsMax, bathsMax: d.bathsMax, sqftMin: d.sqftMin, sqftMax: d.sqftMax, tiers: [], days: 0, types: [] }; state.compSources = new Set(COMP_SOURCES); }
   if (id === 'offers') state.mapView = { ...v, offerStatuses: [] };
   if (id === 'lists') state.mapView = { ...v, only: false };
   if (id === 'zones') state.mapView = { ...v, zoneKinds: [] };
@@ -2621,3 +2676,308 @@ function addListFocusLayer() {
 function setListFocus(pts: { lon: number; lat: number; label: string; on: boolean }[] | null) {
   (map?.getSource('list-focus') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: (pts ?? []).map((p) => ({ type: 'Feature', properties: { label: p.label, on: p.on }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) });
 }
+
+// ---------------------------------------------------------------- Spreadsheet View (Deal Map and Offer Map)
+// The grid shows the same records as the map it belongs to, through the same filter state (Deal Map status views and
+// lead sources; Offer Map sources and Layers filters; the toolbar search on both). Panning and zooming never change it:
+// no map filter limits records to the map area. Opening a record from the grid uses the map's own drawers and dialogs.
+const DISPLAY_KEY = 'rgmaps.display';
+const GRID_EXTRAS_KEY = 'rgmaps.grid.offerExtras';
+let dealGrid: Grid | null = null; let offerGrid: Grid | null = null;
+let gridExtras: { saved: boolean; offerOnly: boolean } = (() => { try { return { saved: true, offerOnly: true, ...JSON.parse(localStorage.getItem(GRID_EXTRAS_KEY) ?? '{}') }; } catch { return { saved: true, offerOnly: true }; } })();
+let gridQueued = 0;
+const gridOn = () => state.display === 'grid';
+const activeGrid = () => (state.mode === 'deals' ? dealGrid : offerGrid);
+function gridCtx(): GridCtx {
+  return {
+    data, store, financials: canSeeFinancials(), card: (tx) => cardFor(tx), cardLabel: (s) => SDM_STATUS[s]?.label ?? s, photos: (t) => storedPhotos(t),
+    ceiling: (zip, tier) => {
+      if (!zip || !tier) return null;
+      const r = store.ranges.find((x) => x.id === `zip:${zip}:${tier}` && x.status !== 'rejected');
+      if (r) return { high: r.high, status: r.status === 'approved' ? 'approved' : 'draft', basis: 'ZIP range' };
+      const z = data.zones[zip]; const g = z?.guidance[tier];
+      return z?.approved && g?.high != null ? { high: g.high, status: z.bandStatus === 'approved' ? 'approved' : 'draft', basis: 'zone band' } : null;
+    },
+  };
+}
+const searchZip = () => (state.search && /^\d{5}$/.test(state.search.label.trim()) ? state.search.label.trim() : null);
+const searchStreet = () => (state.search ? state.search.label.split(',')[0].trim().toLowerCase() : '');
+function gridDeals() {
+  const list = visibleDeals();
+  if (!state.search) return list;
+  const ids = new Set(state.search.deals.map((d) => d.id));
+  return list.filter((d) => ids.has(d.id));
+}
+const ICON_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const showOnMapHtml = (id: string, label: string, pinned: boolean, why: string) => pinned
+  ? `<button type="button" class="gv-act" data-gv-map="${esc(id)}" aria-label="Show ${esc(label)} on the map" title="Show on Map">${ICON_PIN}</button>`
+  : `<span class="gv-nopin" id="np-${esc(id.replace(/[^\w-]/g, '_'))}" title="${esc(why)}">No pin</span><button type="button" class="gv-act" disabled aria-label="Show on Map is unavailable: ${esc(why)}" aria-describedby="np-${esc(id.replace(/[^\w-]/g, '_'))}">${ICON_PIN}</button>`;
+function searchChip() {
+  return state.search ? `<span class="gv-chip-search">Search: ${esc(state.search.label)}<button type="button" data-gv-clear-search aria-label="Clear the search">✕</button></span>` : '';
+}
+function initGrids() {
+  const main = document.querySelector('main')!;
+  dealGrid = createGrid<DealRow>({
+    key: 'deals', title: 'Deal Map', noun: ['deal', 'deals'],
+    columns: () => dealColumns(gridCtx()), defaults: DEAL_DEFAULTS,
+    rowId: (r) => r.d.id, rows: () => dealRows(gridDeals(), gridCtx()), selected: () => state.deal,
+    filtersHtml: () => {
+      const view = currentDealView(); const leads = [...new Set(data.deals.filter(isRgDeal).map(leadOf))].sort();
+      const n = (id: string) => { const v = DEAL_VIEWS.find((x) => x.id === id)!; return data.deals.filter((d) => v.statuses.includes(d.status) && (!state.leads || state.leads.has(leadOf(d)))).length; };
+      return `<div class="seg deal-views" role="radiogroup" aria-label="Deal Map view">${DEAL_VIEWS.map((v) => `<button type="button" role="radio" data-action="deal-view" data-view="${v.id}" aria-checked="${view === v.id}">${v.label} <span class="count">${n(v.id)}</span></button>`).join('')}</div>
+        ${leads.length > 1 ? `<div class="chips lead-chips" role="group" aria-label="Filter by lead source"><span class="chips-label">Lead source</span>${leads.map((l) => `<button type="button" class="chip" data-action="lead" data-lead="${esc(l)}" aria-pressed="${!state.leads || state.leads.has(l)}">${esc(l)}</button>`).join('')}</div>` : ''}
+        ${dealZipSelect()}
+        ${view ? '' : `<span class="muted small">Statuses: ${STATUS_ORDER.filter((s) => state.statuses.has(s)).map((s) => STATUS[s].label).join(', ')}</span>`}${searchChip()}`;
+    },
+    filterNote: () => 'Same records and filters as the Deal Map. Moving the map does not change this list.',
+    getFilters: () => ({ statuses: STATUS_ORDER.filter((s) => state.statuses.has(s)), leads: state.leads ? [...state.leads] : null, zips: [...state.dealZips], adv: adv.deals }),
+    setFilters: (f) => {
+      const x = f as { statuses?: string[]; leads?: string[] | null; zip?: string | null; zips?: string[]; adv?: FState };
+      state.dealZips = Array.isArray(x.zips) ? x.zips.map(String) : x.zip ? [x.zip] : [];
+      adv.deals = reopenAdv(dealFilterDefs(), x.adv); saveAdv();
+      const st = (x.statuses ?? []).filter((s): s is DealStatus => (STATUS_ORDER as string[]).includes(s));
+      state.statuses = new Set(st.length ? st : STATUS_ORDER); state.leads = x.leads?.length ? new Set(x.leads) : null;
+      if (state.deal && !visibleDeals().some((d) => d.id === state.deal)) state.deal = null;
+      dealLayer.setDeals(visibleDeals()); syncUrl(); renderLegend(); renderPanel({ animateFrom: true });
+      return reopenNote;
+    },
+    filters: { defs: () => dealFilterDefs(), state: () => adv.deals, set: (id, v) => setGridFilter('deals', id, v), clear: () => clearGridFilters('deals') },
+    addressHtml: (r) => showOnMapHtml(r.d.id, r.d.address, Number.isFinite(r.d.lon) && Number.isFinite(r.d.lat), 'This deal has no map location.'),
+    onClick: (el) => gridClick(el), toast,
+    onChange: (el) => { if (el.matches('[data-deal-zip]')) { setDealZip((el as HTMLSelectElement).value); return true; } return false; },
+    exportName: () => `rg-deal-map-spreadsheet-${new Date().toISOString().slice(0, 10)}.csv`,
+  }, main);
+  offerGrid = createGrid<OfferRow>({
+    key: 'offers', title: 'Offer Map', noun: ['property', 'properties'],
+    columns: () => offerColumns(gridCtx()), defaults: OFFER_DEFAULTS,
+    rowId: (r) => r.id, rows: () => offerGridRows(),
+    selected: () => state.comp ?? (workset?.subject?.propertyId && state.subjectOpen ? `PROP:${workset.subject.propertyId}` : null),
+    filtersHtml: () => {
+      const v = state.mapView; const nFilters = [v.priceMin != null || v.priceMax != null, v.bedsMin != null, v.bathsMin != null, v.sqftMin != null || v.sqftMax != null, v.tiers.length > 0, v.days > 0, v.types.length > 0, v.offerStatuses.length > 0, v.only].filter(Boolean).length;
+      const src = data.live ? `<div class="chips" role="group" aria-label="Record sources (same as the map)"><span class="chips-label">Sources</span>${COMP_SOURCES.map((s) => `<button type="button" class="chip" data-action="comp-source" data-src="${s}" aria-pressed="${state.compSources.has(s)}"><span class="dot" style="--c:${COMP_COLOR[s]}"></span>${COMP_SOURCE_LABEL[s]}</button>`).join('')}</div>` : '';
+      const extra = `<div class="chips" role="group" aria-label="Also list"><span class="chips-label">Also list</span><button type="button" class="chip" data-gv-extra="saved" aria-pressed="${gridExtras.saved}">Saved properties</button><button type="button" class="chip" data-gv-extra="offerOnly" aria-pressed="${gridExtras.offerOnly}">Offer Log addresses</button></div>`;
+      return `${src}${extra}${data.live ? `<button type="button" class="btn ghost sm" data-gv-layers aria-expanded="${state.panel === 'mapview'}">Layers filters${nFilters ? ` (${nFilters})` : ''}</button>` : ''}${searchChip()}`;
+    },
+    filterNote: () => `Same records and Layers filters as the Offer Map (Layers on/off switches change only what the map draws). Moving the map does not change this list.${!state.mapView.props && data.live ? ' Property Pins are hidden on the map right now; their records are still listed here.' : ''}`,
+    getFilters: () => ({ mapView: state.mapView, sources: [...state.compSources], extras: gridExtras, adv: adv.offers }),
+    setFilters: (f) => {
+      const x = f as { mapView?: MapView; sources?: SourceId[]; extras?: typeof gridExtras; adv?: FState };
+      adv.offers = reopenAdv(offerFilterDefs(), x.adv); saveAdv();
+      if (x.mapView) state.mapView = { ...DEFAULT_VIEW, ...x.mapView };
+      if (x.sources) state.compSources = new Set(x.sources.filter((s) => (COMP_SOURCES as string[]).includes(s)));
+      if (x.extras) { gridExtras = { saved: x.extras.saved !== false, offerOnly: x.extras.offerOnly !== false }; saveGridExtras(); }
+      syncUrl(); applyMapView();
+      renderPanel({ animateFrom: true });
+      return reopenNote;
+    },
+    filters: { defs: () => offerFilterDefs(), state: () => adv.offers, set: (id, v) => setGridFilter('offers', id, v), clear: () => clearGridFilters('offers') },
+    addressHtml: (r) => showOnMapHtml(r.id, r.address, r.lon != null && r.lat != null, r.comp?.geocode?.status ? `The address could not be placed on the map (${r.comp.geocode.status}). Fix the pin from the record.` : 'This record has no map location.'),
+    onClick: (el) => gridClick(el), toast,
+    exportName: () => `rg-offer-map-spreadsheet-${new Date().toISOString().slice(0, 10)}.csv`,
+  }, main);
+}
+function saveGridExtras() { try { localStorage.setItem(GRID_EXTRAS_KEY, JSON.stringify(gridExtras)); } catch { /* ignore */ } }
+function offerGridRows(): OfferRow[] { return applyFilters(offerFilterDefs(), adv.offers, offerBaseRows(true)); }
+/** Offer Map rows with the map's own filters (and the toolbar search when asked), before the Spreadsheet filters. */
+function offerBaseRows(withSearch: boolean): OfferRow[] {
+  const v = state.mapView; const ix = mapLists();
+  const sz = searchZip(); const sst = searchStreet();
+  const sComps = state.search && withSearch ? new Set(state.search.comps.map((c) => c.id)) : null;
+  const textOk = (address: string | null | undefined, zip: string | null | undefined) => !state.search || !withSearch || (sz ? zip === sz : (address ?? '').toLowerCase().includes(sst));
+  const fake = (p: PropertyRecord): Comp => ({ id: p.id, address: p.address, street: '', city: '', zip: p.zip, lon: p.lon, lat: p.lat, tier: (p.work?.tier as Tier | null) ?? null, soldPrice: null, arv: null, soldDate: null, observedDate: (p.updatedAt ?? p.createdAt).slice(0, 10),
+    sqft: Number(p.details?.sqft) || null, beds: Number(p.details?.beds) || null, baths: Number(p.details?.baths) || null, yearBuilt: Number(p.details?.yearBuilt) || null, propertyType: (p.details?.propertyType as string) ?? null, source: 'saved' });
+  return offerRows(gridCtx(), {
+    comp: (c) => compVisible(c) && (!data.live || propPasses(c, v)) && (!v.only || compInLists(c, ix)) && (!sComps || sComps.has(c.id)),
+    prop: (p) => propPasses(fake(p), v) && (!v.only || ix.propIds.has(p.id)) && textOk(p.address, p.zip),
+    offer: (o) => (!v.offerStatuses.length || v.offerStatuses.includes(o.status)) && (!v.only || offerInLists(o, ix)) && textOk(o.address, o.zip),
+    saved: gridExtras.saved, offerOnly: gridExtras.offerOnly, groupOf: (c) => groupOf(c), selected: state.comp,
+  });
+}
+/** Grid row actions and filter chips. Returns true when handled. */
+function gridClick(el: HTMLElement): boolean {
+  const t = el.closest<HTMLElement>('[data-action],[data-gv-open],[data-gv-map],[data-gv-offer],[data-gv-offers],[data-gv-clear-search],[data-gv-extra],[data-gv-layers]');
+  if (!t) return false;
+  if (t.dataset.action === 'deal-view') { setDealView(t.dataset.view!); return true; }
+  if (t.dataset.action === 'lead') { toggleLead(t.dataset.lead!); return true; }
+  if (t.dataset.action === 'comp-source') { toggleCompSource(t.dataset.src as SourceId); return true; }
+  if (t.hasAttribute('data-gv-clear-search')) { clearSearch(); (document.getElementById('search') as HTMLInputElement | null)?.focus(); return true; }
+  if (t.dataset.gvExtra) { const k2 = t.dataset.gvExtra as keyof typeof gridExtras; gridExtras = { ...gridExtras, [k2]: !gridExtras[k2] }; saveGridExtras(); scheduleGrid(); return true; }
+  if (t.hasAttribute('data-gv-layers')) { openLayers(); return true; }
+  if (t.dataset.gvOffer) { void reloadAndApply('offers').then(() => openOfferDialog(t.dataset.gvOffer!), () => openOfferDialog(t.dataset.gvOffer!)); return true; }
+  if (t.dataset.gvOffers != null) { openOfferHistory(t.dataset.gvOffers); return true; }
+  const openId = t.dataset.gvOpen; const mapId = t.dataset.gvMap;
+  if (openId || mapId) { gridRecord((openId ?? mapId)!, !!mapId); return true; }
+  return false;
+}
+/** Every Offer Log entry for one address, in the Offer Log (no offer is started). */
+function openOfferHistory(address: string) {
+  state.offerFilter = { ...EMPTY_OFFER_FILTER, q: address.split(',')[0] }; saveOfferFilter();
+  openDock('offers'); void reloadAndApply('offers', 'estimates').then(() => refreshDock(), () => refreshDock());
+}
+/** Open a grid row's record: in its drawer over the grid (Open), or on the map (Show on Map, filters kept). */
+function gridRecord(id: string, onMap: boolean) {
+  if (state.mode === 'deals') {
+    const d = data.deals.find((x) => x.id === id); if (!d) return;
+    if (onMap) { setDisplay('map'); selectDeal(d.id, { fly: true }); } else selectDeal(d.id);
+    return;
+  }
+  if (id.startsWith('PROP:')) {
+    const p = store.properties.find((x) => x.id === id.slice(5)); if (!p) return;
+    if (onMap) setDisplay('map');
+    openProperty(p); return;
+  }
+  if (id.startsWith('OFR:')) {
+    const o = store.offers.find((x) => x.id === id.slice(4)); if (!o) return;
+    if (onMap && o.lon != null && o.lat != null) { setDisplay('map'); setSearchHits([[o.lon, o.lat]]); fly(map, { center: [o.lon, o.lat], zoom: Math.max(map.getZoom(), 16) }); }
+    openOfferDialog(o.id); return;
+  }
+  const c = data.comps.find((x) => x.id === id); if (!c) return;
+  if (onMap) { setDisplay('map'); selectComp(c.id, { fly: true }); return; }
+  if (data.live) selectLiveComp(c.id); else selectComp(c.id);
+}
+function scheduleGrid() {
+  if (!gridOn() || gridQueued) return;
+  gridQueued = requestAnimationFrame(() => { gridQueued = 0; activeGrid()?.render(); });
+}
+/** Body classes and which grid is visible; the side panel shows over the grid only while a record is open. */
+function syncGridChrome() {
+  const on = gridOn();
+  document.body.classList.toggle('display-grid', on);
+  const record = on && (selectionActive() || (state.mode === 'deals' ? !!state.deal || (state.subjectOpen && !!workset?.subject)
+    : !!state.comp || !!state.panel || (state.subjectOpen && !!workset?.subject)));
+  document.body.classList.toggle('grid-record', !!record);
+  if (dealGrid) dealGrid.root.hidden = !(on && state.mode === 'deals');
+  if (offerGrid) offerGrid.root.hidden = !(on && state.mode === 'offers');
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-display]')) { const on2 = b.dataset.display === state.display; b.setAttribute('aria-checked', String(on2)); b.tabIndex = on2 ? 0 : -1; }
+}
+let viewsLoaded = false;
+function setDisplay(d: 'map' | 'grid', opts: { remember?: boolean } = {}) {
+  const was = state.display; state.display = d;
+  if (opts.remember !== false) { try { localStorage.setItem(DISPLAY_KEY, d === 'grid' ? 'spreadsheet' : 'map'); } catch { /* ignore */ } }
+  syncGridChrome(); syncUrl();
+  if (d === 'grid') {
+    if (!viewsLoaded) { viewsLoaded = true; void Promise.all([dealGrid?.reloadViews(), offerGrid?.reloadViews()]).then(() => scheduleGrid()); }
+    activeGrid()?.render();
+  } else if (was === 'grid') { map.resize(); renderLegend(); }
+}
+function wireDisplayToggle() {
+  const group = document.querySelector<HTMLElement>('.display-toggle'); if (!group) return;
+  group.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-display]'); if (b) setDisplay(b.dataset.display as 'map' | 'grid'); });
+  group.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault(); const next = state.display === 'map' ? 'grid' : 'map'; setDisplay(next);
+    group.querySelector<HTMLButtonElement>(`[data-display="${next}"]`)?.focus();
+  });
+}
+
+// ---------------------------------------------------------------- Spreadsheet filters (shared with the map)
+// Deal status, lead source and ZIP (Deal Map) and property type, beds, baths, square feet and rehab level (Offer Map
+// Layers) are the map's own filters: the Filters drawer changes the same state. The others are kept in `adv`.
+let reopenNote = '';
+function saveAdv() { try { localStorage.setItem(ADV_KEY, JSON.stringify(adv)); } catch { /* private mode: this visit only */ } }
+/** Filters from a saved view, re-checked against what this person may use now (financial filters need access). */
+function reopenAdv<R>(defs: FDef<R>[], raw: unknown): FState {
+  const st = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as FState : {};
+  const own = Object.fromEntries(Object.entries(st).filter(([k]) => defs.some((d) => d.id === k && !d.ext)));
+  const ok = permitted(defs, own);
+  const dropped = Object.keys(own).filter((k) => !(k in ok)).map((k) => defs.find((d) => d.id === k)?.label ?? k);
+  reopenNote = dropped.length ? `Not applied: ${dropped.join(', ')}. These filters need financial access.` : '';
+  return ok;
+}
+const cfgOf = (b: number | null | undefined, ba: number | null | undefined) => (b == null || ba == null ? null : `${b}|${ba}`);
+const cfgLabel = (v: string) => { const [b, ba] = v.split('|'); return `${b} bed / ${ba} bath`; };
+const cfgOrder = (vals: { value: string; label: string; count?: number }[]) => vals.sort((x, y) => { const [a1, a2] = x.value.split('|').map(Number); const [b1, b2] = y.value.split('|').map(Number); return a1 - b1 || a2 - b2; });
+const rangeOf = (min: number | null, max: number | null): RangeVal | null => (min == null && max == null ? null : { min, max });
+function dealFilterDefs(): FDef<DealRow>[] {
+  const ctx = gridCtx(); const R = ctx.financials ? null : RESTRICTED;
+  let rows: DealRow[] | null = null; const all = () => (rows ??= dealRows(data.deals, ctx));
+  const opts = (get: (r: DealRow) => string | number | null | undefined, label?: (v: string) => string, order?: string[]) => () => countOptions(all(), get, label, order);
+  const closed = (r: DealRow) => r.d.status === 'closed';
+  return [
+    { id: 'propertyType', label: 'Property type', group: 'Property', type: 'multi', none: true, get: (r) => r.d.propertyType || null, options: opts((r) => r.d.propertyType || null) },
+    { id: 'beds', label: 'Bedrooms', group: 'Property', type: 'range', unit: 'number', none: true, get: (r) => r.d.beds },
+    { id: 'baths', label: 'Bathrooms', group: 'Property', type: 'range', unit: 'number', none: true, get: (r) => r.d.baths },
+    { id: 'config', label: 'Bed / bath', group: 'Property', type: 'multi', none: true, note: 'Exact bedroom and bathroom counts together, e.g. 3 bed / 2 bath.', get: (r) => cfgOf(r.d.beds, r.d.baths), options: () => cfgOrder(countOptions(all(), (r) => cfgOf(r.d.beds, r.d.baths), cfgLabel)) },
+    { id: 'sqft', label: 'Square feet', group: 'Property', type: 'range', unit: 'number', none: true, get: (r) => r.d.sqft },
+    { id: 'tier', label: 'Rehab level', group: 'Property', type: 'multi', none: true, get: (r) => r.d.tier ?? null, options: opts((r) => r.d.tier ?? null, (v) => TIER_LABEL[v as Tier] ?? v, ['light', 'medium', 'heavy']) },
+    { id: 'zip', label: 'ZIP', group: 'Property', type: 'multi', options: opts((r) => r.d.zip || null), ext: { read: () => (state.dealZips.length ? [...state.dealZips] : null), write: (v) => { state.dealZips = (v as MultiVal | null) ?? []; } } },
+    { id: 'zone', label: 'Offer Zone', group: 'Property', type: 'multi', none: true, note: 'The Offer Zone for the deal’s ZIP.', get: (r) => r.d.zone || null, options: opts((r) => r.d.zone || null) },
+    { id: 'status', label: 'Deal status', group: 'Deal', type: 'multi', options: () => STATUS_ORDER.map((s) => ({ value: s, label: STATUS[s].label, count: data.deals.filter((d) => d.status === s).length })), ext: { read: () => (state.statuses.size < STATUS_ORDER.length ? STATUS_ORDER.filter((s) => state.statuses.has(s)) : null), write: (v) => { const l = ((v as MultiVal | null) ?? []).filter((s): s is DealStatus => (STATUS_ORDER as string[]).includes(s)); state.statuses = new Set(l.length ? l : STATUS_ORDER); } } },
+    { id: 'dealType', label: 'Standard / JV', group: 'Deal', type: 'multi', none: true, note: 'Closing classification on the RG transaction.', get: (r) => r.d.classification ?? null, options: () => countOptions(all(), (r) => r.d.classification ?? null, (v) => (v === 'jv' ? 'JV' : v === 'standard' ? 'Standard' : v), ['standard', 'jv']) },
+    { id: 'lead', label: 'Lead source', group: 'Deal', type: 'multi', options: opts((r) => leadOf(r.d)), ext: { read: () => (state.leads ? [...state.leads] : null), write: (v) => { const l = (v as MultiVal | null) ?? []; state.leads = l.length ? new Set(l) : null; } } },
+    { id: 'rep', label: 'Assigned rep', group: 'Deal', type: 'multi', unmapped: UNMAPPED.rep },
+    { id: 'contractDate', label: 'Contract date', group: 'Deal', type: 'date', none: true, get: (r) => r.d.contractDate },
+    { id: 'closeDate', label: 'Closed date', group: 'Deal', type: 'date', none: true, note: 'The recorded closing date on the deal (closed deals).', get: (r) => r.d.closeDate ?? null },
+    { id: 'daysToClose', label: 'Days to Close', group: 'Deal', type: 'range', unit: 'days', none: true, note: 'Calendar days from contract date to closing date (closed deals).', get: (r) => (closed(r) ? daysToClose(r.d.contractDate, r.d.closeDate ?? null) : null) },
+    { id: 'contractPrice', label: 'RG contract price', group: 'Deal', type: 'range', unit: 'money', none: true, get: (r) => r.d.contractPrice },
+    { id: 'dispoPrice', label: 'Final dispo price', group: 'Deal', type: 'range', unit: 'money', none: true, note: 'Dispo (buyer) price on the deal record.', get: (r) => r.d.askingPrice },
+    { id: 'spread', label: 'Deal spread', group: 'Financial', type: 'range', unit: 'money', restricted: R, note: 'Final dispo price minus RG contract price, when both are recorded.', get: (r) => (r.d.askingPrice != null && r.d.contractPrice != null ? r.d.askingPrice - r.d.contractPrice : null) },
+    { id: 'assignmentFee', label: 'Assignment fee (recorded)', group: 'Financial', type: 'range', unit: 'money', none: true, restricted: R, note: 'Total assignment fee recorded on closed deals.', get: (r) => (closed(r) ? r.d.assignmentFee : null) },
+    { id: 'jvShare', label: 'JV partner share', group: 'Financial', type: 'range', unit: 'money', none: true, restricted: R, note: 'Partner share recorded on JV closings.', get: (r) => r.d.jvPartnerFee ?? null },
+  ];
+}
+function offerFilterDefs(): FDef<OfferRow>[] {
+  const ctx = gridCtx(); const V = offerRowValues;
+  let rows: OfferRow[] | null = null; const all = () => (rows ??= offerBaseRows(false));
+  const mv = (patch: Partial<MapView>) => { state.mapView = { ...state.mapView, ...patch }; };
+  const rng = (lo: 'bedsMin' | 'bathsMin' | 'sqftMin', hi: 'bedsMax' | 'bathsMax' | 'sqftMax') => ({ read: () => rangeOf(state.mapView[lo], state.mapView[hi]), write: (v: FVal | null) => { const r = v as RangeVal | null; mv({ [lo]: r?.min ?? null, [hi]: r?.max ?? null } as Partial<MapView>); } });
+  const ceilOf = (r: OfferRow) => ctx.ceiling(r.zip, V.tier(r))?.high ?? null;
+  return [
+    { id: 'propertyType', label: 'Property type', group: 'Property', type: 'multi', note: 'Same as Layers › Property type (from the record’s property type and description).', options: () => (Object.keys(TYPE_TEXT) as PropType[]).map((t) => ({ value: t, label: TYPE_TEXT[t] })), ext: { read: () => (state.mapView.types.length ? [...state.mapView.types] : null), write: (v) => mv({ types: ((v as MultiVal | null) ?? []) as PropType[] }) } },
+    { id: 'beds', label: 'Bedrooms', group: 'Property', type: 'range', unit: 'number', note: 'Same as Layers › Beds.', ext: rng('bedsMin', 'bedsMax') },
+    { id: 'baths', label: 'Bathrooms', group: 'Property', type: 'range', unit: 'number', note: 'Same as Layers › Baths.', ext: rng('bathsMin', 'bathsMax') },
+    { id: 'config', label: 'Bed / bath', group: 'Property', type: 'multi', none: true, note: 'Exact bedroom and bathroom counts together (saved property details, else the source record).', get: (r) => cfgOf(V.detail(r, 'beds'), V.detail(r, 'baths')), options: () => cfgOrder(countOptions(all(), (r) => cfgOf(V.detail(r, 'beds'), V.detail(r, 'baths')), cfgLabel)) },
+    { id: 'sqft', label: 'Square feet', group: 'Property', type: 'range', unit: 'number', note: 'Same as Layers › Square feet.', ext: rng('sqftMin', 'sqftMax') },
+    { id: 'tier', label: 'Rehab level', group: 'Property', type: 'multi', note: 'Same as Layers › Rehab level.', options: () => [['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy'], ['unknown', 'Not recorded']].map(([value, label]) => ({ value, label })), ext: { read: () => (state.mapView.tiers.length ? [...state.mapView.tiers] : null), write: (v) => mv({ tiers: (v as MultiVal | null) ?? [] }) } },
+    { id: 'zip', label: 'ZIP', group: 'Property', type: 'multi', none: true, get: (r) => r.zip, options: () => countOptions(all(), (r) => r.zip) },
+    { id: 'zone', label: 'Offer Zone', group: 'Property', type: 'multi', none: true, note: 'The Offer Zone for the record’s ZIP.', get: (r) => (r.zip ? data.zones[r.zip]?.name ?? null : null), options: () => countOptions(all(), (r) => (r.zip ? data.zones[r.zip]?.name ?? null : null)) },
+    { id: 'source', label: 'Source', group: 'Pricing and offers', type: 'multi', note: 'Map record sources (same as the Sources chips). Saved properties and Offer Log addresses follow “Also list”.', options: () => COMP_SOURCES.map((s) => ({ value: s, label: COMP_SOURCE_LABEL[s] })), ext: { read: () => (state.compSources.size < COMP_SOURCES.length ? COMP_SOURCES.filter((s) => state.compSources.has(s)) : null), write: (v) => { const l = ((v as MultiVal | null) ?? []).filter((s): s is SourceId => (COMP_SOURCES as string[]).includes(s)); state.compSources = new Set(l.length ? l : COMP_SOURCES); } } },
+    { id: 'listedPrice', label: 'Listed price', group: 'Pricing and offers', type: 'range', unit: 'money', none: true, note: 'Posted price on Atlas and USA Property Hunters listings (not the seller’s asking price; RG closings have none).', get: V.listedPrice },
+    { id: 'asking', label: 'Seller asking price', group: 'Pricing and offers', type: 'range', unmapped: UNMAPPED.asking },
+    { id: 'arv', label: 'ARV', group: 'Pricing and offers', type: 'range', unit: 'money', none: true, note: 'ARV stated on the source record.', get: (r) => r.comp?.arv ?? null },
+    { id: 'repairs', label: 'Estimated repairs', group: 'Pricing and offers', type: 'range', unit: 'money', none: true, ends: true, note: 'The saved repair estimate is a low–high range. Choose whether min and max compare its low end or its high end.', get: (r) => { const g = V.repairs(r); return g ? [g.low ?? null, g.high ?? null] : null; } },
+    { id: 'ceiling', label: 'Offer ceiling', group: 'Pricing and offers', type: 'range', unit: 'money', none: true, note: 'Top of the zone’s offer range for the record’s rehab level (approved range, else the Draft band).', get: ceilOf },
+    { id: 'hasOffers', label: 'Has offer history', group: 'Pricing and offers', type: 'multi', get: (r) => (r.offers.length ? 'yes' : 'no'), options: () => [{ value: 'yes', label: 'Has offers' }, { value: 'no', label: 'No offers' }] },
+    { id: 'latestStatus', label: 'Latest offer status', group: 'Pricing and offers', type: 'multi', none: true, note: 'Status of the newest Offer Log entry. “Not recorded” = no offer logged.', get: (r) => r.offers[0]?.status ?? null, options: () => LOG_STATUSES.map((s) => ({ value: s, label: OFFER_STATUS_LABEL[s] ?? s })) },
+    { id: 'latestDate', label: 'Latest offer date', group: 'Pricing and offers', type: 'date', none: true, note: 'When the newest offer was sent (else logged).', get: V.latestAt },
+    { id: 'latestAmount', label: 'Latest offer amount', group: 'Pricing and offers', type: 'range', unit: 'money', none: true, note: 'Amount on the newest Offer Log entry.', get: (r) => r.offers[0]?.amount ?? null },
+  ];
+}
+/** Change one filter from the Filters drawer, a chip or the map legend, then redraw the map and the spreadsheet. */
+function setGridFilter(m: 'deals' | 'offers', id: string, v: FVal | null) {
+  const defs = m === 'deals' ? dealFilterDefs() : offerFilterDefs();
+  const d = (defs as FDef<unknown>[]).find((x) => x.id === id); if (!d) return;
+  if (d.ext) d.ext.write(v);
+  else { const st = { ...adv[m] }; if (v && isActive(v) || (v && !Array.isArray(v) && 'preset' in v && v.preset === 'custom')) st[id] = v; else delete st[id]; adv[m] = st; saveAdv(); }
+  refreshFiltered(m);
+}
+function clearGridFilters(m: 'deals' | 'offers', fromMap = false) {
+  if (m === 'deals') { state.statuses = new Set(STATUS_ORDER); state.leads = null; state.dealZips = []; }
+  else { state.mapView = { ...state.mapView, types: [], bedsMin: null, bedsMax: null, bathsMin: null, bathsMax: null, sqftMin: null, sqftMax: null, tiers: [] }; state.compSources = new Set(COMP_SOURCES); }
+  adv[m] = {}; saveAdv(); refreshFiltered(m);
+  if (fromMap) toast(`${m === 'deals' ? 'Deal Map' : 'Offer Map'} filters cleared.`);
+}
+function refreshFiltered(m: 'deals' | 'offers') {
+  if (m === 'deals') {
+    if (state.deal && !visibleDeals().some((d) => d.id === state.deal)) { state.deal = null; dealLayer.setSelected(null); }
+    dealLayer.setDeals(visibleDeals()); syncUrl(); renderLegend(); renderPanel({ animateFrom: true });
+  } else { syncUrl(); applyMapView(); scheduleGrid(); }
+  scheduleGrid();
+}
+function refreshOfferPass() {
+  if (state.mode !== 'offers' || !data?.live) { offerPass = null; return; }
+  const defs = offerFilterDefs();
+  if (!activeDefs(defs.filter((d) => !d.ext), adv.offers).length) { offerPass = null; return; }
+  const ok = applyFilters(defs, adv.offers, offerBaseRows(false));
+  offerPass = { comps: new Set(ok.flatMap((r) => (r.comp ? groupOf(r.comp)?.ids ?? [r.comp.id] : []))), offers: new Set(ok.flatMap((r) => r.offers.map((o) => o.id))) };
+}
+/** On the map: the Spreadsheet filters that are not the map's own controls, with Remove and Clear. */
+function advLegendHtml(m: 'deals' | 'offers') {
+  if (!data?.live && m === 'offers') return '';
+  const defs = (m === 'deals' ? dealFilterDefs() : offerFilterDefs()) as FDef<unknown>[];
+  const act = activeDefs(defs.filter((d) => !d.ext), adv[m]); if (!act.length) return '';
+  return `<div class="adv-key" role="group" aria-label="Spreadsheet filters on this map"><div class="legend-title sub">Filters <span class="count">${act.length}</span></div>
+    <ul class="adv-chips">${act.map((d) => { const t = chipText(d, valueOf(d, adv[m])!); return `<li><span title="${esc(t)}">${esc(t)}</span><button type="button" data-adv-remove="${d.id}" aria-label="Remove filter ${esc(t)}">✕</button></li>`; }).join('')}</ul>
+    <div class="adv-acts"><button type="button" class="btn quiet sm" data-adv-grid>Edit filters</button><button type="button" class="btn quiet sm" data-adv-clear>Clear Filters</button></div></div>`;
+}
+void NONE;

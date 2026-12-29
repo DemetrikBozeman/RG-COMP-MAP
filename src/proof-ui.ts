@@ -28,11 +28,17 @@ export interface SdmDeal {
 interface ListResp { canPublish: boolean; publicFields: string[]; feedPath: string; deals: SdmDeal[]; feed: { count: number; updatedAt: string | null } }
 interface Preview { card: PublicCard | null; problems: string[]; omitted: { field: string; why: string }[]; feed: { count: number }; live: PublicCard | null }
 type Counts = Record<'load' | 'search' | 'open' | 'cta' | 'conversion', number>;
+type EmbedMode = 'responsive' | 'fixed';
 interface Placement {
-  id: string; name: string; kind: 'website' | 'funnel' | 'landing'; pageUrl: string; active: boolean; width: string; height: number;
+  id: string; name: string; kind: 'website' | 'funnel' | 'landing'; pageUrl: string; active: boolean; width: string; height: number; mode: EmbedMode;
+  duplicateOf?: string | null; fromTemplate?: string | null;
   cta: { enabled: boolean; label: string; url: string; position: 'above' | 'below' }; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string; lastSeenAt: string | null;
   stats: { all: Counts; last30: Counts }; history: { at: string; by: string; action: string }[];
 }
+/** A named, reusable placement setup: size, embed mode and CTA. No page, embed URL or activity of its own. */
+interface PlacementTemplate { id: string; name: string; width: string; height: number; mode: EmbedMode; kind: Placement['kind'] | null; cta: Placement['cta']; createdBy: string; updatedAt: string }
+const MODE_LABEL: Record<EmbedMode, string> = { responsive: 'Responsive embed', fixed: 'Fixed iframe' };
+const setupLine = (s: { width: string; height: number; mode: EmbedMode; cta: Placement['cta'] }) => `${s.width} × ${s.height}px · ${MODE_LABEL[s.mode ?? 'responsive']} · ${s.cta.enabled ? `CTA “${s.cta.label}” ${s.cta.position} the map` : 'No CTA'}`;
 export interface SdmHooks {
   toast: (m: string, bad?: boolean) => void;
   /** Open Edit Deal Information for the closing behind a card, at one field. Resolves after the dialog closes. */
@@ -114,7 +120,7 @@ export async function openSellerDealMap(h: SdmHooks, start: SdmStart = {}) {
   document.body.append(root); openWs = root; document.body.classList.add('sdm-active');
   const prevFocus = document.activeElement as HTMLElement | null;
   let tab: 'manage' | 'preview' | 'placements' = start.tab ?? 'manage';
-  let data!: ListResp; let places: { canEdit: boolean; kinds: Record<string, string>; placements: Placement[] } | null = null;
+  let data!: ListResp; let places: { canEdit: boolean; kinds: Record<string, string>; placements: Placement[]; templates: PlacementTemplate[] } | null = null;
   let sel: string | null = start.cardId ?? null; let draft: Draft | null = null; let preview: Preview | null = null; let msg = '';
   let editing = start.mode !== 'view'; let pane: 'draft' | 'live' = start.mode === 'view' ? 'live' : 'draft'; let phoneView: 'edit' | 'preview' = 'edit';
   let q = ''; let filter = 'all'; let previewTarget = ''; let previewWidth: 'desktop' | 'phone' = 'desktop';
@@ -126,7 +132,7 @@ export async function openSellerDealMap(h: SdmHooks, start: SdmStart = {}) {
     void loadCardIndex().then(() => h.onClose?.(), () => h.onClose?.());
   };
   const load = async () => { data = await apiGet<ListResp>('/api/proofcards'); index = new Map(data.deals.map((d) => [d.txId, { status: d.status, cardId: d.cardId, canPublish: data.canPublish }])); };
-  const loadPlaces = async () => { places = await apiGet('/api/placements'); };
+  const loadPlaces = async () => { const r = await apiGet<NonNullable<typeof places>>('/api/placements'); places = { ...r, templates: r.templates ?? [] }; };
   const deal = () => data.deals.find((d) => d.cardId === sel) ?? null;
 
   const readForm = (): Draft => {
@@ -301,7 +307,7 @@ export async function openSellerDealMap(h: SdmHooks, start: SdmStart = {}) {
     if (!places) return '<p class="muted">Loading placements…</p>';
     const list = places.placements;
     return `<div class="sdm-pl-head"><p class="muted small">Websites, funnels and landing pages where the map appears. Each has a stable embed URL; CTA, size and on/off changes apply through the existing embed. Every placement shows the same published deals.</p>
-      ${places.canEdit ? '<button type="button" class="btn" data-pl-new>Register placement</button>' : ''}</div>
+      ${places.canEdit ? `<div class="sdm-pl-new"><button type="button" class="btn" data-pl-new>Register placement</button><button type="button" class="btn secondary" data-pl-from-tpl${places.templates.length ? '' : ' disabled aria-describedby="pl-no-tpl"'}>Start from Template</button>${places.templates.length ? '' : '<span class="muted small" id="pl-no-tpl">No templates yet. Use Save as Template on a placement or in the editor.</span>'}</div>` : ''}</div>
       ${list.length ? `<div class="sdm-pl-scroll"><table class="sdm-pl"><thead><tr><th scope="col">Placement</th><th scope="col">Page</th><th scope="col">State</th><th scope="col">CTA</th><th scope="col">Last edited</th><th scope="col">Last seen</th><th scope="col">Activity (30 days)</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
       ${list.map((p) => `<tr data-pl="${esc(p.id)}"${p.active ? '' : ' class="inactive"'}>
         <th scope="row"><strong>${esc(p.name)}</strong><span class="muted small">${esc(places!.kinds[p.kind] ?? p.kind)} · ${esc(p.id)}</span></th>
@@ -311,29 +317,90 @@ export async function openSellerDealMap(h: SdmHooks, start: SdmStart = {}) {
         <td>${esc(day(p.updatedAt))}<span class="muted small">${esc(p.updatedBy.split('@')[0])}</span></td>
         <td>${p.lastSeenAt ? esc(when(p.lastSeenAt)) : '<span class="muted">Registered · no load observed yet</span>'}</td>
         <td>${statCell(p.stats.last30)}</td>
-        <td class="sdm-pl-acts"><a class="btn ghost sm" href="${esc(p.pageUrl)}" target="_blank" rel="noopener">Open Page</a><button type="button" class="btn ghost sm" data-pl-preview="${esc(p.id)}">Preview</button>${places!.canEdit ? `<button type="button" class="btn ghost sm" data-pl-edit="${esc(p.id)}">Edit</button>` : ''}<button type="button" class="btn ghost sm" data-pl-copy="${esc(p.id)}">Copy Embed</button>${places!.canEdit ? `<button type="button" class="btn ghost sm" data-pl-active="${esc(p.id)}" data-on="${p.active ? '0' : '1'}">${p.active ? 'Deactivate' : 'Activate'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sdm-empty">No placements registered yet. Register the website or funnel page where the map will appear to get its embed code.</p>'}
+        <td class="sdm-pl-acts"><a class="btn ghost sm" href="${esc(p.pageUrl)}" target="_blank" rel="noopener">Open Page</a><button type="button" class="btn ghost sm" data-pl-preview="${esc(p.id)}">Preview</button>${places!.canEdit ? `<button type="button" class="btn ghost sm" data-pl-edit="${esc(p.id)}">Edit</button>` : ''}<button type="button" class="btn ghost sm" data-pl-copy="${esc(p.id)}">Copy Embed</button>${places!.canEdit ? `<button type="button" class="btn ghost sm" data-pl-dup="${esc(p.id)}">Duplicate</button><button type="button" class="btn ghost sm" data-pl-save-tpl="${esc(p.id)}">Save as Template</button><button type="button" class="btn ghost sm" data-pl-active="${esc(p.id)}" data-on="${p.active ? '0' : '1'}">${p.active ? 'Deactivate' : 'Activate'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sdm-empty">No placements registered yet. Register the website or funnel page where the map will appear to get its embed code.</p>'}
+      ${templatesHtml()}
       <details class="sp-embed"><summary>General embed (no placement)</summary><p class="muted small">A plain iframe of the general map, with no CTA and no activity counts. Register a placement instead to get a CTA, live size changes and activity.</p><textarea class="sp-snippet" readonly rows="3" aria-label="General iframe snippet">${esc(embedSnippet('100%', '640'))}</textarea></details>`;
+  };
+  const templatesHtml = () => {
+    const ts = places!.templates; if (!ts.length && !places!.canEdit) return '';
+    return `<section class="sdm-tpls" aria-labelledby="pl-tpl-h"><h3 id="pl-tpl-h">Placement templates</h3>
+      <p class="muted small">Saved setups (size, embed mode and CTA) to start a new placement from. A template is not on any page: it has no embed code or activity.</p>
+      ${ts.length ? `<ul class="sdm-tpl-list">${ts.map((t) => `<li data-tpl="${esc(t.id)}"><div><strong>${esc(t.name)}</strong><span class="muted small">${esc(setupLine(t))}${t.cta.enabled ? ` → ${esc(t.cta.url)}` : ''}</span></div>${places!.canEdit ? `<span class="sdm-tpl-acts"><button type="button" class="btn ghost sm" data-pl-use-tpl="${esc(t.id)}">Start from This</button><button type="button" class="btn ghost sm" data-pl-del-tpl="${esc(t.id)}">Delete</button></span>` : ''}</li>`).join('')}</ul>` : '<p class="sdm-empty small">No templates saved yet.</p>'}</section>`;
+  };
+  /** Name a template from a setup (a placement, or the editor's unsaved draft) and save it. */
+  const saveTemplateDialog = (setup: { width: string; height: number; mode: EmbedMode; kind?: string; cta: Placement['cta'] }, suggested: string, fromPlacement: string | null, back: HTMLElement | null) => {
+    const box = document.createElement('div'); box.className = 'modal sdm-tpl-modal';
+    box.innerHTML = `<form class="modal-card form-card" novalidate role="dialog" aria-modal="true" aria-labelledby="tpl-t">
+      <h2 id="tpl-t">Save as Template</h2>
+      <p class="muted small">Saves this size, embed mode and CTA under a name, to start new placements from. The page URL is not saved, and the template has no embed code or activity.</p>
+      <p class="sdm-tpl-setup"><strong>${esc(setupLine(setup))}</strong>${setup.cta.enabled ? `<span class="muted small">CTA goes to ${esc(setup.cta.url)}</span>` : ''}</p>
+      <label>Template name<input name="name" maxlength="80" value="${esc(suggested)}" placeholder="e.g. Compact Funnel · CTA Above" required><span class="fe" data-fe="name"></span></label>
+      <p class="fd-err err" role="alert"></p>
+      <div class="modal-actions"><button type="submit" class="btn primary">Save Template</button><button type="button" class="btn ghost" data-tpl-cancel>Cancel</button></div></form>`;
+    root.append(box);
+    const f = box.querySelector('form')!; const name = f.elements.namedItem('name') as HTMLInputElement;
+    const done = () => { box.remove(); back?.focus(); };
+    box.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') { e.stopPropagation(); done(); } });
+    box.querySelector('[data-tpl-cancel]')!.addEventListener('click', done);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault(); const fe = f.querySelector<HTMLElement>('[data-fe="name"]')!; fe.textContent = ''; name.classList.remove('invalid'); name.removeAttribute('aria-invalid');
+      try {
+        const t = await apiPost<PlacementTemplate>('/api/placementtemplates', { ...setup, name: name.value.trim(), fromPlacement });
+        await loadPlaces(); done(); if (root.querySelector('.sdm-view[data-tab="placements"]') && !root.querySelector('.sdm-pl-modal')) render();
+        h.toast(`Template “${t.name}” saved. Start a new placement from it with Start from Template.`);
+      } catch (er) {
+        const m = (er as Error & { fields?: Record<string, string> }).fields?.name ?? (er as Error).message;
+        fe.textContent = m; name.classList.add('invalid'); name.setAttribute('aria-invalid', 'true'); name.focus();
+      }
+    });
+    name.focus(); name.select();
+  };
+  /** Start from Template: pick a saved setup, then open the register editor prefilled with it. */
+  const chooseTemplateDialog = (back: HTMLElement | null) => {
+    const ts = places!.templates; if (!ts.length) return;
+    const box = document.createElement('div'); box.className = 'modal sdm-tpl-modal';
+    box.innerHTML = `<form class="modal-card form-card" novalidate role="dialog" aria-modal="true" aria-labelledby="tplc-t">
+      <h2 id="tplc-t">Start from Template</h2>
+      <p class="muted small">The new placement starts with the template’s size, embed mode and CTA. You confirm them in the preview, enter the page URL, then register it.</p>
+      <fieldset class="sdm-tpl-pick"><legend class="sr-only">Template</legend>${ts.map((t, i) => `<label class="sdm-tpl-opt"><input type="radio" name="tpl" value="${esc(t.id)}"${i ? '' : ' checked'}><span><strong>${esc(t.name)}</strong><span class="muted small">${esc(setupLine(t))}</span></span></label>`).join('')}</fieldset>
+      <div class="modal-actions"><button type="submit" class="btn primary">Continue to Preview</button><button type="button" class="btn ghost" data-tpl-cancel>Cancel</button></div></form>`;
+    root.append(box);
+    const f = box.querySelector('form')!;
+    const done = (refocus = true) => { box.remove(); if (refocus) back?.focus(); };
+    box.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') { e.stopPropagation(); done(); } });
+    box.querySelector('[data-tpl-cancel]')!.addEventListener('click', () => done());
+    f.addEventListener('submit', (e) => { e.preventDefault(); const id = (f.querySelector('input[name=tpl]:checked') as HTMLInputElement | null)?.value; const t = ts.find((x) => x.id === id); done(false); if (t) placementDialog(null, { template: t, back }); });
+    (f.querySelector('input[name=tpl]:checked') as HTMLElement | null)?.focus();
   };
   /** Register / Edit Placement: settings beside a live preview of the actual seller-facing map with the draft CTA.
    *  Desktop, Phone and Custom sizes; in Custom, drag the right edge (preview width) or the bottom edge (height).
    *  Nothing is saved or counted until Register Placement / Save Changes; Cancel leaves the live placement as it was. */
-  const placementDialog = (p: Placement | null) => {
-    const v = p ?? { id: 'PLC-NEW', name: '', kind: 'website', pageUrl: '', width: '100%', height: 640, cta: { enabled: false, label: 'Get my cash offer', url: '', position: 'below' } } as unknown as Placement;
+  const placementDialog = (p: Placement | null, opt: { template?: PlacementTemplate; duplicate?: Placement; back?: HTMLElement | null } = {}) => {
+    const tpl = p ? undefined : opt.template; const dup = p ? undefined : opt.duplicate;
+    const seed = dup ?? tpl;
+    const v = p ?? { id: 'PLC-NEW', name: dup ? `${dup.name} (copy)` : tpl?.name ?? '', kind: dup?.kind ?? tpl?.kind ?? 'website', pageUrl: '', width: seed?.width ?? '100%', height: seed?.height ?? 640, mode: seed?.mode ?? 'responsive', cta: seed ? { ...seed.cta } : { enabled: false, label: 'Get my cash offer', url: '', position: 'below' } } as unknown as Placement;
+    const vMode: EmbedMode = v.mode ?? 'responsive';
+    const title = p ? `Edit Placement · ${esc(p.name)}` : dup ? `Duplicate Placement · ${esc(dup.name)}` : tpl ? `Register from Template · ${esc(tpl.name)}` : 'Register Placement';
     const PRESET = { desktop: 1024, phone: 390 } as const;
     const fixedPx = /^(\d{3,4})px$/.exec(v.width)?.[1];
     let mode: 'desktop' | 'phone' | 'custom' = fixedPx ? 'custom' : 'desktop';
     let pvW = fixedPx ? Number(fixedPx) : PRESET.desktop;
     const box = document.createElement('div'); box.className = 'modal sdm-pl-modal';
     box.innerHTML = `<form class="modal-card form-card sdm-pl-card" novalidate role="dialog" aria-modal="true" aria-labelledby="pl-t">
-      <header class="sdm-pl-head"><h2 id="pl-t">${p ? `Edit Placement · ${esc(p.name)}` : 'Register Placement'}</h2><button type="button" class="x" data-pl-cancel aria-label="Close without saving">×</button></header>
+      <header class="sdm-pl-head"><h2 id="pl-t">${title}</h2><button type="button" class="x" data-pl-cancel aria-label="Close without saving">×</button></header>
       <div class="sdm-pl-grid">
         <div class="sdm-pl-settings">
+          ${dup ? `<p class="sdm-pl-note">Copied size, embed mode and CTA from <strong>${esc(dup.name)}</strong>. The copy gets its own id, embed code, on/off state and activity counts; ${esc(dup.name)} keeps its settings and history.</p>` : tpl ? `<p class="sdm-pl-note">Started from template <strong>${esc(tpl.name)}</strong>. Confirm the size and CTA in the preview, enter the page URL and confirm the name.</p>` : ''}
           <label>Placement name<input name="name" value="${esc(v.name)}" maxlength="80" placeholder="e.g. Website homepage" required><span class="fe" data-fe="name"></span></label>
           <label>Type<select name="kind">${Object.entries(places!.kinds).map(([k2, l]) => `<option value="${k2}"${v.kind === k2 ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><span class="fe" data-fe="kind"></span></label>
-          <label>Page URL<input name="pageUrl" value="${esc(v.pageUrl)}" placeholder="https://www.example.com/sold-homes" required><span class="fe" data-fe="pageUrl"></span></label>
+          <label>Page URL<input name="pageUrl" value="${esc(v.pageUrl)}" placeholder="https://www.example.com/sold-homes" required${dup ? ' aria-describedby="pl-dup-h"' : ''}>${dup ? `<span class="hint" id="pl-dup-h">Must be a different page than the original (${esc(dup.pageUrl)}).</span>` : ''}<span class="fe" data-fe="pageUrl"></span></label>
           <fieldset class="sdm-pl-size"><legend>Embed size (saved)</legend>
             <label>Embed width<input name="width" value="${esc(v.width)}" placeholder="100%"><span class="hint">100% fills the website or funnel container. Or a fixed width, such as 900px.</span><span class="fe" data-fe="width"></span></label>
             <label>Height (px)<input name="height" inputmode="numeric" value="${esc(String(v.height))}" placeholder="640"><span class="hint">360 to 1600. Drag the preview’s bottom edge or type it.</span><span class="fe" data-fe="height"></span></label>
+          </fieldset>
+          <fieldset class="sdm-pl-mode"><legend>Embed mode</legend>
+            <label class="chk"><input type="radio" name="mode" value="responsive"${vMode === 'responsive' ? ' checked' : ''}> Responsive embed (recommended)<span class="hint">Size changes saved here apply without re-pasting.</span></label>
+            <label class="chk"><input type="radio" name="mode" value="fixed"${vMode === 'fixed' ? ' checked' : ''}> Fixed iframe<span class="hint">For pages that block scripts. A new size means pasting the code again.</span></label>
           </fieldset>
           <fieldset><legend>Call to action</legend>
             <label class="chk"><input type="checkbox" name="ctaOn"${v.cta.enabled ? ' checked' : ''}> Show a CTA button on this placement</label>
@@ -361,18 +428,20 @@ export async function openSellerDealMap(h: SdmHooks, start: SdmStart = {}) {
         </section>
       </div>
       <section class="sdm-output"><h3>Embed code</h3><div class="sdm-mock" data-mock></div>
+        <p class="muted small">Copy Embed on the Placements list copies the code for the embed mode chosen above.</p>
         <p class="small"><strong>Responsive embed (recommended).</strong> Paste once. The frame uses the width and height saved here, and later changes to size, CTA or on/off apply without re-pasting. The host page must allow scripts from this site.</p>
         <textarea class="sp-snippet" readonly rows="2" data-snip="responsive" aria-label="Responsive embed code"></textarea>
         <p class="small"><strong>Simple fixed-height iframe.</strong> Works where scripts are not allowed. CTA and on/off changes still apply, but the frame keeps the width and height in the pasted code; a new size means pasting the code again.</p>
         <textarea class="sp-snippet" readonly rows="3" data-snip="fixed" aria-label="Fixed-height iframe code"></textarea>
         <p class="muted small">${p ? `Stable embed URL: <code>${esc(location.origin)}/proof/p/${esc(p.id)}</code>` : 'The placement id (PLC-…) is assigned when you register it; copy the code after registering.'}</p></section>
       <p class="fd-err err" role="alert"></p>
-      <div class="modal-actions sdm-pl-foot"><button type="submit" class="btn primary">${p ? 'Save Changes' : 'Register Placement'}</button><button type="button" class="btn ghost" data-pl-cancel>Cancel</button></div></form>`;
+      <div class="modal-actions sdm-pl-foot"><button type="submit" class="btn primary">${p ? 'Save Changes' : dup ? 'Register Duplicate' : 'Register Placement'}</button><button type="button" class="btn ghost" data-pl-cancel>Cancel</button><button type="button" class="btn ghost" data-pl-dlg-tpl>Save as Template</button></div></form>`;
     root.append(box);
     const f = box.querySelector('form')!;
     const inp = (n: string) => f.elements.namedItem(n) as HTMLInputElement;
     const val = (n: string) => (inp(n)?.value ?? '').trim();
-    const body = () => ({ name: val('name'), kind: val('kind'), pageUrl: val('pageUrl'), width: val('width') || '100%', height: Number(val('height')), cta: { enabled: inp('ctaOn').checked, label: val('ctaLabel'), url: val('ctaUrl'), position: val('ctaPos') } });
+    const modeNow = (): EmbedMode => ((f.querySelector('input[name=mode]:checked') as HTMLInputElement | null)?.value as EmbedMode) ?? 'responsive';
+    const body = () => ({ name: val('name'), kind: val('kind'), pageUrl: val('pageUrl'), width: val('width') || '100%', height: Number(val('height')), mode: modeNow(), cta: { enabled: inp('ctaOn').checked, label: val('ctaLabel'), url: val('ctaUrl'), position: val('ctaPos') as 'above' | 'below' } });
     const frame = box.querySelector<HTMLElement>('.sdm-pl-frame')!; const ifr = box.querySelector<HTMLIFrameElement>('.sdm-pl-iframe')!;
     const clampW = (n: number) => Math.max(280, Math.min(1600, Math.round(n))); const clampH = (n: number) => Math.max(360, Math.min(1600, Math.round(n)));
     const sendCta = () => ifr.contentWindow?.postMessage({ type: 'rg-sdm:preview', cta: body().cta }, location.origin);
@@ -391,7 +460,8 @@ export async function openSellerDealMap(h: SdmHooks, start: SdmStart = {}) {
     };
     const mock = () => {
       const b = body();
-      box.querySelector('[data-mock]')!.innerHTML = `<p class="muted small">Saved size: <strong>${esc(b.width)}</strong> wide × <strong>${Number.isFinite(b.height) ? b.height : '?'}px</strong> tall${b.cta.enabled ? ` · CTA “${esc(b.cta.label || 'Button label')}” ${esc(b.cta.position)} the map` : ' · no CTA'}</p>`;
+      box.querySelector('[data-mock]')!.innerHTML = `<p class="muted small">Saved size: <strong>${esc(b.width)}</strong> wide × <strong>${Number.isFinite(b.height) ? b.height : '?'}px</strong> tall · <strong>${MODE_LABEL[b.mode]}</strong>${b.cta.enabled ? ` · CTA “${esc(b.cta.label || 'Button label')}” ${esc(b.cta.position)} the map` : ' · no CTA'}</p>`;
+      box.querySelectorAll<HTMLElement>('[data-snip]').forEach((s) => s.classList.toggle('chosen', s.dataset.snip === b.mode));
       const t = { ...v, id: p?.id ?? 'PLC-PENDING', width: b.width, height: Number.isFinite(b.height) ? b.height : v.height };
       (box.querySelector('[data-snip="fixed"]') as HTMLTextAreaElement).value = fixedSnippet(t); (box.querySelector('[data-snip="responsive"]') as HTMLTextAreaElement).value = responsiveSnippet(t);
       sendCta(); sizeFrame();
@@ -420,8 +490,10 @@ export async function openSellerDealMap(h: SdmHooks, start: SdmStart = {}) {
         mock();
       });
     });
-    const done = () => { window.removeEventListener('message', onMsg); box.remove(); (root.querySelector(p ? `[data-pl-edit="${p.id}"]` : '[data-pl-new]') as HTMLElement | null)?.focus(); };
-    box.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') { e.stopPropagation(); done(); } });
+    // Closing redraws the list: a template saved from this editor shows there.
+    const done = () => { window.removeEventListener('message', onMsg); box.remove(); render(); ((opt.back?.isConnected ? opt.back : null) ?? root.querySelector(p ? `[data-pl-edit="${p.id}"]` : dup ? `[data-pl-dup="${dup.id}"]` : tpl ? '[data-pl-from-tpl]' : '[data-pl-new]') as HTMLElement | null)?.focus(); };
+    box.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape' && !root.querySelector('.sdm-tpl-modal')) { e.stopPropagation(); done(); } });
+    box.querySelector('[data-pl-dlg-tpl]')!.addEventListener('click', (e) => { const b = body(); saveTemplateDialog({ width: b.width, height: Number.isFinite(b.height) ? b.height : v.height, mode: b.mode, kind: b.kind, cta: b.cta }, tpl?.name ?? '', p?.id ?? null, e.currentTarget as HTMLElement); });
     box.querySelectorAll('[data-pl-cancel]').forEach((b) => b.addEventListener('click', done));
     f.addEventListener('input', (e) => {
       const n = (e.target as HTMLInputElement).name;
@@ -442,9 +514,9 @@ export async function openSellerDealMap(h: SdmHooks, start: SdmStart = {}) {
       for (const x of f.querySelectorAll('.fe')) x.textContent = ''; for (const x of f.querySelectorAll('.invalid')) x.classList.remove('invalid');
       (f.querySelector('.fd-err') as HTMLElement).textContent = '';
       try {
-        const saved = await apiPost<Placement>(`/api/placements${p ? `/${encodeURIComponent(p.id)}` : ''}`, body());
+        const saved = await apiPost<Placement>(`/api/placements${p ? `/${encodeURIComponent(p.id)}` : ''}`, { ...body(), ...(dup ? { duplicateOf: dup.id } : {}), ...(tpl ? { fromTemplate: tpl.id } : {}) });
         await loadPlaces(); done(); render();
-        h.toast(p ? 'Changes saved. The existing embed shows them on its next load.' : `Placement registered (${saved.id}). Its embed code is ready to copy.`);
+        h.toast(p ? 'Changes saved. The existing embed shows them on its next load.' : dup ? `Duplicate registered (${saved.id}) with its own embed code. ${dup.name} is unchanged.` : `Placement registered (${saved.id}). Its embed code is ready to copy.`);
         if (!p) placementDialog(places!.placements.find((x) => x.id === saved.id) ?? null);
       } catch (er) {
         const fields = (er as Error & { fields?: Record<string, string> }).fields ?? {};
@@ -511,7 +583,17 @@ export async function openSellerDealMap(h: SdmHooks, start: SdmStart = {}) {
     const fl = t.closest<HTMLElement>('[data-sdm-filter]'); if (fl) { filter = fl.dataset.sdmFilter!; render(); (root.querySelector(`[data-sdm-filter="${filter}"]`) as HTMLElement | null)?.focus(); return; }
     if (t.closest('[data-pl-new]')) { placementDialog(null); return; }
     const pe = t.closest<HTMLElement>('[data-pl-edit]'); if (pe) { placementDialog(places!.placements.find((x) => x.id === pe.dataset.plEdit) ?? null); return; }
-    const pc = t.closest<HTMLElement>('[data-pl-copy]'); if (pc) { const p = places!.placements.find((x) => x.id === pc.dataset.plCopy); if (p) copy(responsiveSnippet(p), 'Embed code'); return; }
+    const pc = t.closest<HTMLElement>('[data-pl-copy]'); if (pc) { const p = places!.placements.find((x) => x.id === pc.dataset.plCopy); if (p) copy(p.mode === 'fixed' ? fixedSnippet(p) : responsiveSnippet(p), p.mode === 'fixed' ? 'Fixed iframe code' : 'Embed code'); return; }
+    const pd = t.closest<HTMLElement>('[data-pl-dup]'); if (pd) { const p = places!.placements.find((x) => x.id === pd.dataset.plDup); if (p) placementDialog(null, { duplicate: p, back: pd }); return; }
+    const ps = t.closest<HTMLElement>('[data-pl-save-tpl]'); if (ps) { const p = places!.placements.find((x) => x.id === ps.dataset.plSaveTpl); if (p) saveTemplateDialog({ width: p.width, height: p.height, mode: p.mode ?? 'responsive', kind: p.kind, cta: p.cta }, '', p.id, ps); return; }
+    const pf = t.closest<HTMLElement>('[data-pl-from-tpl]'); if (pf) { chooseTemplateDialog(pf); return; }
+    const pu = t.closest<HTMLElement>('[data-pl-use-tpl]'); if (pu) { const tp = places!.templates.find((x) => x.id === pu.dataset.plUseTpl); if (tp) placementDialog(null, { template: tp, back: pu }); return; }
+    const px = t.closest<HTMLElement>('[data-pl-del-tpl]');
+    if (px) {
+      const tp = places!.templates.find((x) => x.id === px.dataset.plDelTpl); if (!tp || !confirm(`Delete template “${tp.name}”? Placements started from it keep their settings.`)) return;
+      try { await apiPost(`/api/placementtemplates/${encodeURIComponent(tp.id)}/delete`, {}); await loadPlaces(); render(); h.toast('Template deleted. Placements are unchanged.'); (root.querySelector('[data-pl-new]') as HTMLElement | null)?.focus(); } catch (er) { h.toast((er as Error).message, true); }
+      return;
+    }
     const pp = t.closest<HTMLElement>('[data-pl-preview]'); if (pp) { previewTarget = pp.dataset.plPreview!; tab = 'preview'; render(); return; }
     const pa = t.closest<HTMLElement>('[data-pl-active]');
     if (pa) {

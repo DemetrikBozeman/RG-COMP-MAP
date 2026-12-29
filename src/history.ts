@@ -114,7 +114,7 @@ export function replayHtml(d: Deal, tx: DealRecord | null, offers: OfferRecord[]
       ${milestone('Original offer', first != null, first != null ? money(first) : '', null)}
       ${milestone('Counter offers', counters.length > 0, counters.map((c) => money(c)).join(' → '), null)}
       ${milestone('Under contract', d.contractPrice != null, `RG buy price ${m(d.contractPrice)}`, d.contractDate ? shortDate(d.contractDate) : null)}
-      ${milestone('Disposition', d.askingPrice != null, `Dispo price ${m(d.askingPrice)} · assignment ${m(d.assignmentFee)}`, null)}
+      ${milestone('Disposition', d.askingPrice != null, `Dispo price ${m(d.askingPrice)}${d.assignmentFee != null ? ` · assignment ${m(d.assignmentFee)}` : ''}`, null)}
       ${d.status === 'fell_through' ? milestone('Fell through', true, 'Did not close') : milestone('Closed', d.status === 'closed' && !!d.closeDate, d.status === 'closed' ? (d.closeDate ? `${shortDate(d.closeDate)}${dtc != null ? ` · ${dtc} day${dtc === 1 ? '' : 's'} to close` : ''}` : 'closed; date not recorded') : 'Not closed yet', null)}
     </ol>
     <div class="replay-figs"><div><span>Original offer</span><strong>${m(first)}</strong></div><div><span>RG buy</span><strong>${m(d.contractPrice)}</strong></div><div><span>Dispo</span><strong>${m(d.askingPrice)}</strong></div><div><span>Spread</span><strong>${m(spread)}${spread != null && d.contractPrice ? ` <small>${Math.round((spread / d.contractPrice) * 100)}%</small>` : ''}</strong></div>${d.status === 'closed' ? `<div><span>Days to Close</span><strong>${dtc ?? '<em>Dates incomplete</em>'}</strong></div>` : ''}</div>
@@ -180,9 +180,10 @@ export function downloadCsv(name: string, rows: Record<string, unknown>[]) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 /** Deal Map export: property-level facts only (no Drive links, no seller details). */
-export const dealCsvRows = (deals: Deal[]) => deals.map((d) => ({
+/** Deal export rows. Without financial access the assignment fee column is left out (the server already withholds the values). */
+export const dealCsvRows = (deals: Deal[], financials = true) => deals.map((d) => { const r: Record<string, unknown> = {
   id: d.id, transaction_id: d.txId ?? '', address: d.address, city: d.city, zip: d.zip, zone: d.zone, status: STATUS[d.status].label, evidence: EVIDENCE[dealKind(d)].label,
   verified_by: d.verifiedBy ?? '', verified_at: (d.verifiedAt ?? '').slice(0, 10), lead_source: leadOf(d), tier: d.tier, property_type: d.propertyType, beds: d.beds, baths: d.baths, sqft: d.sqft,
   original_offer: d.originalOffer ?? '', counter_offers: d.counterOffers ?? [], contract_price: d.contractPrice, contract_date: d.contractDate ?? '', dispo_price: d.askingPrice, assignment_fee: d.assignmentFee, close_date: d.closeDate ?? '',
-}));
+}; if (!financials) delete r.assignment_fee; return r; });
 export type { EstimateRecord };

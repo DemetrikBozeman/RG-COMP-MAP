@@ -14,6 +14,8 @@ import { FONT_BOLD } from './basemap';
 export type PropType = 'single' | 'multi' | 'manufactured' | 'other';
 export interface MapView {
   props: boolean; priceMin: number | null; priceMax: number | null; bedsMin: number | null; bathsMin: number | null;
+  /** Upper bounds, set from the Spreadsheet Filters (Layers offers "at least" steps). */
+  bedsMax: number | null; bathsMax: number | null;
   sqftMin: number | null; sqftMax: number | null; tiers: string[]; days: number; types: PropType[];
   offerStatuses: string[]; lists: string[]; only: boolean;
   /** Layer switches: Saved Lists rings and Offer Zones (Property Pins is props; Offer Activity is the offers layer). */
@@ -22,7 +24,7 @@ export interface MapView {
 export const OFFER_STATUSES = ['draft', 'recorded', 'sent', 'countered', 'accepted', 'declined', 'withdrawn', 'closed'];
 const TIERS = ['light', 'medium', 'heavy', 'unknown'];
 const TIER_TEXT: Record<string, string> = { light: 'Light', medium: 'Medium', heavy: 'Heavy', unknown: 'Not set' };
-const TYPE_TEXT: Record<PropType, string> = { single: 'Single family', multi: 'Multi-family', manufactured: 'Manufactured', other: 'Other / unknown' };
+export const TYPE_TEXT: Record<PropType, string> = { single: 'Single family', multi: 'Multi-family', manufactured: 'Manufactured', other: 'Other / unknown' };
 const DAYS: [number, string][] = [[0, 'Any time'], [90, '90 days'], [180, '6 months'], [365, '1 year'], [730, '2 years']];
 /** Ring colors for lists on the map, in a fixed order (at most three lists at once), one set per basemap so every ring
  * reads on both. Shape (a hollow ring) and the legend name carry identity too; never white (invisible on the light map). */
@@ -30,7 +32,7 @@ export const LIST_COLORS = { dark: ['#a3e635', '#fb923c', '#60a5fa'], light: ['#
 export const listColors = (light: boolean) => (light ? LIST_COLORS.light : LIST_COLORS.dark);
 export const MAX_MAP_LISTS = 3;
 
-export const DEFAULT_VIEW: MapView = { props: true, priceMin: null, priceMax: null, bedsMin: null, bathsMin: null, sqftMin: null, sqftMax: null, tiers: [], days: 0, types: [], offerStatuses: [], lists: [], only: false, listsOn: true, zones: true, zoneKinds: [] };
+export const DEFAULT_VIEW: MapView = { props: true, priceMin: null, priceMax: null, bedsMin: null, bathsMin: null, bedsMax: null, bathsMax: null, sqftMin: null, sqftMax: null, tiers: [], days: 0, types: [], offerStatuses: [], lists: [], only: false, listsOn: true, zones: true, zoneKinds: [] };
 const KEY = 'rgmaps.mapView';
 export function loadView(): MapView {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); return v && typeof v === 'object' ? { ...DEFAULT_VIEW, ...v } : { ...DEFAULT_VIEW }; } catch { return { ...DEFAULT_VIEW }; }
@@ -46,7 +48,7 @@ export function propType(c: Comp): PropType {
 }
 const priceOf = (c: Comp) => (c.dealId ? c.dispoPrice ?? c.soldPrice : c.price ?? c.soldPrice) ?? null;
 /** Whether any property-dot filter is set (sources are counted by the caller). */
-export const propFiltered = (v: MapView) => v.priceMin != null || v.priceMax != null || v.bedsMin != null || v.bathsMin != null || v.sqftMin != null || v.sqftMax != null || v.tiers.length > 0 || v.days > 0 || v.types.length > 0;
+export const propFiltered = (v: MapView) => v.priceMin != null || v.priceMax != null || v.bedsMin != null || v.bathsMin != null || v.bedsMax != null || v.bathsMax != null || v.sqftMin != null || v.sqftMax != null || v.tiers.length > 0 || v.days > 0 || v.types.length > 0;
 export const viewChanged = (v: MapView, allSources: boolean) => !v.props || propFiltered(v) || v.offerStatuses.length > 0 || v.lists.length > 0 || v.only || !allSources || !v.listsOn || !v.zones || v.zoneKinds.length > 0;
 
 /** A property dot passes the filters. A value that is not on file fails a filter that needs it. */
@@ -56,6 +58,8 @@ export function propPasses(c: Comp, v: MapView, today = new Date()): boolean {
   if (v.priceMax != null && (p == null || p > v.priceMax)) return false;
   if (v.bedsMin != null && (c.beds == null || c.beds < v.bedsMin)) return false;
   if (v.bathsMin != null && (c.baths == null || c.baths < v.bathsMin)) return false;
+  if (v.bedsMax != null && (c.beds == null || c.beds > v.bedsMax)) return false;
+  if (v.bathsMax != null && (c.baths == null || c.baths > v.bathsMax)) return false;
   if (v.sqftMin != null && (c.sqft == null || c.sqft < v.sqftMin)) return false;
   if (v.sqftMax != null && (c.sqft == null || c.sqft > v.sqftMax)) return false;
   if (v.tiers.length && !v.tiers.includes(c.tier ?? 'unknown')) return false;
@@ -128,13 +132,13 @@ export interface Overlay { id: string; label: string; on: boolean; note: string;
 export interface LayerCtx { sources: Set<SourceId>; lists: ListRecord[]; listCount: (id: string) => number; counts: ViewCounts; live: boolean; offline: boolean; offersOn: boolean; light: boolean; overlays: Overlay[] }
 /** Active filters per layer (what the badge and the status line count). */
 export function filterCount(id: LayerId, v: MapView, allSources = true) {
-  if (id === 'props') return [v.priceMin != null || v.priceMax != null, v.bedsMin != null, v.bathsMin != null, v.sqftMin != null || v.sqftMax != null, v.tiers.length > 0, v.types.length > 0, v.days > 0, !allSources].filter(Boolean).length;
+  if (id === 'props') return [v.priceMin != null || v.priceMax != null, v.bedsMin != null || v.bedsMax != null, v.bathsMin != null || v.bathsMax != null, v.sqftMin != null || v.sqftMax != null, v.tiers.length > 0, v.types.length > 0, v.days > 0, !allSources].filter(Boolean).length;
   if (id === 'offers') return v.offerStatuses.length ? 1 : 0;
   if (id === 'lists') return v.only ? 1 : 0;
   return v.zoneKinds.length ? 1 : 0;
 }
 /** Filters under More filters (beds, baths, size, rehab, date). */
-const moreCount = (v: MapView) => [v.bedsMin != null, v.bathsMin != null, v.sqftMin != null || v.sqftMax != null, v.tiers.length > 0, v.days > 0].filter(Boolean).length;
+const moreCount = (v: MapView) => [v.bedsMin != null || v.bedsMax != null, v.bathsMin != null || v.bathsMax != null, v.sqftMin != null || v.sqftMax != null, v.tiers.length > 0, v.days > 0].filter(Boolean).length;
 const chip = (on: boolean, attrs: string, label: string, dot = '') => `<button type="button" class="chip" ${attrs} aria-pressed="${on}">${dot}${label}</button>`;
 const num = (name: string, value: number | null, label: string, step: number) => `<label class="mv-num"><span class="sr-only">${label}</span><input type="number" inputmode="numeric" min="0" step="${step}" data-mv="${name}" value="${value ?? ''}" placeholder="${name.endsWith('Min') ? 'Min' : 'Max'}" aria-label="${label}"></label>`;
 const stepper = (name: 'bedsMin' | 'bathsMin', v: MapView, opts: number[]) => `<div class="seg mv-seg" role="radiogroup" aria-label="${name === 'bedsMin' ? 'Beds at least' : 'Baths at least'}">${[null, ...opts].map((o) => `<button type="button" role="radio" data-action="mv-set" data-key="${name}" data-val="${o ?? ''}" aria-checked="${v[name] === o}">${o == null ? 'Any' : `${o}+`}</button>`).join('')}</div>`;

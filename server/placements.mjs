@@ -13,6 +13,37 @@ const localUrl = (u) => /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s"<>]*)?
 const sizeW = (w) => { const t = str(w, 12) || '100%'; return /^(100|[1-9]\d?)%$/.test(t) ? t : /^\d{3,4}px$/.test(t) && parseInt(t, 10) >= 280 && parseInt(t, 10) <= 2400 ? t : null; };
 const sizeH = (h) => { const n = Number(h); return Number.isInteger(n) && n >= 360 && n <= 1600 ? n : null; };
 
+export const EMBED_MODES = ['responsive', 'fixed'];
+/** Page URLs compared for "same page": scheme and host case, a leading www., the #fragment, utm_* and click-id
+ *  parameters, the query order and a trailing slash are ignored. */
+export function normalizePageUrl(u) {
+  try {
+    const x = new URL(String(u ?? '').trim());
+    const host = x.hostname.toLowerCase().replace(/^www\./, '');
+    const port = x.port ? `:${x.port}` : '';
+    const q = [...x.searchParams.entries()].filter(([k]) => !/^(utm_|fbclid$|gclid$|msclkid$)/i.test(k)).sort(([a], [b]) => a.localeCompare(b));
+    const path = x.pathname.replace(/\/+$/, '');
+    return `${host}${port}${path}${q.length ? `?${new URLSearchParams(q)}` : ''}`;
+  } catch { return String(u ?? '').trim().toLowerCase().replace(/[#?].*$/, '').replace(/\/+$/, ''); }
+}
+const cleanCta = (c0) => { const c = c0 && typeof c0 === 'object' ? c0 : {}; return { enabled: !!c.enabled, label: str(c.label, 40), url: str(c.url, 400), position: c.position === 'above' ? 'above' : 'below' }; };
+const ctaFields = (cta, fields) => {
+  if (!cta.enabled) return;
+  if (!cta.label) fields.ctaLabel = 'Enter the button text (up to 40 characters).';
+  if (!cta.url) fields.ctaUrl = 'Enter where the button goes.'; else if (!httpsUrl(cta.url) && !localUrl(cta.url)) fields.ctaUrl = 'The button must link to a full https:// address.';
+};
+/** Validate a placement template: a named, reusable size + embed mode + CTA setup. No page URL, embed or activity. */
+export function cleanTemplate(b) {
+  const fields = {};
+  const name = str(b.name, 80); if (!name) fields.name = 'Name the template (e.g. “Compact Funnel · CTA Above”).';
+  const width = sizeW(b.width); if (!width) fields.width = 'Width is 100% (recommended), another percentage, or 280–2400px.';
+  const height = sizeH(b.height); if (height == null) fields.height = 'Height must be a whole number of pixels from 360 to 1600.';
+  const mode = EMBED_MODES.includes(b.mode) ? b.mode : 'responsive';
+  const kind = Object.keys(KINDS).includes(b.kind) ? b.kind : null;
+  const cta = cleanCta(b.cta); ctaFields(cta, fields);
+  return { value: { name, width, height, mode, kind, cta }, fields };
+}
+
 /** Validate a placement form. Returns { value, fields } where fields holds a reason per invalid input. */
 export function cleanPlacement(b, prev) {
   const fields = {};
@@ -21,13 +52,11 @@ export function cleanPlacement(b, prev) {
   const pageUrl = str(b.pageUrl, 400); if (!pageUrl) fields.pageUrl = 'Enter the page address where the map appears.'; else if (!httpsUrl(pageUrl) && !localUrl(pageUrl)) fields.pageUrl = 'Enter a full https:// page address.';
   const width = sizeW(b.width); if (!width) fields.width = 'Width is 100% (recommended), another percentage, or 280–2400px.';
   const height = sizeH(b.height); if (height == null) fields.height = 'Height must be a whole number of pixels from 360 to 1600.';
-  const c = b.cta && typeof b.cta === 'object' ? b.cta : {};
-  const cta = { enabled: !!c.enabled, label: str(c.label, 40), url: str(c.url, 400), position: c.position === 'above' ? 'above' : 'below' };
-  if (cta.enabled) {
-    if (!cta.label) fields.ctaLabel = 'Enter the button text (up to 40 characters).';
-    if (!cta.url) fields.ctaUrl = 'Enter where the button goes.'; else if (!httpsUrl(cta.url) && !localUrl(cta.url)) fields.ctaUrl = 'The button must link to a full https:// address.';
-  }
-  return { value: { name, kind, pageUrl, width, height, cta }, fields, changed: prev ? ['name', 'kind', 'pageUrl', 'width', 'height'].filter((k) => prev[k] !== ({ name, kind, pageUrl, width, height })[k]).concat(JSON.stringify(prev.cta) !== JSON.stringify(cta) ? ['cta'] : []) : null };
+  // Embed mode: which code staff paste (the responsive loader or a fixed iframe). Placements saved before it are responsive.
+  const mode = EMBED_MODES.includes(b.mode) ? b.mode : (prev?.mode ?? 'responsive');
+  const cta = cleanCta(b.cta); ctaFields(cta, fields);
+  const v = { name, kind, pageUrl, width, height, mode, cta };
+  return { value: v, fields, changed: prev ? ['name', 'kind', 'pageUrl', 'width', 'height', 'mode'].filter((k) => (prev[k] ?? (k === 'mode' ? 'responsive' : undefined)) !== v[k]).concat(JSON.stringify(prev.cta) !== JSON.stringify(cta) ? ['cta'] : []) : null };
 }
 
 /** What the public page reads for a placement: no page URL, no names, no activity. */

@@ -7,7 +7,7 @@ export interface ApiConfig {
   offerProofs?: OfferProofDelivery;
   estimator?: IntegrationState; buyers?: { available: boolean; provider: string | null; fixture?: boolean; reason?: string }; nextSteps?: string[];
 }
-export interface Roles { approver: boolean; admin: boolean; dispoManager: boolean; dealEditor: boolean; proofPublisher?: boolean; buyboxManager?: boolean }
+export interface Roles { approver: boolean; admin: boolean; dispoManager: boolean; dealEditor: boolean; proofPublisher?: boolean; buyboxManager?: boolean; /** May see financial actuals (assignment fee, JV partner share). */ financials?: boolean }
 export interface OfferProofDelivery { templatesApproved: boolean; templateVersion: string; email: IntegrationState; sms: { configured: boolean; needs: string }; testAddress: string }
 export interface HistoryEntry { at: string; by: string; action: string; data?: Record<string, unknown>; note?: string; where?: string }
 export interface ListDefaults { nextStep: string | null; assignee: string | null; dueDays: number | null }

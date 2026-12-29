@@ -4,11 +4,12 @@
 // Writes must be JSON with the X-RG-Request header (blocks cross-site form posts).
 import crypto from 'node:crypto';
 import { emailStatus, sendEmail, emailDeliveryStatus, crmStatus, searchContacts, sheetStatus, syncSheetRow, estimatorStatus, runEstimator, crmSyncProperty, buyersStatus, loadBuyers, searchPartners, createPartner, crmDealsStatus, searchCrmDeals, getCrmDeal, crmSyncDeal, jvTag } from './integrations.mjs';
-import { cleanPlacement, placementStats, KINDS as PLACEMENT_KINDS } from './placements.mjs';
+import { cleanPlacement, cleanTemplate, normalizePageUrl, placementStats, KINDS as PLACEMENT_KINDS } from './placements.mjs';
 import { closingProblems, daysToClose, validDate, lessonText, DEFAULT_OPTIONS, OTHER, CLASSIFICATIONS, kpiExclusion } from './closings.mjs';
 import { renderBuyerReport, buyerText, buyerDocument, assertBuyerSafe, missingSoldPrice, BUYER_TITLE } from './buyer-report.mjs';
 import { isPropertyPhoto } from './photo-rules.mjs';
 import { cleanProof, renderProof, TEMPLATE_VERSION, TIME_ZONES, COSTS, PRELIM_NOTICE, AGREEMENT_NOTICE } from './offer-proofs.mjs';
+import { redactDeal, permittedView } from './fields.mjs';
 import { eligibleDeals, cleanDraft, project, buildFeed, publicPhotoIds, cardStatus, cardIdFor, suggestLabel, PUBLIC_FIELDS } from './proof-cards.mjs';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' };
@@ -142,7 +143,7 @@ async function prepPhotos(snapshot) {
   await Promise.all(urls.map(fetchGalleryPhoto));
 }
 
-export function createApi({ store, isApprover, roles = (e) => ({ approver: isApprover(e), dealEditor: isApprover(e), proofPublisher: isApprover(e) }), liveDeals = () => [], hookSecret, funnelUrl, offerTemplatesApproved = false }) {
+export function createApi({ store, isApprover, roles = (e) => ({ approver: isApprover(e), dealEditor: isApprover(e), proofPublisher: isApprover(e), financials: isApprover(e) }), liveDeals = () => [], hookSecret, funnelUrl, offerTemplatesApproved = false }) {
   const send = (res, status, body) => { res.writeHead(status, { ...JSON_HEADERS, 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' }); res.end(JSON.stringify(body)); };
   const needApprover = (user) => { if (!isApprover(user.email)) throw err(403, 'Only an approver can do this. Approvers are listed in RG_MAPS_APPROVERS on the server.'); };
   const needDealEditor = (user) => { if (!roles(user.email).dealEditor) throw err(403, 'Only an admin or a dispositions manager can change deal information or confirm a closing.'); };
@@ -460,13 +461,20 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         return send(res, 200, { user: user.email, approver: isApprover(user.email), roles: roles(user.email), offerProofs: proofDelivery(user.email), store: { durable: store.durable }, email: emailStatus(), crm: crmStatus(), sheet: sheetStatus(), estimator: estimatorStatus(), buyers: buyersStatus(), hooks: { configured: !!hookSecret }, funnelUrl: funnelUrl || null, nextSteps: NEXT_STEPS }), true;
       }
       if (a === 'store' && req.method === 'GET') { // read-only listing for the client
-        const allowed = ['ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'opplinks', 'attachments', 'listtemplates', 'offerproofs'];
+        const allowed = ['ranges', 'locations', 'overrides', 'properties', 'deals', 'offers', 'estimates', 'neighborhoods', 'proofmaps', 'lists', 'listentries', 'photos', 'opplinks', 'attachments', 'listtemplates', 'offerproofs', 'gridviews'];
+        // Saved spreadsheet views are personal: each person sees only their own.
+        if (id === 'gridviews') { const fin = !!roles(by).financials; return send(res, 200, store.list('gridviews').filter((v) => v.owner === by && !v.deleted).map((v) => (fin ? v : permittedView(v)))), true; }
         if (id === 'listtemplates') return send(res, 200, templatesFor(by)), true;
         if (!allowed.includes(id)) throw err(404, 'Not found');
         // Personal lists (and their entries) are visible only to their owner.
         if (id === 'lists') return send(res, 200, store.list('lists').filter((l) => listVisible(l, by))), true;
         if (id === 'listentries') { const vis = new Set(store.list('lists').filter((l) => listVisible(l, by)).map((l) => l.id)); return send(res, 200, store.list('listentries').filter((e) => vis.has(e.listId))), true; }
-        if (id === 'deals' && !roles(by).dealEditor) return send(res, 200, store.list('deals').map((d) => (d.jvPartner ? { ...d, jvPartner: { contactId: d.jvPartner.contactId, name: d.jvPartner.name, tagged: d.jvPartner.tagged } } : d))), true;
+        if (id === 'deals' && !roles(by).dealEditor) {
+          // JV partner contact details are for deal editors; financial actuals only for staff allowed to see them
+          // (server/fields.mjs), except on a closing the person entered themselves, so completing it never blanks a value.
+          const fin = !!roles(by).financials;
+          return send(res, 200, store.list('deals').map((d0) => { const d = d0.jvPartner ? { ...d0, jvPartner: { contactId: d0.jvPartner.contactId, name: d0.jvPartner.name, tagged: d0.jvPartner.tagged } } : d0; return fin || d.createdBy === by ? d : redactDeal(d); })), true;
+        }
         return send(res, 200, store.list(id)), true;
       }
 
@@ -719,6 +727,29 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
       }
 
       // ---- saved lists: personal or team; entries link a shared property record to a list
+      // ---- saved spreadsheet views (personal): columns, order, widths, filters and sort for one map
+      if (a === 'gridviews' && req.method === 'POST') {
+        const b = await readJson(req, 32 * 1024);
+        const clean = (x) => {
+          const cols = Array.isArray(x.columns) ? [...new Set(x.columns.slice(0, 80).map((c) => str(c, 60)).filter(Boolean))] : [];
+          const widths = {}; if (x.widths && typeof x.widths === 'object') for (const [k, w] of Object.entries(x.widths).slice(0, 80)) { const n = Number(w); if (Number.isFinite(n) && n >= 40 && n <= 900) widths[str(k, 60)] = Math.round(n); }
+          const sort = x.sort && typeof x.sort === 'object' && str(x.sort.col, 60) ? { col: str(x.sort.col, 60), dir: x.sort.dir === 'desc' ? 'desc' : 'asc' } : null;
+          let filters = null; try { const t = JSON.stringify(x.filters ?? null); if (t.length <= 16 * 1024) filters = JSON.parse(t); } catch { filters = null; }
+          const out = { columns: cols, widths, sort, filters };
+          return roles(by).financials ? out : permittedView(out); // financial columns and filters need access
+        };
+        if (id) {
+          const v = store.get('gridviews', id); if (!v || v.owner !== by || v.deleted) throw err(404, 'View not found');
+          if (action === 'delete') return send(res, 200, store.put('gridviews', withHistory({ ...v, deleted: true }, by, 'delete'), by)), true;
+          const name = str(b.name, 80)?.trim() || v.name;
+          return send(res, 200, store.put('gridviews', withHistory({ ...v, name, ...clean(b), updatedAt: now() }, by, 'update'), by)), true;
+        }
+        const map = b.map === 'offers' ? 'offers' : b.map === 'deals' ? 'deals' : null; if (!map) throw err(400, 'Say which map the view is for.');
+        const name = str(b.name, 80)?.trim(); if (!name) throw err(400, 'Name the view.');
+        if (store.list('gridviews').some((v) => v.owner === by && !v.deleted && v.map === map && v.name.toLowerCase() === name.toLowerCase())) throw Object.assign(err(409, 'You already have a view with this name on this map. Choose it and save changes, or pick another name.'), { fields: { name: 'Name already used on this map.' } });
+        const rec = withHistory({ id: store.newId('GV'), owner: by, map, name, ...clean(b), createdAt: now(), updatedAt: now() }, by, 'create');
+        return send(res, 201, store.insert('gridviews', rec, by)), true;
+      }
       if (a === 'lists' && req.method === 'GET' && !id) {
         const entries = store.list('listentries').filter((e) => !e.removed);
         return send(res, 200, { templates: templatesFor(by), columns: LIST_COLUMNS, notExportable: NOT_EXPORTABLE, nextSteps: NEXT_STEPS, lists: store.list('lists').filter((l) => listVisible(l, by)).map((l) => ({ ...l, count: entries.filter((e) => e.listId === l.id).length })) }), true;
@@ -1056,8 +1087,27 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
 
       // ---- Seller Deal Map placements (where the public map is embedded)
       if (a === 'placements' && req.method === 'GET' && !id) {
-        const list = store.list('placements').map((pl) => ({ ...pl, stats: placementStats(store, pl.id) })).sort((x, y) => Number(y.active) - Number(x.active) || x.name.localeCompare(y.name));
-        return send(res, 200, { canEdit: !!roles(by).proofPublisher, kinds: PLACEMENT_KINDS, placements: list }), true;
+        const list = store.list('placements').map((pl) => ({ ...pl, mode: pl.mode ?? 'responsive', stats: placementStats(store, pl.id) })).sort((x, y) => Number(y.active) - Number(x.active) || x.name.localeCompare(y.name));
+        const templates = store.list('placementtemplates').filter((t) => !t.deleted).sort((x, y) => x.name.localeCompare(y.name));
+        return send(res, 200, { canEdit: !!roles(by).proofPublisher, kinds: PLACEMENT_KINDS, placements: list, templates }), true;
+      }
+      // Placement templates: named size + embed mode + CTA setups. A template has no page, embed URL or activity;
+      // registering from one creates an ordinary placement (with its own id) that records which template it came from.
+      if (a === 'placementtemplates' && req.method === 'GET' && !id) return send(res, 200, store.list('placementtemplates').filter((t) => !t.deleted).sort((x, y) => x.name.localeCompare(y.name))), true;
+      if (a === 'placementtemplates' && req.method === 'POST') {
+        needPublisher(by);
+        const b = await readJson(req, 16 * 1024);
+        const prev = id ? store.get('placementtemplates', id) : null; if (id && (!prev || prev.deleted)) throw err(404, 'Template not found');
+        if (action === 'delete') return send(res, 200, store.put('placementtemplates', withHistory({ ...prev, deleted: true, updatedAt: now(), updatedBy: by }, by, 'delete'), by, 'delete')), true;
+        if (action) throw err(404, 'Not found');
+        const { value, fields } = cleanTemplate(b);
+        const clash = store.list('placementtemplates').find((t) => !t.deleted && t.id !== prev?.id && t.name.toLowerCase() === value.name.toLowerCase());
+        if (clash && !fields.name) fields.name = `A template named “${clash.name}” already exists. Choose another name, or update that template.`;
+        if (Object.keys(fields).length) throw Object.assign(err(clash && Object.keys(fields).length === 1 ? 409 : 422, clash && Object.keys(fields).length === 1 ? fields.name : 'Not saved: fix the highlighted fields.'), { fields });
+        const rec = prev
+          ? store.put('placementtemplates', withHistory({ ...prev, ...value, updatedAt: now(), updatedBy: by }, by, 'edit'), by, 'edit')
+          : store.insert('placementtemplates', withHistory({ id: `PLT-${crypto.randomBytes(5).toString('hex').toUpperCase().slice(0, 8)}`, ...value, fromPlacement: /^PLC-/.test(String(b.fromPlacement ?? '')) ? String(b.fromPlacement) : null, createdAt: now(), createdBy: by, updatedAt: now(), updatedBy: by }, by, 'create', { name: value.name }), by);
+        return send(res, prev ? 200 : 201, rec), true;
       }
       if (a === 'placements' && req.method === 'POST') {
         needPublisher(by);
@@ -1070,11 +1120,16 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
         }
         if (action) throw err(404, 'Not found');
         const { value, fields, changed } = cleanPlacement(b, prev);
+        // Duplicate: a new placement copied from another. It must go on a different page than the original.
+        const source = !prev && b.duplicateOf ? store.get('placements', String(b.duplicateOf)) : null;
+        if (!prev && b.duplicateOf && !source) throw err(404, 'The placement being duplicated was not found');
+        if (source && !fields.pageUrl && normalizePageUrl(value.pageUrl) === normalizePageUrl(source.pageUrl)) fields.pageUrl = `This is the same page as “${source.name}”. A duplicate needs a different page URL; to change the original, edit it instead.`;
+        const template = !prev && b.fromTemplate ? store.get('placementtemplates', String(b.fromTemplate)) : null;
         if (Object.keys(fields).length) throw Object.assign(err(422, 'Not saved: fix the highlighted fields.'), { fields });
         if (prev && !changed.length) return send(res, 200, { ...prev, stats: placementStats(store, prev.id) }), true;
         const rec = prev
           ? store.put('placements', withHistory({ ...prev, ...value, updatedAt: now(), updatedBy: by }, by, 'edit', Object.fromEntries(changed.map((k2) => [k2, { from: k2 === 'cta' ? JSON.stringify(prev.cta) : prev[k2], to: k2 === 'cta' ? JSON.stringify(value.cta) : value[k2] }]))), by, 'edit')
-          : store.insert('placements', withHistory({ id: `PLC-${crypto.randomBytes(5).toString('hex').toUpperCase().slice(0, 8)}`, ...value, active: true, createdAt: now(), createdBy: by, updatedAt: now(), updatedBy: by, lastSeenAt: null }, by, 'create', { name: value.name, kind: value.kind }), by);
+          : store.insert('placements', withHistory({ id: `PLC-${crypto.randomBytes(5).toString('hex').toUpperCase().slice(0, 8)}`, ...value, active: true, duplicateOf: source?.id ?? null, fromTemplate: template && !template.deleted ? template.id : null, createdAt: now(), createdBy: by, updatedAt: now(), updatedBy: by, lastSeenAt: null }, by, 'create', { name: value.name, kind: value.kind, ...(source ? { duplicateOf: source.id } : {}), ...(template ? { fromTemplate: template.id, template: template.name } : {}) }), by);
         return send(res, prev ? 200 : 201, { ...rec, stats: placementStats(store, rec.id) }), true;
       }
 

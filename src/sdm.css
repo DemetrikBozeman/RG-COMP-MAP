@@ -74,7 +74,7 @@ body.sdm-active { overflow: hidden; }
 .sdm-pl tr.inactive { opacity: 0.7; }
 .sdm-url { word-break: break-all; }
 .sdm-stats { display: grid; gap: 2px; font-size: 13px; }
-.sdm-pl-acts { display: flex; flex-wrap: wrap; gap: 4px; max-width: 220px; }
+.sdm-pl-acts { display: flex; flex-wrap: wrap; gap: 4px; max-width: 280px; }
 .btn.sm { min-height: 34px; padding: 0 10px; font-size: 13px; }
 .sdm-pl-modal .fe { display: block; min-height: 0; color: #fca5a5; font-size: 13px; font-weight: 500; }
 .sdm-pl-modal .invalid, .cf-form .invalid { border-color: #ef4444 !important; box-shadow: 0 0 0 1px #ef4444; }
@@ -149,3 +149,23 @@ body.sdm-active { overflow: hidden; }
 .sdm-pl-drag-e:focus-visible, .sdm-pl-drag-s:focus-visible { outline: 2px solid #93c5fd; }
 .sdm-pl-foot { position: sticky; bottom: -16px; padding: 10px 0; background: var(--surface); }
 @media (max-width: 900px) { .sdm-pl-grid { grid-template-columns: minmax(0, 1fr); } .sdm-pl-modal { padding: 0; } .sdm-pl-card.modal-card { max-height: 100dvh; border-radius: 0; } }
+
+/* Placement templates and duplicates */
+.sdm-pl-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sdm-tpls { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sdm-tpls h3 { margin: 0 0 4px; font-size: 15px; }
+.sdm-tpls > p { margin: 0 0 8px; }
+.sdm-tpl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sdm-tpl-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.sdm-tpl-list li span.small, .sdm-tpl-setup span.small, .sdm-tpl-opt span.small { display: block; }
+.sdm-tpl-acts { display: flex; gap: 4px; }
+.sdm-tpl-modal .modal-card { width: min(520px, 100%); }
+.sdm-tpl-modal .fe { display: block; color: #fca5a5; font-size: 13px; }
+.sdm-tpl-modal .invalid { border-color: #ef4444 !important; box-shadow: 0 0 0 1px #ef4444; }
+.sdm-tpl-pick { border: 0; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.sdm-tpl-opt { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.sdm-tpl-opt:has(input:checked) { border-color: #3b82f6; background: rgba(37, 99, 235, 0.1); }
+.sdm-pl-note { margin: 0; padding: 8px 10px; border-radius: 8px; background: rgba(37, 99, 235, 0.12); font-size: 13px; line-height: 1.4; }
+.sdm-pl-mode label.chk { display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 14px; }
+.sdm-pl-mode label.chk .hint { flex-basis: 100%; padding-left: 22px; }
+.sdm-output .sp-snippet.chosen { box-shadow: 0 0 0 2px #3b82f6; }

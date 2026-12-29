@@ -16,6 +16,10 @@
       <button role="tab" id="tab-deals" data-mode="deals" aria-selected="true">Deal Map</button>
       <button role="tab" id="tab-offers" data-mode="offers" aria-selected="false">Offer Map</button>
     </div>
+    <div class="display-toggle" role="radiogroup" aria-label="Display as map or spreadsheet">
+      <button type="button" role="radio" data-display="map" aria-checked="true" title="Map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg><span class="dt-label">Map</span></button>
+      <button type="button" role="radio" data-display="grid" aria-checked="false" tabindex="-1" title="Spreadsheet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg><span class="dt-label">Spreadsheet</span></button>
+    </div>
     <button type="button" id="lists-btn" class="lists-btn">Saved Lists</button>
     <button type="button" id="offers-log-btn" class="lists-btn offers-log-btn">Offers Log</button>
     <button type="button" id="sdm-btn" class="lists-btn sdm-btn" title="Seller Deal Map: manage public deal cards, preview the public map, and manage placements">Seller Deal Map</button>

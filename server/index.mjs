@@ -15,6 +15,8 @@
 //   RG_MAPS_DISPO_MANAGERS   comma list: dispositions managers (edit deal information, confirm closings)
 //   RG_MAPS_BUYBOX_MANAGERS  comma list: may edit and publish Buy Box rules (admins can too)
 //   RG_MAPS_PROOF_PUBLISHERS comma list: may build, publish and unpublish Seller Proof Map cards (approvers can too)
+//   RG_MAPS_FINANCE_VIEWERS  comma list: may see financial actuals (assignment fee, JV partner share). Admins, dispositions
+//                            managers and approvers always can; everyone else gets deal records without those fields.
 //   RG_MAPS_OFFER_TEMPLATES_APPROVED  set 1 once RG approves the offer proof wording; until then proofs are drafts or tests
 //   RG_MAPS_PUBLIC_URL       this server's public origin, used in links sent to Acquisitions (e.g. https://maps.rgbuyshomes.com)
 //   RG_MAPS_ACQ_OPP_URL      Acquisitions opportunity URL template with {id}, for "Back to Opportunity"
@@ -42,6 +44,7 @@ import { publicPlacement, recordEvent, validPlacementId, EMBED_JS } from './plac
 import { createStore } from './store.mjs';
 import { importOriginalZones } from './original-zones.mjs';
 import { createApi } from './api.mjs';
+import { redactDeal } from './fields.mjs';
 import { createWorkApi } from './work.mjs';
 import { emailStatus, crmStatus, sheetStatus } from './integrations.mjs';
 
@@ -77,12 +80,12 @@ const LIVE_FILES = new Set(['zones.json', 'deals.json', 'comps.json', 'sources.j
 const APPROVERS = new Set((process.env.RG_MAPS_APPROVERS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
 const isApprover = (email) => APPROVERS.has(String(email).toLowerCase());
 const emails = (k) => new Set((process.env[k] ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
-const ADMINS = emails('RG_MAPS_ADMINS'), DISPO = emails('RG_MAPS_DISPO_MANAGERS'), BUYBOX = emails('RG_MAPS_BUYBOX_MANAGERS'), PROOF = emails('RG_MAPS_PROOF_PUBLISHERS');
+const ADMINS = emails('RG_MAPS_ADMINS'), DISPO = emails('RG_MAPS_DISPO_MANAGERS'), BUYBOX = emails('RG_MAPS_BUYBOX_MANAGERS'), PROOF = emails('RG_MAPS_PROOF_PUBLISHERS'), FINANCE = emails('RG_MAPS_FINANCE_VIEWERS');
 const LEGACY_ROLES = !ADMINS.size && !DISPO.size; // older setups: approvers were the only elevated role
 const roles = (email) => {
   const e = String(email).toLowerCase();
   const admin = ADMINS.has(e) || (LEGACY_ROLES && APPROVERS.has(e));
-  return { approver: APPROVERS.has(e), admin, dispoManager: DISPO.has(e), dealEditor: admin || DISPO.has(e), buyboxManager: BUYBOX.has(e) || admin, proofPublisher: PROOF.has(e) || APPROVERS.has(e) };
+  return { approver: APPROVERS.has(e), admin, dispoManager: DISPO.has(e), dealEditor: admin || DISPO.has(e), buyboxManager: BUYBOX.has(e) || admin, proofPublisher: PROOF.has(e) || APPROVERS.has(e), financials: admin || DISPO.has(e) || APPROVERS.has(e) || FINANCE.has(e) };
 };
 const DATA_DIR = path.resolve(process.env.RG_MAPS_DATA_DIR ?? path.join(root, 'var'));
 const DURABLE = process.env.RG_MAPS_STORE_DURABLE === '1';
@@ -242,6 +245,8 @@ const server = http.createServer(async (req, res) => {
       if (!user) return send(res, 401, '{"error":"sign-in required"}', { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       const name = p.slice('/api/data/'.length);
       if (!LIVE_FILES.has(name)) return send(res, 404, 'Not found');
+      // Deal records: financial actuals only for staff allowed to see them (server/fields.mjs).
+      if (name === 'deals.json' && !roles(user.email).financials) return send(res, 200, JSON.stringify(liveDeals().map(redactDeal)), { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' });
       return serveFile(res, path.join(LIVE, name), { 'Cache-Control': 'private, no-store' });
     }
 
