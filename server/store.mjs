@@ -43,7 +43,7 @@ export function createStore(dir, { durable = false } = {}) {
     fs.mkdirSync(d, { recursive: true });
     for (const f of fs.readdirSync(d)) {
       if (!f.endsWith('.json')) continue;
-      try { const r = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')); m.set(r.id, r); } catch (e) { console.error(`store: skipped unreadable ${col}/${f}: ${e.message}`); }
+      try { const r = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')); if (r && typeof r.id === 'string') m.set(r.id, r); } catch (e) { console.error(`store: skipped unreadable ${col}/${f}: ${e.message}`); }
     }
     cache.set(col, m);
     return m;
@@ -53,7 +53,9 @@ export function createStore(dir, { durable = false } = {}) {
     const prev = m.get(rec.id) ?? null;
     const file = fileFor(col, rec.id);
     const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
+    // Flushed to the disk before the rename, so a crash or power cut leaves the old record or the new one, never a torn file.
+    const fd = fs.openSync(tmp, 'w', 0o600);
+    try { fs.writeSync(fd, JSON.stringify(rec)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     fs.renameSync(tmp, file);
     m.set(rec.id, rec);
     fs.appendFileSync(path.join(dir, 'audit.jsonl'), JSON.stringify({ at: new Date().toISOString(), by, col, id: rec.id, action }) + '\n');

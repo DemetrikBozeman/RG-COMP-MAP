@@ -179,3 +179,8 @@ body.theme-light #subject-suggest .sg-status.warn, body.theme-light #subject-sug
 .backup-covers summary { cursor: pointer; color: var(--text); }
 .backup-covers ul { margin: 6px 0; padding-left: 18px; line-height: 1.45; }
 .backup-card { max-height: calc(100vh - 32px); overflow: auto; }
+.backup-card .backup-h { font-size: 14px; margin: 16px 0 6px; color: var(--text); }
+.backup-attention { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.backup-attention li { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--text); line-height: 1.4; }
+.backup-attention li.critical { border-color: rgba(248, 113, 113, 0.6); background: rgba(248, 113, 113, 0.08); }
+.backup-attention li.warning { border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.06); }

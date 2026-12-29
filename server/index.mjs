@@ -45,6 +45,7 @@ import { createStore } from './store.mjs';
 import { importOriginalZones } from './original-zones.mjs';
 import { createApi } from './api.mjs';
 import { createBackup } from './backup.mjs';
+import { createExports } from './exports.mjs';
 import { redactDeal } from './fields.mjs';
 import { createWorkApi } from './work.mjs';
 import { emailStatus, crmStatus, sheetStatus } from './integrations.mjs';
@@ -111,7 +112,10 @@ const liveDeals = () => {
 const backup = createBackup({ store });
 store.onWrite(backup.onWrite);
 { const b = backup.status(); console.log(b.configured ? `Sheets backup: connected (${b.fixture ? 'local outbox fixture' : 'Google Sheets'}${b.finance ? ', restricted financial workbook' : ', no financial workbook'})${store.durable ? '' : '; queue is on temporary storage'}` : 'Sheets backup: not connected'); if (b.configured) void backup.flush({ force: true }); }
-const api = createApi({ backup, store, isApprover, roles, liveDeals, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', funnelUrl: process.env.RG_MAPS_SELLER_FUNNEL_URL ?? '', offerTemplatesApproved: process.env.RG_MAPS_OFFER_TEMPLATES_APPROVED === '1' });
+// Scheduled, versioned recovery exports to separate private storage (server/exports.mjs).
+const exportsJob = createExports({ store });
+{ const x = exportsJob.status(); console.log(x.configured ? `Recovery exports: ${x.kind === 'drive' ? 'Google Drive folder' : 'separate directory'}, every ${x.intervalHours} h, keeping ${x.keep}` : 'Recovery exports: not configured'); exportsJob.startup(); }
+const api = createApi({ backup, exportsJob, store, isApprover, roles, liveDeals, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', funnelUrl: process.env.RG_MAPS_SELLER_FUNNEL_URL ?? '', offerTemplatesApproved: process.env.RG_MAPS_OFFER_TEMPLATES_APPROVED === '1' });
 const work = createWorkApi({ store, roles, hookSecret: process.env.RG_MAPS_HOOK_SECRET ?? '', publicUrl: (process.env.RG_MAPS_PUBLIC_URL ?? '').replace(/\/$/, '') });
 const EMBED_ANCESTORS = process.env.RG_MAPS_EMBED_ANCESTORS ?? 'https:';
 

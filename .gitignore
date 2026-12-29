@@ -6,3 +6,13 @@ server/users.json
 .env
 var/
 docs/preview/**/*.pdf
+# Backup and recovery: never commit tokens, credentials, export bundles or local backup files
+*refresh-token*
+*.env
+.env.*
+*credentials*.json
+*.jwt
+rg-maps-export-*.json.gz
+rg-maps-file-*
+backup-outbox/
+exports/

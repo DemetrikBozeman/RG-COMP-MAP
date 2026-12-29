@@ -17,7 +17,9 @@
 //   RG_MAPS_BACKUP_FINANCE_SHEET_ID    optional restricted workbook for closing financial amounts and JV shares
 //                                      (tabs: Closing Financials, Snapshot · Closing Financials). Without it, those
 //                                      amounts are not backed up; the main workbook never contains them.
-//   GOOGLE_SERVICE_ACCOUNT_JSON        service account key (JSON or base64), shared as Editor on the workbook(s)
+//   Google sign-in                     see server/google-auth.mjs: keyless workload identity (GCP_WORKLOAD_IDENTITY_PROVIDER
+//                                      + GCP_SERVICE_ACCOUNT_EMAIL), or OAuth offline access (GOOGLE_OAUTH_CLIENT_ID,
+//                                      GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REFRESH_TOKEN). The account is an Editor on the workbook(s).
 //   RG_MAPS_BACKUP_PROVIDER=outbox     FIXTURE: writes the workbooks to <data>/backup-outbox/*.json instead of Google
 //   RG_MAPS_BACKUP_SHEETS_API          tests only: a local Sheets API emulator (http://127.0.0.1:… or localhost only)
 //   RG_MAPS_BACKUP_INTERVAL_SECONDS    retry interval (default 60)
@@ -26,7 +28,7 @@
 // details, credentials, photos, and report PDFs (a report row names its private Drive copy only if one exists).
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
+import { googleAuth, googleAuthMode, AUTH_NEEDS } from './google-auth.mjs';
 
 const COMMUNICATED = ['sent', 'countered', 'accepted', 'closed'];
 const FINANCIAL = ['contractPrice', 'dispoPrice', 'assignmentFee', 'jvPartnerFee', 'originalOffer', 'counterOffers'];
@@ -62,9 +64,9 @@ export function backupConfig(env = process.env) {
   const provider = env0(env, 'RG_MAPS_BACKUP_PROVIDER').toLowerCase();
   const main = env0(env, 'RG_MAPS_BACKUP_SHEET_ID'); const fin = env0(env, 'RG_MAPS_BACKUP_FINANCE_SHEET_ID');
   if (provider === 'outbox') return { configured: true, provider: 'outbox', fixture: true, finance: !!fin };
-  const sa = env0(env, 'GOOGLE_SERVICE_ACCOUNT_JSON');
-  if (main && sa) return { configured: true, provider: 'google', fixture: false, finance: !!fin };
-  const needs = [!main && 'RG_MAPS_BACKUP_SHEET_ID', !sa && 'GOOGLE_SERVICE_ACCOUNT_JSON'].filter(Boolean);
+  const auth = googleAuthMode(env);
+  if (main && auth.mode) return { configured: true, provider: 'google', fixture: false, finance: !!fin, auth: auth.mode, keyless: auth.keyless, account: auth.account };
+  const needs = [!main && 'RG_MAPS_BACKUP_SHEET_ID', !auth.mode && (auth.problem ?? AUTH_NEEDS)].filter(Boolean);
   return { configured: false, provider: null, fixture: false, finance: false, needs };
 }
 
@@ -73,20 +75,11 @@ const quote = (tab) => `'${tab.replace(/'/g, "''")}'`;
 const localOnly = (u) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(u);
 function googleWriter(env, spreadsheetId) {
   const base = (() => { const o = env0(env, 'RG_MAPS_BACKUP_SHEETS_API'); return o && localOnly(o) ? o.replace(/\/+$/, '') : 'https://sheets.googleapis.com/v4/spreadsheets'; })();
-  let tok = null;
-  async function token() {
-    if (tok && tok.exp > Date.now() + 60e3) return tok.value;
-    let sa; try { const raw = env0(env, 'GOOGLE_SERVICE_ACCOUNT_JSON'); sa = JSON.parse(raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8')); } catch { throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not a readable service account key'); }
-    const aud = sa.token_uri && (sa.token_uri === 'https://oauth2.googleapis.com/token' || localOnly(sa.token_uri)) ? sa.token_uri : 'https://oauth2.googleapis.com/token';
-    const now = Math.floor(Date.now() / 1000); const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-    const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/spreadsheets', aud, iat: now, exp: now + 3600 })}`;
-    let jwt; try { jwt = `${unsigned}.${crypto.sign('RSA-SHA256', Buffer.from(unsigned), sa.private_key).toString('base64url')}`; } catch { throw new Error('The service account private key could not sign a request'); }
-    const r = await fetch(aud, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt }) });
-    if (!r.ok) throw new Error(`Google sign-in for the service account was refused (${r.status})`);
-    const j = await r.json(); tok = { value: j.access_token, exp: Date.now() + (j.expires_in ?? 3600) * 1000 }; return tok.value;
-  }
+  const auth = googleAuth(env, ['https://www.googleapis.com/auth/spreadsheets']);
+  const token = () => auth.token();
   async function call(method, p, body) {
-    const r = await fetch(`${base}/${encodeURIComponent(spreadsheetId)}${p}`, { method, headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(`${base}/${encodeURIComponent(spreadsheetId)}${p}`, { method, headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(Number(env0(env, 'RG_MAPS_BACKUP_TIMEOUT_SECONDS')) * 1000 || 30000) });
+    if (r.status === 401) auth.forget();
     if (!r.ok) { let m = ''; try { m = (await r.json())?.error?.message ?? ''; } catch { /* */ } throw new Error(`Google Sheets refused the request (${r.status}${m ? `: ${String(m).slice(0, 160)}` : ''})`); }
     return r.json();
   }
@@ -237,10 +230,11 @@ export function createBackup({ store, env = process.env, log = console }) {
     const missing = titles.filter((t) => !have.has(t));
     if (missing.length) { await w.addTabs(missing); for (const t of missing) if (header.has(t)) await w.append(t, [header.get(t)]); }
   }
-  let running = null;
-  /** Write every due event. force: also those waiting for their retry time. */
+  let running = null; let again = false;
+  /** Write every due event. force: also those waiting for their retry time. A call during a run queues one more run,
+   *  so an event saved while a write is in flight is not left waiting for the next interval. */
   function flush({ force = false } = {}) {
-    if (running) return running;
+    if (running) { again = again === 'force' || force ? 'force' : true; return running.then(() => (force ? flush({ force }) : undefined)); }
     running = (async () => {
       const c = cfg(); if (!c.configured) return;
       const now = Date.now();
@@ -270,7 +264,7 @@ export function createBackup({ store, env = process.env, log = console }) {
         }
       }
       if (failed) { setState({ lastError: failed }); log.error(`backup: write failed, will retry: ${failed}`); }
-    })().finally(() => { running = null; });
+    })().finally(() => { running = null; if (again) { const f = again === 'force'; again = false; setTimeout(() => void flush({ force: f }), 0).unref?.(); } });
     return running;
   }
   async function snapshot(by) {
@@ -295,6 +289,7 @@ export function createBackup({ store, env = process.env, log = console }) {
     return {
       ...c, durable: !!store.durable,
       pending: all.filter((e) => e.status === 'pending').length, failed: all.filter((e) => e.status === 'failed').length, synced: all.filter((e) => e.status === 'synced').length,
+      oldestPendingAt: all.filter((e) => e.status !== 'synced').map((e) => e.createdAt).sort()[0] ?? null,
       lastSuccessAt: s.lastSuccessAt ?? null, lastAttemptAt: s.lastAttemptAt ?? null, lastError: s.lastError ?? null, lastSnapshot: s.lastSnapshot ?? null,
       tabs: Object.values(TABS).filter((t) => !t.finance || c.finance).map((t) => t.title), covers: COVERS, notCovered: NOT_COVERED,
     };

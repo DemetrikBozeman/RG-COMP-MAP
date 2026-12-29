@@ -2,6 +2,7 @@
 // /api/hooks/* (shared secret), /api/public/proof-feed and /api/public/proof-photos/* (Seller Proof Map cards: published,
 // approved fields only) and /api/public/proof/* (earlier whole-map format).
 // Writes must be JSON with the X-RG-Request header (blocks cross-site form posts).
+import { attention } from './exports.mjs';
 import crypto from 'node:crypto';
 import { emailStatus, sendEmail, emailDeliveryStatus, crmStatus, searchContacts, sheetStatus, syncSheetRow, estimatorStatus, runEstimator, crmSyncProperty, buyersStatus, loadBuyers, searchPartners, createPartner, crmDealsStatus, searchCrmDeals, getCrmDeal, crmSyncDeal, jvTag } from './integrations.mjs';
 import { cleanPlacement, cleanTemplate, normalizePageUrl, placementStats, KINDS as PLACEMENT_KINDS } from './placements.mjs';
@@ -143,7 +144,7 @@ async function prepPhotos(snapshot) {
   await Promise.all(urls.map(fetchGalleryPhoto));
 }
 
-export function createApi({ store, isApprover, roles = (e) => ({ approver: isApprover(e), dealEditor: isApprover(e), proofPublisher: isApprover(e), financials: isApprover(e) }), liveDeals = () => [], hookSecret, funnelUrl, offerTemplatesApproved = false, backup = null }) {
+export function createApi({ store, isApprover, roles = (e) => ({ approver: isApprover(e), dealEditor: isApprover(e), proofPublisher: isApprover(e), financials: isApprover(e) }), liveDeals = () => [], hookSecret, funnelUrl, offerTemplatesApproved = false, backup = null, exportsJob = null }) {
   const send = (res, status, body) => { res.writeHead(status, { ...JSON_HEADERS, 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' }); res.end(JSON.stringify(body)); };
   const needApprover = (user) => { if (!isApprover(user.email)) throw err(403, 'Only an approver can do this. Approvers are listed in RG_MAPS_APPROVERS on the server.'); };
   const needDealEditor = (user) => { if (!roles(user.email).dealEditor) throw err(403, 'Only an admin or a dispositions manager can change deal information or confirm a closing.'); };
@@ -463,10 +464,12 @@ export function createApi({ store, isApprover, roles = (e) => ({ approver: isApp
       // ---- Google Sheets backup (admins): status, Retry and Backup Now. The app never waits on the sheet.
       if (a === 'backup') {
         if (!roles(by).admin) throw err(403, 'Only an admin can see or run the Sheets backup.');
-        const st = () => (backup ? backup.status() : { configured: false, needs: ['RG_MAPS_BACKUP_SHEET_ID', 'GOOGLE_SERVICE_ACCOUNT_JSON'], pending: 0, failed: 0, synced: 0, durable: !!store.durable });
+        const sheets = () => (backup ? backup.status() : { configured: false, needs: ['RG_MAPS_BACKUP_SHEET_ID'], pending: 0, failed: 0, synced: 0, durable: !!store.durable });
+        const st = () => { const s = sheets(); const x = exportsJob ? exportsJob.status() : { configured: false, needs: ['RG_MAPS_EXPORT_DRIVE_FOLDER_ID or RG_MAPS_EXPORT_DIR'], intervalHours: 6 }; return { ...s, exports: x, attention: attention({ durable: !!store.durable, sheets: s, exports: x }) }; };
         if (!id && req.method === 'GET') return send(res, 200, st()), true;
-        if (id === 'retry' && req.method === 'POST') { if (!backup || !backup.status().configured) throw err(409, 'Backup not connected.'); return send(res, 200, await backup.retry()), true; }
-        if (id === 'snapshot' && req.method === 'POST') { if (!backup) throw err(409, 'Backup not connected.'); const out = await backup.snapshot(by); return send(res, 200, { ...out, status: backup.status() }), true; }
+        if (id === 'retry' && req.method === 'POST') { if (!backup || !backup.status().configured) throw err(409, 'Backup not connected.'); await backup.retry(); return send(res, 200, st()), true; }
+        if (id === 'export' && req.method === 'POST') { if (!exportsJob) throw err(409, 'Recovery exports not configured.'); const last = await exportsJob.runNow(by); return send(res, 200, { last, status: st() }), true; }
+        if (id === 'snapshot' && req.method === 'POST') { if (!backup) throw err(409, 'Backup not connected.'); const out = await backup.snapshot(by); return send(res, 200, { ...out, status: st() }), true; }
         throw err(404, 'Not found');
       }
       if (a === 'store' && req.method === 'GET') { // read-only listing for the client

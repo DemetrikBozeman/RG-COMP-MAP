@@ -1,4 +1,4 @@
-// Google Sheets backup checks, against a local stand-in for the Google Sheets v4 API and Google sign-in, never Google.
+// Google Sheets backup checks (legacy service-account-key sign-in; keyless and OAuth sign-in are in tests/recovery.mjs), against a local stand-in for the Google Sheets v4 API and Google sign-in, never Google.
 // The server runs its real Google code path (service-account JWT, values.append with RAW input, Event ID dedupe), pointed
 // at 127.0.0.1 by RG_MAPS_BACKUP_SHEETS_API and the test key's token_uri. The service account key is generated for this run.
 // Own server on a throwaway data directory and throwaway accounts (random password, never printed).
@@ -107,7 +107,7 @@ try {
   check('server starts without backup settings', await start());
   admin = await login(ADMIN); const staff0 = await login(STAFF);
   let s = await status();
-  check('admin sees “Backup not connected” and what to set', s.configured === false && s.needs.join() === 'RG_MAPS_BACKUP_SHEET_ID,GOOGLE_SERVICE_ACCOUNT_JSON', JSON.stringify(s));
+  check('admin sees “Backup not connected” and what to set', s.configured === false && s.needs[0] === 'RG_MAPS_BACKUP_SHEET_ID' && /GCP_WORKLOAD_IDENTITY_PROVIDER.*GOOGLE_OAUTH_REFRESH_TOKEN/.test(s.needs[1]), JSON.stringify(s));
   const o0 = await call(staff0, 'POST', '/api/offers', { status: 'recorded', amount: 30000, address: '1 Unconnected St', zip: '39211' });
   const qdir = path.join(base.RG_MAPS_DATA_DIR, 'backupevents');
   check('saving works while backup is not connected, and nothing is queued', o0.status === 200 && (await status()).pending === 0 && (!fs.existsSync(qdir) || fs.readdirSync(qdir).length === 0), o0.json?.error);
